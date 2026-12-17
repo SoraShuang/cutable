@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>视频工作台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e8590c'/%3E%3Cpath d='M12 9.5v13l11-6.5z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:#f3f4f7;--panel:#fff;--ink:#1a2130;--mute:#5f6b7e;--line:#dfe3ea;--soft:#eceff4;--hot:#c94a06;--on-hot:#fff;--ok:#147a4b;--run:#1f5fbf;--bad:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#11141b;--panel:#191d26;--ink:#e7eaf0;--mute:#97a1b3;--line:#2a303c;--soft:#222834;--hot:#ff8f4a;--on-hot:#201004;--ok:#57c893;--run:#7fb0ff;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:16px 24px}
+h1{font-size:20px;line-height:1.35;margin:0;font-weight:650}
+h2{font-size:18px;line-height:1.4;margin:0;font-weight:650}
+h3{font-size:14px;margin:0 0 8px;font-weight:650}
+.grow{flex:1}
+.mute{color:var(--mute)}.small{font-size:12.5px}.num{font-variant-numeric:tabular-nums}
+.btn{display:inline-block;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 13px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--mute)}
+.btn.hot{background:var(--hot);border-color:var(--hot);color:var(--on-hot);font-weight:600}
+.btn:disabled{opacity:.55;cursor:default}
+.link{background:none;border:0;padding:0;color:var(--mute);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+main{padding:0 24px 48px}
+header,main{max-width:2560px;margin-inline:auto}
+.home{max-width:1280px}
+/* 列表 */
+.group{margin:8px 0 26px}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.item{display:grid;grid-template-columns:112px minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);text-decoration:none}
+.item:first-child{border-top:0}
+.item:hover{background:var(--soft)}
+.thumb{width:112px;aspect-ratio:16/9;border-radius:6px;background:var(--soft);object-fit:cover;display:grid;place-items:center;color:var(--mute);font-size:13px}
+.item b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.tags{display:flex;gap:14px;font-size:12.5px;color:var(--mute);flex-wrap:wrap;justify-content:flex-end}
+/* 单支视频 */
+.two{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;align-items:start}
+nav{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;position:sticky;top:12px}
+nav a{display:flex;gap:8px;justify-content:space-between;align-items:baseline;padding:7px 10px;border-radius:7px;text-decoration:none}
+nav a span:first-child{overflow-wrap:anywhere}
+nav a:hover{background:var(--soft)}
+nav a[aria-current]{background:var(--soft);font-weight:600;box-shadow:inset 3px 0 0 var(--hot)}
+nav hr{border:0;border-top:1px solid var(--line);margin:8px 2px}
+.st{font-size:12px;white-space:nowrap;color:var(--mute);font-weight:400}
+.st.uploaded,.up{color:var(--ok)}.st.upload{color:var(--hot);font-weight:600}.st.editing{color:var(--run)}
+.page{display:grid;gap:22px;min-width:0}
+.page>*,.stage>*,.side>*{min-width:0}
+.page.solo{max-width:1000px;width:100%;margin-inline:auto}
+.page.read{max-width:740px;width:100%;margin-inline:auto}
+video.big{width:100%;max-width:calc(68vh*16/9);max-height:68vh;background:#000;border-radius:10px;display:block}
+/* 窄窗口排成一列：成片、版本和按钮、文件、大纲 */
+.stage,.side{display:contents}
+.stage>*{order:1}.side>*{order:2}.stage>.list-sec{order:3}.side>.ol{order:4}
+/* 宽窗口分左右：左边画面和文件，右边版本、按钮、大纲。画面按窗口高度放到最大 */
+@media(min-width:1500px){
+.page.split{grid-template-columns:minmax(0,calc((100vh - 150px)*16/9)) minmax(clamp(380px,24vw,560px),1fr);gap:22px 24px;align-items:start}
+.page.half{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px 32px;align-items:start}
+.split>.row,.half>.row{grid-column:1/-1}
+.stage,.side{display:grid;gap:22px;min-width:0}
+.narrow{display:none}
+video.big{max-width:none;max-height:calc(100vh - 150px)}
+}
+video.raw{width:100%;max-height:60vh;background:#000;border-radius:8px;display:block;margin:4px 0 10px}
+audio{width:100%;margin:4px 0 10px}
+img.raw{max-width:100%;max-height:60vh;border-radius:8px;display:block;margin:4px 0 10px}
+.note{border-left:3px solid var(--hot);padding:4px 12px;margin:0}
+.note.bad{border-color:var(--bad)}
+.files{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.files>div{border-top:1px solid var(--line);padding:8px 14px}.files>div:first-child{border-top:0}
+.files .row{flex-wrap:nowrap}.files .name{flex:1;min-width:0;overflow-wrap:anywhere;text-align:left;background:none;border:0;padding:0;cursor:pointer}
+.files .name:hover{color:var(--hot)}
+details summary{cursor:pointer;font-weight:600}
+details ol{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+details li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:8px;padding:12px 14px;margin:10px 0 0;font:12.5px/1.6 ui-monospace,Menlo,"PingFang SC",monospace;max-height:340px;overflow:auto}
+.md{max-width:46em;font-size:15px;line-height:1.85;overflow-wrap:anywhere}
+.md h2{font-size:17px;margin:1.8em 0 .5em}.md h3{font-size:15px;margin:1.4em 0 .4em}.md p,.md ul,.md ol,.md blockquote{margin:.7em 0}.md>:first-child{margin-top:0}
+.md blockquote{border-left:3px solid var(--line);padding-left:14px;color:var(--mute)}.md hr{border:0;border-top:1px solid var(--line);margin:1.6em 0}
+.md code{background:var(--soft);padding:1px 5px;border-radius:4px;font-size:.9em}
+.blank{border:1px dashed var(--line);border-radius:12px;padding:28px 24px;color:var(--mute)}
+/* 弹窗 */
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:22px 24px;width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+dialog form{display:grid;gap:14px}
+label{display:grid;gap:4px}
+input[type=text],input[type=url],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.chs{display:grid;gap:6px}.chs div{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:9px;padding:9px 16px;max-width:calc(100vw - 32px);z-index:9}
+#toast:empty{display:none}
+@media(max-width:760px){header{padding:14px 16px}main{padding:0 16px 40px}.two{grid-template-columns:1fr}nav{position:static}.item{grid-template-columns:84px minmax(0,1fr)}.thumb{width:84px}.tags{grid-column:1/-1;justify-content:flex-start}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<script>
+const $ = s => document.querySelector(s)
+// 小工具：建元素。文字一律走 textContent，不会被当成代码
+function h(tag, attrs, ...kids) {
+  const [t, ...cls] = tag.split('.'), e = document.createElement(t || 'div')
+  if (cls.length) e.className = cls.join(' ')
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v)
+    else if (k in e && typeof v !== 'string') e[k] = v
+    else e.setAttribute(k, v === true ? '' : v)
+  }
+  e.append(...kids.flat(9).filter(x => x != null && x !== false))
+  return e
+}
+async function call(url, data) {
+  let r
+  try { r = await fetch(url, data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : undefined) }
+  catch { throw new Error('连不上工作台服务') }
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(j.error || '出错了')
+  return j
+}
+let toastTimer
+function toast(t, ms = 4000) { $('#toast').textContent = t; clearTimeout(toastTimer); if (ms) toastTimer = setTimeout(() => $('#toast').textContent = '', ms) }
+const attempt = fn => async (...a) => { try { await fn(...a) } catch (e) { toast(e.message, 7000) } }
+const src = p => '/media?path=' + encodeURIComponent(p)
+const gb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB'
+const when = t => new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+const V = v => (v || '').toUpperCase()
+const vnum = v => Number(/\d+/.exec(v || '')?.[0] || 0)
+const out = u => ({ href: u, target: '_blank', rel: 'noreferrer' })
+const go = (...p) => '#/' + p.map(encodeURIComponent).join('/')
+const route = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
+const STATE = { done: '剪好了', uploaded: '已上传', upload: '待上传', editing: '剪辑中', recorded: '待剪', empty: '待录' }
+
+function md(text) {
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  const inline = s => esc(s)
+    .replace(/!\[\[([^\]|]+)[^\]]*\]\]/g, '<span class="mute">〔图片：$1〕</span>')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '<span class="mute">〔图片 $1〕</span>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+  return text.split(/\n{2,}/).map(b => {
+    b = b.replace(/^\n+|\s+$/g, ''); if (!b) return ''
+    const ls = b.split('\n')
+    if (/^\s*(---+|\*\*\*+)\s*$/.test(b)) return '<hr>'
+    if (/^#{1,6} /.test(ls[0])) return (/^#{1,2} /.test(ls[0]) ? `<h2>${inline(ls[0].replace(/^#+ /, ''))}</h2>` : `<h3>${inline(ls[0].replace(/^#+ /, ''))}</h3>`) + (ls.length > 1 ? md(ls.slice(1).join('\n')) : '')
+    if (ls.every(l => /^\s*>/.test(l))) return '<blockquote>' + md(ls.map(l => l.replace(/^\s*> ?/, '')).join('\n')) + '</blockquote>'
+    const li = /^\s*(?:[-*•]|\d+[.、])\s+/
+    if (li.test(ls[0])) { const t = /^\s*\d/.test(ls[0]) ? 'ol' : 'ul'; return `<${t}>` + ls.reduce((a, l) => (li.test(l) ? a.push(l.replace(li, '')) : a[a.length - 1] += '\n' + l.trim(), a), []).map(x => `<li>${inline(x).replace(/\n/g, '<br>')}</li>`).join('') + `</${t}>` }
+    const i = ls.findIndex(l => li.test(l)); if (i > 0) return md(ls.slice(0, i).join('\n')) + md(ls.slice(i).join('\n'))
+    return `<p>${inline(b).replace(/\n/g, '<br>')}</p>`
+  }).join('')
+}
+const mdBox = t => { const d = h('.md'); d.innerHTML = md(t); return d }
+
+// ---------- 首页 ----------
+function home(d) {
+  document.title = '视频工作台'
+  const item = v => h('a.item', { href: go(v.id) },
+    v.cover ? h('img.thumb', { src: src(v.cover), alt: '', loading: 'lazy' }) : h('div.thumb.num', null, v.date || ''),
+    h('div', null, h('b', null, v.title), h('span.mute.small', null, v.exists ? `文件夹 ${v.folder}` : '素材不在这台电脑上，只留记录')),
+    h('div.tags', null,
+      v.total > 0 && h('span.num', null, v.full ? '完整版已出' : `剪好 ${v.done}/${v.total} 章`),
+      v.fullUploaded || (!v.exists && v.review) || (v.total > 0 && v.uploaded === v.total) ? h('span.up', null, '已上传 V2 Video')
+        : v.uploaded > 0 && h('span', null, `已上传 ${v.uploaded}/${v.total} 章`),
+      v.publish && h('span', null, '已发布')))
+  const key = v => { const m = /(\d+)-(\d+)/.exec(v.date || ''); return m ? +m[1] * 100 + +m[2] : 0 }
+  const sorted = [...d.videos].sort((a, b) => key(b) - key(a))
+  const group = (name, list) => list.length > 0 && h('div.group', null, h('h3', null, name, ' ', h('span.mute', { style: 'font-weight:400' }, String(list.length))), h('div.list', null, list.map(item)))
+  return [
+    h('header.home', null, h('h1', null, '视频工作台'), h('span.grow'), disk(d.free), h('button.btn.hot', { onclick: attempt(newVideo) }, '新建视频')),
+    h('main.home', null, group('制作中', sorted.filter(v => !v.finished)), group('已完成', sorted.filter(v => v.finished))),
+  ]
+}
+const disk = n => h('span.small.num' + (n < 30e9 ? '' : '.mute'), n < 30e9 ? { style: 'color:var(--bad)' } : null, `硬盘剩 ${Math.round(n / 1e9)} GB`)
+
+// ---------- 单支视频 ----------
+const remote = {}, versions = {}, opened = new Map()
+function video(d, sel) {
+  document.title = d.title
+  const hasOutline = d.outline || d.outlineMissing
+  if (!sel) sel = d.chapters[0]?.name || (hasOutline ? '大纲' : '记录')
+  const tab = (name, label, st, cls) => h('a', { href: go(d.id, name), 'aria-current': sel === name ? 'page' : null }, h('span', null, label), st && h('span.st' + (cls ? '.' + cls : ''), null, st))
+  const c = d.chapters.find(x => x.name === sel)
+  return [
+    h('header', null, h('a.btn', { href: '#/', 'aria-label': '回到全部视频' }, '‹ 全部视频'), h('h1', null, d.title), h('span.grow'), disk(d.free),
+      d.folder && d.exists && h('button.btn', { onclick: reveal(d.folder) }, '打开文件夹')),
+    h('main.two', null,
+      h('nav', { 'aria-label': '章节' },
+        d.chapters.map(x => tab(x.name, x.name, STATE[x.state], x.state)),
+        d.chapters.length > 0 && h('hr'),
+        hasOutline && tab('大纲', '完整大纲'),
+        d.loose.length > 0 && tab('其他素材', '还没归章节的素材', String(d.loose.length)),
+        tab('记录', '发布和备注')),
+      c ? chapterPage(d, c)
+        : sel === '大纲' ? h('div.page.read', null, outlinePage(d))
+        : sel === '其他素材' ? h('div.page.solo', null, h('h2', null, '还没归章节的素材'), rawList(d.loose))
+        : sel === '记录' ? h('div.page.read', null, recordPage(d)) : h('div.page.solo', null, h('p', null, '这一章不在了，可能是文件夹改了名。'))),
+  ]
+}
+const reveal = p => attempt(() => call('/api/reveal', { path: p }))
+
+function chapterPage(d, c) {
+  const p = c.projects.find(x => x.path === c.use)
+  const job = p && d.jobs[p.path], r = p && remote[p.path]
+  const link = p && (p.link || r?.link)
+  if (p?.online && !r) askRemote(p.path)
+  const length = h('span')
+  const title = h('div.row', null, h('h2', null, c.name), h('span.grow'),
+      c.projects.length > 1 && h('label.row.small', null, '用哪个工程',
+        h('select', { style: 'width:auto', onchange: attempt(async e => { await call('/api/video', { id: d.id, pick: { chapter: c.name, project: e.target.value } }); refresh(true) }) },
+          c.projects.map(x => h('option', { value: x.path, selected: x === p }, `${x.name}（${V(x.version) || '没存版本'}）`)))))
+  const stage = [
+    p?.final &&
+      h('video.big', { controls: true, preload: 'metadata', src: src(p.final.path) + '&t=' + Math.round(p.final.mtime), onloadedmetadata: e => { const s = Math.round(e.target.duration); length.textContent = ` · ${Math.floor(s / 60)} 分 ${s % 60} 秒` } }),
+    p && !p.final && h('div.blank', null, '剪辑工程建好了，还没渲出成片。agent 渲好后会自动出现在这里。'),
+    c.raws.length > 0 && h('section.list-sec', null, h('h3', null, '原片'), rawList(c.raws)),
+    c.mats.length > 0 && h('section.list-sec', null, h('h3', null, '素材'), rawList(c.mats)),
+    c.loose.length > 0 && h('section.list-sec', null, h('h3', null, '还没分类'), !c.projects.length && h('p.mute', { style: 'margin:0 0 8px' }, '开剪时，剪辑对话会先看一遍，再分进「原片」和「素材」。'), rawList(c.loose)),
+    !p && !c.raws.length && !c.mats.length && !c.loose.length && h('div.blank', null, `这一章还是空的。录好的和要用的都丢进「${d.folder}/${c.name}」就行，不用自己分类。`, h('div', { style: 'margin-top:10px' }, h('button.btn', { onclick: reveal(d.folder + '/' + c.name) }, '打开这个文件夹'))),
+  ]
+  const side = [
+    p?.final && h('section', null,
+      h('p.num', { style: 'margin:0' }, h('strong', null, V(p.version) || '还没存版本'), length, h('span.mute', null, ` · ${gb(p.final.size)} · ${when(p.final.mtime)} 渲好`)),
+      p.message && h('p.mute.narrow', { style: 'margin:2px 0 0' }, p.message)),
+    p?.unsaved && h('p.note', null, `这个成片比 ${V(p.version) || '已存的版本'} 新，还没存版本。上传只会传存过的版本，先让 agent 用 v2 存一版。`),
+    p && h('section', null,
+      h('div.row', null,
+        p.uploaded ? h('strong.up', null, `✓ ${V(p.version)} 已上传 V2 Video`)
+          : p.version && (!p.online || p.pushed) ? h('button.btn.hot', { disabled: job?.state === 'running', onclick: attempt(() => confirmPush(p)) }, job?.state === 'running' ? '正在上传…' : p.online ? `上传 ${V(p.version)} 到 V2 Video` : '上传到 V2 Video')
+          : p.version && h('span.mute', null, p.checkFailed ? '没连上 V2 Video，不知道线上是不是最新版，会自动再查' : '正在查线上是不是最新版…'),
+        link && h('a.btn', out(link), '跳转到 V2 Video'),
+        h('button.btn', { onclick: reveal(p.final ? p.final.path : p.path) }, '在 Finder 里显示'),
+        !p.uploaded && p.online && p.pushed && h('span.mute.small', null, `线上是 ${V(p.pushed)}`),
+        p.uploaded && vnum(p.pushed) + p.pushed.endsWith('+') > vnum(p.version) && h('span.mute.small', null, '线上还有更新的版本，这个文件夹是旧的')),
+      job?.state === 'failed' && !p.uploaded && [h('p.note.bad', { style: 'margin-top:12px' }, '上传没成功，可以再点一次。v2 的原话：'), h('pre', null, job.text || '（没有输出）')],
+      p.online && r?.comments && h('details', { open: true, style: 'margin-top:14px' }, h('summary', null, 'V2 Video 上有没处理的评论'), h('pre', null, r.comments)),
+      p.online && r && r.comments === null && h('p.mute.small', { style: 'margin:10px 0 0' }, '没连上 V2 Video，评论没查到。', h('button.link', { onclick: () => { remote[p.path] = null; paint() } }, '再查一次'))),
+    p?.version && fold('v:' + p.path, '历史版本', () => {
+      const v = versions[p.path + p.version]
+      if (!v) { call('/api/versions?project=' + encodeURIComponent(p.path)).then(x => { versions[p.path + p.version] = x.versions; paint() }, e => { versions[p.path + p.version] = []; toast(e.message) }); return h('p.mute', null, '正在读…') }
+      return h('ol', null, v.map(x => h('li', null, h('strong.num', null, V(x.v)), h('span', null, x.text, h('span.mute.small', null, ' ' + when(x.at))))))
+    }, wide.matches),
+    c.outline && h('section.ol', null, h('h3', null, '这一章的大纲'), mdBox(c.outline)),
+  ]
+  return h('div.page' + (p ? '.split' : c.outline ? '.half' : '.solo'), null, title, h('div.stage', null, stage), h('div.side', null, side))
+}
+const wide = matchMedia('(min-width:1500px)')
+function fold(key, title, inner, first) {
+  const box = h('div'), open = opened.get(key) ?? first
+  const el = h('details', { open, ontoggle: () => { opened.set(key, el.open); if (el.open && !box.childNodes.length) box.append(inner()) } }, h('summary', null, title), box)
+  if (open) box.append(inner())
+  return el
+}
+function rawList(list) {
+  return h('div.files', null, list.map(f => {
+    const slot = h('div')
+    const toggle = () => {
+      if (f.kind === 'folder' || f.kind === 'other') return reveal(f.path)()
+      if (slot.firstChild) return slot.replaceChildren()
+      if (f.kind === 'image') return slot.append(h('img.raw', { src: src(f.path), alt: f.name }))
+      const m = f.kind === 'video' ? h('video.raw', { controls: true, autoplay: true, src: src(f.path) }) : h('audio', { controls: true, autoplay: true, src: src(f.path) })
+      m.onerror = () => slot.replaceChildren(h('p.note.bad', null, '这个文件在浏览器里放不了，点右边「Finder」用别的软件打开。'))
+      const wait = /\.(aifc?|aiff)$/i.test(f.name) && h('p.mute.small', { style: 'margin:4px 0' }, '第一次听要先转一下，长录音要等几秒…')
+      m.oncanplay = () => wait && wait.remove()
+      slot.append(...[wait, m].filter(Boolean))
+    }
+    return h('div', null, h('div.row', null, h('button.name', { onclick: toggle }, ({ video: '▶ ', audio: '♪ ', folder: '文件夹 ' }[f.kind] || '') + f.name), h('span.mute.small.num', { style: 'white-space:nowrap' }, f.kind === 'folder' ? '' : gb(f.size)), h('button.link.small', { onclick: reveal(f.path) }, 'Finder')), slot)
+  }))
+}
+function outlinePage(d) {
+  if (!d.outline) return h('div.blank', null, '大纲文件找不到了，可能在 Obsidian 里改了名。')
+  return [h('div.row', null, h('h2', null, d.outline.name), h('span.grow'), h('a.btn', { href: 'obsidian://open?path=' + encodeURIComponent(d.outline.file) }, '去 Obsidian 里改')), mdBox(d.outline.text)]
+}
+function recordPage(d) {
+  const f = h('form', { style: 'display:grid;gap:14px;max-width:560px', onsubmit: attempt(async e => { e.preventDefault(); const x = new FormData(f); await call('/api/video', { id: d.id, title: x.get('title'), publish: x.get('publish'), note: x.get('note'), finished: x.has('finished') }); editing = false; toast('已保存'); refresh(true) }), oninput: () => editing = true },
+    h('label', null, '标题', h('input', { type: 'text', name: 'title', value: d.title, required: true })),
+    h('label', null, '发布链接', h('input', { type: 'url', name: 'publish', value: d.publish, placeholder: '发布后把链接贴在这里' })),
+    h('label', null, '备注', h('textarea', { name: 'note', rows: 4 }, d.note)),
+    h('label', { style: 'display:flex;gap:8px;align-items:center' }, h('input', { type: 'checkbox', name: 'finished', checked: d.finished }), '这支视频已经完成'),
+    h('div', null, h('button.btn.hot', null, '保存')))
+  return [h('h2', null, '发布和备注'), h('div.row', null, d.review && h('a.btn', out(d.review), '跳转到 V2 Video'), d.publish && h('a.btn', out(d.publish), '打开发布页')), f]
+}
+function askRemote(path) {
+  remote[path] = { pending: true, comments: '' }
+  call('/api/review?project=' + encodeURIComponent(path)).then(x => remote[path] = x, () => remote[path] = { link: null, comments: null }).then(paint)
+}
+
+// ---------- 上传、新建 ----------
+async function confirmPush(p) {
+  const { files } = await call('/api/imported?project=' + encodeURIComponent(p.path))
+  const ok = await ask('上传到 V2 Video？', [
+    h('p', null, `会上传「${p.name}」存过的所有版本，包括工程里的原始素材。`, p.online ? '如果你公开过这个工程，新版本也会跟着公开。' : '第一次上传默认是私密的，只有你能看。'),
+    files.length > 0 && [h('p', { style: 'margin-bottom:0' }, `会带上这 ${files.length} 个导入的文件，确认里面没有露出密钥或隐私：`), h('pre', { style: 'max-height:180px' }, files.join('\n'))],
+  ], '上传')
+  if (!ok) return
+  await call('/api/push', { project: p.path })
+  delete remote[p.path]
+  toast('开始上传，可以先去忙别的')
+  refresh(true)
+}
+function ask(title, kids, yes) {
+  return new Promise(res => {
+    const d = $('#dlg')
+    d.replaceChildren(h('form', { method: 'dialog' }, h('h2', null, title), h('div', null, kids), h('div.row', null, h('span.grow'), h('button.btn', { value: '' }, '取消'), h('button.btn.hot', { value: 'yes' }, yes))))
+    d.returnValue = ''; d.onclose = () => res(d.returnValue === 'yes'); d.showModal()
+  })
+}
+async function newVideo() {
+  const { outlines, folder } = await call('/api/outlines')
+  const d = $('#dlg'), chs = h('div.chs')
+  const num = () => [...chs.children].forEach((r, i) => r.firstChild.textContent = i)
+  const add = (name = '', heading) => {
+    const row = h('div', null, h('span.mute.num'), h('input', { type: 'text', value: name, 'aria-label': '章节名' }), h('button.link', { type: 'button', onclick: () => { row.remove(); num() } }, '去掉'))
+    row.heading = heading; chs.append(row); num(); return row
+  }
+  const title = h('input', { type: 'text', required: true }), dir = h('input', { type: 'text', value: folder, required: true })
+  const pick = attempt(async () => {
+    const o = outlines.find(x => x.path === sel.value)
+    chs.replaceChildren()
+    if (!o) return add('开场')
+    title.value = o.name
+    for (const c of (await call('/api/split?path=' + encodeURIComponent(o.path))).chapters) add(c.name, c.heading)
+  })
+  const sel = h('select', { onchange: pick }, outlines.map(o => h('option', { value: o.path }, o.name + (o.path.startsWith('done') ? '（已完成）' : ''))), h('option', { value: '' }, '先不用大纲'))
+  d.onclose = null
+  d.replaceChildren(h('form', { onsubmit: attempt(async e => {
+    e.preventDefault()
+    const r = await call('/api/new', { title: title.value, folder: dir.value, outline: sel.value || null, chapters: [...chs.children].map(x => ({ name: x.querySelector('input').value, heading: x.heading })) })
+    d.close(); location.hash = go(r.id)
+  }) },
+    h('h2', null, '新建视频'),
+    h('label', null, '大纲', sel), h('label', null, '标题', title),
+    h('label', null, '文件夹', dir, h('span.mute.small', null, '会在「视频素材」里新建这个文件夹，每章一个子文件夹')),
+    h('div', null, h('div.row', { style: 'margin-bottom:6px' }, '章节', h('span.grow'), h('button.link.small', { type: 'button', onclick: () => add().querySelector('input').focus() }, '加一章')), chs),
+    h('div.row', null, h('span.grow'), h('button.btn', { type: 'button', onclick: () => d.close() }, '取消'), h('button.btn.hot', null, '新建'))))
+  d.showModal()
+  await pick()
+}
+
+// ---------- 刷新 ----------
+let data, sig = '', editing = false, late = false
+const playing = () => [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended)
+function paint() {
+  if (!data) return
+  // 正在播或正在填表时不打断，等停下来再换
+  if (playing() || editing) { late = true; return }
+  late = false
+  const [id, sel] = route(), y = scrollY
+  $('#app').replaceChildren(...(id ? video(data, sel) : home(data)))
+  scrollTo(0, y)
+}
+let seq = 0
+async function refresh(force) {
+  const [id] = route(), my = ++seq
+  try {
+    const d = await call(id ? '/api/video?id=' + encodeURIComponent(id) : '/api/videos')
+    if (my !== seq) return
+    if ($('#toast').textContent === '连不上工作台服务') toast('')
+    const s = JSON.stringify({ ...d, free: Math.round(d.free / 1e9) })
+    data = d
+    if (force || s !== sig || late) { sig = s; paint() }
+  } catch (e) {
+    if (my !== seq) return
+    if (!data || force) $('#app').replaceChildren(h('header', null, h('a.btn', { href: '#/' }, '‹ 全部视频')), h('main', null, h('div.blank', null, e.message)))
+    else toast(e.message, 0)
+  }
+}
+let last = ''
+addEventListener('hashchange', () => {
+  editing = false
+  document.querySelectorAll('video,audio').forEach(m => m.pause())
+  const [id] = route()
+  if (id === last && data) { paint(); scrollTo(0, 0) } else { last = id; data = null; refresh(true).then(() => scrollTo(0, 0)) }
+})
+last = route()[0]
+refresh(true)
+setInterval(() => { if (!document.hidden) refresh() }, 5000)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
+</script>
+</body>
+</html>
