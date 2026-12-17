@@ -1,6 +1,6 @@
 // 视频工作台：一个文件的本机服务，没有依赖。
 // 真正的内容都在文件夹里（原片、剪辑工程、大纲），这里只负责扫描和显示。
-// videos.json 只记文件夹里看不出来的东西：标题、发布链接、备注、审片链接。
+// videos.json 只记文件夹里看不出来的东西：标题、是不是做完了、审片链接。
 import http from 'node:http'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -539,7 +539,6 @@ async function music() {
 }
 
 // ---------- 接口 ----------
-const LIMIT = { title: 200, publish: 2000, note: 50_000 }
 const api = {
   async 'POST /api/finish'(_, b) {
     const ids = batch(b)
@@ -598,14 +597,14 @@ const api = {
       const full = s.chapters.find(c => c.name.includes('完整版'))
       const parts = s.chapters.filter(c => c !== full)
       out.push({
-        id: v.id, title: displayTitle(v, doc), hasOutline: !!doc, date: v.date || v.folder, folder: v.folder || null, exists: s.exists, finished: !!v.finished,
+        id: v.id, title: displayTitle(v, doc), date: v.date || v.folder, folder: v.folder || null, exists: s.exists, finished: !!v.finished,
         chapters: s.chapters.map(({ name, state, use, projects }) => {
           const p = projects.find(x => x.path === use)
           return { name, state, project: use, version: p?.version ?? null, message: p?.message ?? '', link: p?.link ?? null, final: p?.final ?? null }
         }),
         total: parts.length, done: parts.filter(c => cut(c.state)).length, full: !!full && cut(full.state),
         uploaded: parts.filter(c => c.state === 'uploaded').length, fullUploaded: full?.state === 'uploaded',
-        review: (full?.use && v.links?.[full.use]) || v.review || null, publish: v.publish || '', cover: s.cover || null,
+        review: (full?.use && v.links?.[full.use]) || v.review || null, cover: s.cover || null,
       })
     }
     return { root: ROOT, videos: out, free: await free() }
@@ -617,7 +616,7 @@ const api = {
     const j = {}
     for (const [k, x] of jobs) if (v.folder && k.startsWith(v.folder + '/')) j[k] = { state: x.state, version: x.version, text: x.state === 'failed' ? x.text : '' }
     return {
-      id: v.id, title: displayTitle(v, doc), hasOutline: !!doc, folder: v.folder || null, finished: !!v.finished, publish: v.publish || '', note: v.note || '', review: v.review || null,
+      id: v.id, title: displayTitle(v, doc), folder: v.folder || null, review: v.review || null,
       outline: doc, candidates: files, jobs: j, free: await free(), ...s,
     }
   },
@@ -656,13 +655,6 @@ const api = {
   async 'POST /api/video'(_, b) {
     return change(async list => {
       const v = await getVideo(list, b.id)
-      for (const k of ['title', 'publish', 'note']) if (typeof b[k] === 'string') {
-        if (b[k].length > LIMIT[k]) throw new Bad(`${k === 'note' ? '备注' : k === 'title' ? '标题' : '链接'}太长了，最多 ${LIMIT[k]} 字，没有保存`)
-        v[k] = b[k].trim()
-      }
-      if (!v.title) v.title = v.folder || v.id
-      if (v.publish && !/^https?:\/\//.test(v.publish)) throw new Bad('发布链接要以 http 开头')
-      if (typeof b.finished === 'boolean') v.finished = b.finished
       if (b.pick) (v.picks ??= {})[String(b.pick.chapter)] = String(b.pick.project)
       return { ok: true }
     })
@@ -707,9 +699,10 @@ http.createServer(async (req, res) => {
         'Content-Security-Policy': CSP })
       return res.end(await fsp.readFile(path.join(HERE, 'index.html')))
     }
-    if (url.pathname === '/icons.svg' && req.method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
-      return res.end(await fsp.readFile(path.join(HERE, 'icons.svg')))
+    const pic = { '/icons.svg': ['icons.svg', 'image/svg+xml'], '/logo.png': ['logo/mark.png', 'image/png'] }[url.pathname]
+    if (pic && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': pic[1], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
+      return res.end(await fsp.readFile(path.join(HERE, pic[0])))
     }
     if (['/kit.js', '/music.js', '/outline.js'].includes(url.pathname) && req.method === 'GET') {
       const code = await fsp.readFile(path.join(HERE, url.pathname))
