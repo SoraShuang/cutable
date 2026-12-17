@@ -34,17 +34,40 @@ const kindOf = n => isVideo(n) ? 'video' : isAudio(n) ? 'audio' : /\.(png|jpe?g|
 class Bad extends Error { constructor(msg, code = 400) { super(msg); this.code = code } }
 
 // ---------- 档案 ----------
-async function load() {
-  try { return JSON.parse(await fsp.readFile(DATA, 'utf8')) }
-  catch (e) { if (e.code === 'ENOENT') return []; throw new Bad(`videos.json 读不出来：${e.message}`, 500) }
+const TRASH = path.join(path.dirname(DATA), '已删除.json')
+async function save(file, list) {
+  const tmp = file + '.' + crypto.randomUUID() + '.tmp'
+  try {
+    await fsp.writeFile(tmp, JSON.stringify(list, null, 2) + '\n', { flag: 'wx', flush: true })
+    await fsp.rename(tmp, file)
+  } finally { await fsp.rm(tmp, { force: true }) }
+}
+function batch({ ids }) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 200 || ids.some(x => typeof x !== 'string' || !x.trim()) || new Set(ids).size !== ids.length)
+    throw new Bad('请选 1 到 200 支视频，编号不能为空或重复')
+  return ids
+}
+async function selected(list, ids) {
+  const all = await withFolders([...list])
+  return ids.map(id => {
+    const v = all.find(x => x.id === id)
+    if (!v) throw new Bad('找不到视频：' + id, 404)
+    return v
+  })
+}
+async function load(file = DATA) {
+  try { return JSON.parse(await fsp.readFile(file, 'utf8')) }
+  catch (e) { if (e.code === 'ENOENT') return []; throw new Bad(`${path.basename(file)} 读不出来：${e.message}`, 500) }
 }
 let queue = Promise.resolve()
 function change(fn) { // 排队改，先写临时文件再替换，避免写坏
   const run = queue.then(async () => {
     const list = await load()
-    const out = await fn(list)
-    await fsp.writeFile(DATA + '.tmp', JSON.stringify(list, null, 2) + '\n')
-    await fsp.rename(DATA + '.tmp', DATA)
+    // 删除先存备份，恢复先存档案。中途失败也至少留有一份。
+    let after
+    const out = await fn(list, task => { after = task })
+    await save(DATA, list)
+    if (after) await after()
     return out
   })
   queue = run.catch(() => {})
@@ -53,7 +76,11 @@ function change(fn) { // 排队改，先写临时文件再替换，避免写坏
 // 没登记过的日期文件夹（比如 12-20）也要出现，第一次改它时才写进档案
 async function withFolders(list) {
   const known = new Set(list.map(v => v.folder).filter(Boolean))
-  for (const d of await dirs(ROOT)) if (/^\d{1,2}-\d{1,2}/.test(d) && !known.has(d)) list.push({ id: d, title: d, folder: d })
+  for (const d of await dirs(ROOT)) if (/^\d{1,2}-\d{1,2}/.test(d) && !known.has(d)) {
+    const old = list.find(v => v.id === d) // 以前只留了记录，文件夹又搬回来了：接上原来那条
+    if (old && !old.folder) old.folder = d
+    else if (!old) list.push({ id: d, title: d, folder: d })
+  }
   return list
 }
 async function getVideo(list, id) {
@@ -107,7 +134,7 @@ async function project(dir, v) {
     pushed: v.pushed?.[rel] || null, // 线上最新是第几版；'v5+' 表示线上比这个文件夹还新
   }
   p.uploaded = p.online && !!p.version && vnum(p.pushed) >= vnum(p.version)
-  checkOnline(p)
+  if (!v.hidden) checkOnline(p, v.id)
   p.checkFailed = !!checks.get(rel)?.failed
   return p
 }
@@ -248,13 +275,14 @@ async function onlineVersion(dir) {
 }
 const checks = new Map() // 每个工程上次查线上版本的时间和结果
 let lane = Promise.resolve() // 一个一个查
-function checkOnline(p) { // 知道这一版已经在线上就不再查；没传的、没查到的，隔 30 秒再看一次（agent 可能自己传了）
+function checkOnline(p, id) { // 知道这一版已经在线上就不再查；没传的、没查到的，隔 30 秒再看一次（agent 可能自己传了）
   const c = checks.get(p.path)
   if (!p.online || !p.version || p.uploaded || c?.busy || Date.now() - (c?.at || 0) < 30_000 || jobs.get(p.path)?.state === 'running') return
   const now = { busy: true, at: 0, failed: !!c?.failed }
   checks.set(p.path, now)
   lane = lane.then(async () => {
     try {
+      if ((await load()).some(x => x.id === id && x.hidden)) { checks.delete(p.path); return }
       const v = await onlineVersion(path.join(ROOT, p.path))
       if (!p.pushed || vnum(v) > vnum(p.pushed)) await saveLink(p.path, null, v)
       now.failed = false
@@ -267,7 +295,7 @@ async function push(rel) {
   const dir = await projectDir(rel)
   if (jobs.get(rel)?.state === 'running') return
   const { version } = JSON.parse(await fsp.readFile(path.join(dir, '.v2/commit.json'), 'utf8').catch(() => '{}'))
-  if (!version) throw new Bad('这个工程还没存过版本，先让 agent 存一版')
+  if (!version) throw new Bad('这个工程还没存过版本，先让 Agent 存一版')
   const job = { state: 'running', text: '', at: Date.now() }
   jobs.set(rel, job)
   const p = spawn('v2', ['push'], { cwd: dir, env: ENV, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -290,19 +318,57 @@ async function inside(rel) { // 只许访问素材文件夹里面的东西
   if (!p.startsWith(ROOT + path.sep)) throw new Bad('只能打开素材文件夹里的东西', 403)
   return p
 }
+// 缩略图和录音转码共用两个名额
+const waiting = []
+let active = 0
+async function limited(task) {
+  if (active < 2) active++
+  else await new Promise(resolve => waiting.push(resolve))
+  try { return await task() }
+  finally { if (waiting.length) waiting.shift()(); else active-- }
+}
 const converting = new Map()
+async function thumbnail(rel, big) { // big：给播放器当封面的大图
+  const file = await inside(rel), kind = kindOf(file)
+  if (path.relative(ROOT, file).split(path.sep).some(x => x.startsWith('.')) || !['image', 'video'].includes(kind))
+    throw new Bad('不能为这个文件生成缩略图', 403)
+  const s = await fsp.stat(file)
+  if (!s.isFile()) throw new Bad('请选择文件')
+  const out = path.join(CACHE, crypto.createHash('sha1').update(`${file}|${s.size}|${s.mtimeMs}`).digest('hex') + (big ? '.big.jpg' : '.jpg'))
+  if (!converting.has(out)) converting.set(out, limited(async () => {
+    if ((await stat(out))?.size) return
+    await fsp.mkdir(CACHE, { recursive: true })
+    const tmp = out + '.' + crypto.randomUUID() + '.part.jpg'
+    const input = ['-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', 'mov,matroska,webm,image2,png_pipe,jpeg_pipe,webp_pipe,gif']
+    const times = [0]
+    if (kind === 'video') {
+      const r = await run('ffprobe', [...input, '-show_entries', 'format=duration', '-of', 'csv=p=0', file], CACHE, 10000)
+      times.unshift(r.ok && Number(r.text) > 0 ? Number(r.text) * .12 : 1)
+    }
+    for (const t of times) {
+      try {
+        const seek = t ? ['-ss', String(t)] : []
+        const r = await run('ffmpeg', [...input, '-nostdin', ...seek, '-i', file, '-frames:v', '1', '-vf', `scale=${big ? 1600 : 640}:-2`, '-q:v', '3', tmp], CACHE, 30000)
+        if (r.ok && (await stat(tmp))?.size) return await fsp.rename(tmp, out)
+      } finally { await fsp.rm(tmp, { force: true }) }
+    }
+    throw new Bad('读不到画面，无法生成缩略图', 422)
+  }).finally(() => converting.delete(out)))
+  await converting.get(out)
+  return out
+}
 async function playable(file) { // Chrome 放不了 QuickTime 录的 .aifc，第一次播时转一份小的放缓存
   if (!/\.(aifc?|aiff)$/i.test(file)) return file
   const s = await fsp.stat(file)
   const out = path.join(CACHE, crypto.createHash('sha1').update(`${file}|${s.size}|${s.mtimeMs}`).digest('hex') + '.m4a')
   if (await stat(out)) return out
-  if (!converting.has(out)) converting.set(out, (async () => {
+  if (!converting.has(out)) converting.set(out, limited(async () => {
     await fsp.mkdir(CACHE, { recursive: true })
     const tmp = out.replace(/\.m4a$/, '.part.m4a')
     const r = await run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vn', '-c:a', 'aac_at', '-b:a', '128k', '-movflags', '+faststart', tmp], CACHE, 300_000)
     if (!r.ok) throw new Bad('这段录音转不了：' + r.text.slice(0, 200), 500)
     await fsp.rename(tmp, out)
-  })().finally(() => converting.delete(out)))
+  }).finally(() => converting.delete(out)))
   await converting.get(out)
   return out
 }
@@ -329,21 +395,78 @@ async function sendFile(req, res, rel) {
 }
 
 // ---------- 接口 ----------
+const LIMIT = { title: 200, publish: 2000, note: 50_000 }
 const api = {
+  async 'POST /api/hide'(_, b) {
+    const ids = batch(b)
+    if (typeof b.hidden !== 'boolean') throw new Bad('请指定是否隐藏')
+    return change(async list => {
+      for (const v of await selected(list, ids)) {
+        if (!list.includes(v)) list.push(v)
+        if (b.hidden) v.hidden = true
+        else delete v.hidden
+      }
+      return { ok: true }
+    })
+  },
+  async 'POST /api/remove'(_, b) {
+    const ids = batch(b)
+    return change(async list => {
+      const records = await selected(list, ids)
+      for (const v of records) if (v.folder) {
+        try { await fsp.lstat(path.join(ROOT, v.folder)) }
+        catch (e) { if (e.code === 'ENOENT' && list.includes(v)) continue; throw e }
+        throw new Bad(`《${v.title || v.id}》的文件夹还在电脑上，只能隐藏，不能删除`)
+      }
+      const original = [...list], trash = await load(TRASH), deletedAt = new Date().toISOString()
+      // 从后往前删，逆序撤销时下标仍然有效；分开撤销也可按相邻记录定位。
+      for (let i = list.length - 1; i >= 0; i--) if (records.includes(list[i])) {
+        trash.push({ video: list[i], index: i, next: original[i+1]?.id, prev: list[i-1]?.id, deletedAt })
+        list.splice(i, 1)
+      }
+      await save(TRASH, trash)
+      return { ok: true, removed: ids }
+    })
+  },
+  async 'POST /api/restore'(_, b) {
+    const ids = batch(b)
+    return change(async (list, after) => {
+      for (const id of ids) if (list.some(v => v.id === id)) throw new Bad('视频已存在：' + id, 409) // 只有同名文件夹、没有记录的，可以接回去
+      const trash = await load(TRASH)
+      const indexes = ids.map(id => {
+        const i = trash.findLastIndex(x => x.video.id === id)
+        if (i < 0) throw new Bad('找不到已删除的视频：' + id, 404)
+        return i
+      })
+      for (const i of indexes.sort((a, b) => b - a)) {
+        const [{ video, index, next, prev }] = trash.splice(i, 1)
+        const right = list.findIndex(v => v.id === next), left = list.findIndex(v => v.id === prev)
+        list.splice(right >= 0 ? right : left >= 0 ? left + 1 : index, 0, video)
+      }
+      after(() => save(TRASH, trash))
+      return { ok: true, restored: ids }
+    })
+  },
   async 'GET /api/videos'() {
-    const out = []
-    for (const v of await withFolders(await load())) {
+    const out = [], saved = await load(), known = new Set(saved.map(v => v.id))
+    for (const v of await withFolders(saved)) {
       const s = await scan(v)
       const full = s.chapters.find(c => c.name.includes('完整版'))
       const parts = s.chapters.filter(c => c !== full)
       out.push({
-        id: v.id, title: v.title, date: v.date || v.folder, folder: v.folder || null, exists: s.exists, finished: !!v.finished,
+        id: v.id, title: v.title, hidden: !!v.hidden, date: v.date || v.folder, folder: v.folder || null, exists: s.exists, finished: !!v.finished,
+        chapters: s.chapters.map(({ name, state, use, projects }) => {
+          const p = projects.find(x => x.path === use)
+          return { name, state, project: use, version: p?.version ?? null, message: p?.message ?? '', link: p?.link ?? null, final: p?.final ?? null }
+        }),
         total: parts.length, done: parts.filter(c => cut(c.state)).length, full: !!full && cut(full.state),
         uploaded: parts.filter(c => c.state === 'uploaded').length, fullUploaded: full?.state === 'uploaded',
         review: (full?.use && v.links?.[full.use]) || v.review || null, publish: v.publish || '', cover: s.cover || null,
       })
     }
-    return { videos: out, free: await free() }
+    const deleted = new Map() // 删掉的记录，同一支只留最近一次
+    for (const { video: v, deletedAt } of await load(TRASH)) if (!known.has(v.id)) deleted.set(v.id, { id: v.id, title: v.title, date: v.date || v.folder || '', at: Date.parse(deletedAt) })
+    return { videos: out, deleted: [...deleted.values()].sort((a, b) => b.at - a.at), free: await free() }
   },
   async 'GET /api/video'(q) {
     const v = await getVideo(await load(), q.get('id'))
@@ -358,7 +481,7 @@ const api = {
     const j = {}
     for (const [k, x] of jobs) if (v.folder && k.startsWith(v.folder + '/')) j[k] = { state: x.state, version: x.version, text: x.state === 'failed' ? x.text : '' }
     return {
-      id: v.id, title: v.title, folder: v.folder || null, finished: !!v.finished, publish: v.publish || '', note: v.note || '', review: v.review || null,
+      id: v.id, title: v.title, hidden: !!v.hidden, folder: v.folder || null, finished: !!v.finished, publish: v.publish || '', note: v.note || '', review: v.review || null,
       outline: o && { name: o.name, text: o.text, file: o.file }, outlineMissing: !!v.outline && !o, jobs: j, free: await free(), ...s,
     }
   },
@@ -366,7 +489,8 @@ const api = {
     const list = (await outlineFiles()).slice(0, 30)
     const now = new Date(), base = `${now.getMonth() + 1}-${now.getDate()}`
     let folder = base
-    for (let i = 2; await stat(path.join(ROOT, folder)); i++) folder = `${base}-${i}`
+    const used = new Set((await load()).flatMap(v => [v.id, v.folder]))
+    for (let i = 2; used.has(folder) || await stat(path.join(ROOT, folder)); i++) folder = `${base}-${i}`
     return { outlines: list, folder }
   },
   async 'GET /api/split'(q) {
@@ -400,7 +524,10 @@ const api = {
   async 'POST /api/video'(_, b) {
     return change(async list => {
       const v = await getVideo(list, b.id)
-      for (const k of ['title', 'publish', 'note']) if (typeof b[k] === 'string') v[k] = b[k].trim().slice(0, 2000)
+      for (const k of ['title', 'publish', 'note']) if (typeof b[k] === 'string') {
+        if (b[k].length > LIMIT[k]) throw new Bad(`${k === 'note' ? '备注' : k === 'title' ? '标题' : '链接'}太长了，最多 ${LIMIT[k]} 字，没有保存`)
+        v[k] = b[k].trim()
+      }
       if (!v.title) v.title = v.folder || v.id
       if (v.publish && !/^https?:\/\//.test(v.publish)) throw new Bad('发布链接要以 http 开头')
       if (typeof b.finished === 'boolean') v.finished = b.finished
@@ -417,6 +544,8 @@ const api = {
     const base = path.join(ROOT, folder)
     return change(async list => {
       if (await stat(base)) throw new Bad(`${folder} 已经存在，换个名字`)
+      const old = list.find(v => v.id === folder || v.folder === folder)
+      if (old) throw new Bad(`《${old.title}》的记录已经用了 ${folder}，换个文件夹名，或者先在视频库删掉那条记录`)
       await fsp.mkdir(base)
       const headings = {}
       for (const [i, c] of names.entries()) {
@@ -449,6 +578,15 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY',
         'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'" })
       return res.end(await fsp.readFile(path.join(HERE, 'index.html')))
+    }
+    if (url.pathname === '/icons.svg' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
+      return res.end(await fsp.readFile(path.join(HERE, 'icons.svg')))
+    }
+    if (url.pathname === '/thumb' && req.method === 'GET') {
+      const data = await fsp.readFile(await thumbnail(url.searchParams.get('path'), url.searchParams.get('big') === '1'))
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' })
+      return res.end(data)
     }
     if (url.pathname === '/media' && ['GET', 'HEAD'].includes(req.method)) return await sendFile(req, res, url.searchParams.get('path'))
     const fn = api[`${req.method} ${url.pathname}`]

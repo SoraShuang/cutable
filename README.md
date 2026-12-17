@@ -2,6 +2,16 @@
 
 打开 <http://localhost:4400>。开机自动运行，只有本机能访问。
 
+## 三个页面
+
+- **首页**：手上这支做到哪了、接下来该干什么、刚剪好的成片（鼠标停上去会自动放一小段）。
+- **工作台**：单支视频。顶上一排是各章，点一下切换；左边看成片和文件，右边是版本、上传和历史版本。点左上角的标题换另一支。
+- **视频库**：所有视频。鼠标移到卡片上可以隐藏或删除；点「批量整理」一次选好几支。
+  - **隐藏**：哪里都不再显示，在「已隐藏」里能放回来。
+  - **删除记录**：只删工作台里的记录，硬盘和 V2 Video 上的视频都不动。文件夹还在电脑上的只能隐藏，删了下次扫描又会出现。
+
+右上角的月亮换深色。
+
 ## 怎么用
 
 1. **新建视频**：选一份 Obsidian 大纲，自动拆章节，在「视频素材」里建好文件夹。
@@ -12,8 +22,12 @@
 ## 文件
 
 - `server.mjs`：服务，没有依赖。
-- `index.html`：网页。
-- `videos.json`：每支视频的标题、发布链接、备注、V2 Video 链接和线上版本。其他内容都是现扫文件夹得来的。
+- `index.html`：网页。颜色、字体、动效都在最上面的样式里，改完刷新就生效。
+- `icons.svg`：手绘图标，来自 [Looseleaf](https://github.com/kevintngo/looseleaf)（MIT 协议）。
+- `test-server.mjs`：改完 `server.mjs` 跑一遍 `node test-server.mjs`，只用临时文件夹和假数据，不碰真素材。
+- `videos.json`：每支视频的标题、发布链接、备注、V2 Video 链接和线上版本、有没有隐藏。其他内容都是现扫文件夹得来的。
+- `已删除.json`：删掉的记录留个底，第一次删除后才有。
+- 缩略图和转码过的录音放在 `~/Library/Caches/视频工作台`，删了会自动重做。
 
 剪辑规矩在 [剪辑标准/SKILL.md](../剪辑标准/SKILL.md)，做成了一个叫 `jianji` 的 skill，Claude、Codex、Gemini 都连到这一份，改它就行。
 
@@ -29,4 +43,4 @@ launchctl bootout gui/$(id -u)/com.eric.videodesk        # 停掉
 rm ~/Library/LaunchAgents/com.eric.videodesk.plist       # 以后也不自启
 ```
 
-日志在 `~/Library/Logs/视频工作台.log`。QuickTime 录的 .aifc 第一次播放时会转一份小的，放在 `~/Library/Caches/视频工作台`，可以随时删。
+日志在 `~/Library/Logs/视频工作台.log`。
