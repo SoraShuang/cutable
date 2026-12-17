@@ -1,0 +1,114 @@
+@import 'tailwindcss';
+
+/* 玻璃组件的 `dark:` 跟随 <html data-theme="dark">。 */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* 外壳界面的配色（不影响舞台内的图形风格，图形的变量在 css/stage.css）。 */
+:root {
+  --ui-bg: #08080a;
+  --ui-ink: #ececf0;
+  --ui-ink-2: #a5a5b0;
+  --ui-ink-3: #74747f;
+  --ui-line: rgba(255, 255, 255, 0.09);
+  --ui-accent: #e9b44c;
+  --amb: #8f9bb8;
+  color-scheme: dark;
+}
+@theme inline {
+  --color-ink: var(--ui-ink);
+  --color-ink-2: var(--ui-ink-2);
+  --color-ink-3: var(--ui-ink-3);
+  --color-line: var(--ui-line);
+  --color-accent: var(--ui-accent);
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--ui-bg);
+  color: var(--ui-ink);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 环境光：两团跟随当前配色主色的光，给透明玻璃一点可以折射的东西。 */
+.app {
+  background:
+    radial-gradient(60% 50% at 12% 0%, color-mix(in srgb, var(--amb) 26%, transparent), transparent 70%),
+    radial-gradient(50% 55% at 100% 100%, color-mix(in srgb, var(--amb) 16%, transparent), transparent 70%),
+    var(--ui-bg);
+  transition: --amb 0.4s;
+}
+
+.panel {
+  border: 1px solid var(--ui-line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.scroll { overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
+
+/* 舞台外框：透明底的图形（口播叠加、关掉人脸窗位时）露出棋盘格，一眼看出是透明的。 */
+.frame {
+  width: min(100cqw, 100cqh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--ui-line), 0 30px 70px rgba(0, 0, 0, 0.55);
+}
+.checker {
+  background-color: #141416;
+  background-image: repeating-conic-gradient(#1d1d21 0% 25%, transparent 0% 50%);
+  background-size: 22px 22px;
+}
+.thumb .checker { background-size: 10px 10px; }
+.stage { position: relative; width: 100%; height: 100%; }
+#ref { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+#wipe-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ui-accent); pointer-events: none; }
+
+/* 图形库里的缩略图 */
+.thumb { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.thumb-frame { border-radius: 9px; overflow: hidden; box-shadow: 0 0 0 1px var(--ui-line); transition: box-shadow 0.15s, transform 0.15s; pointer-events: none; }
+.thumb:hover .thumb-frame { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28); }
+.thumb.on .thumb-frame { box-shadow: 0 0 0 2px var(--ui-accent); }
+.thumb-name { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 5px 2px 0; font-size: 12.5px; color: var(--ui-ink-2); }
+.thumb.on .thumb-name, .thumb:hover .thumb-name { color: var(--ui-ink); }
+.thumb-name small { color: var(--ui-ink-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+/* 风格面板里的普通选项（玻璃只用在控件上，面板和选项卡片是普通元素） */
+.sec-title { margin: 0 0 8px; color: var(--ui-ink-3); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; }
+.opt {
+  padding: 7px 4px; border: 1px solid var(--ui-line); border-radius: 10px; background: rgba(255, 255, 255, 0.03);
+  color: var(--ui-ink-2); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.opt:hover { color: var(--ui-ink); border-color: rgba(255, 255, 255, 0.22); }
+.opt.on { color: var(--ui-ink); border-color: var(--ui-accent); background: rgba(233, 180, 76, 0.1); }
+.chip { padding: 3px 10px; border-radius: 999px; font-size: 12px; }
+.swatch { display: flex; flex-direction: column; gap: 5px; padding: 6px; text-align: left; }
+.swatch i { display: flex; align-items: flex-end; justify-content: flex-end; gap: 3px; height: 30px; padding: 4px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.swatch b { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.35); }
+.pair { display: block; width: 100%; min-width: 0; overflow: hidden; padding: 10px 12px 9px; text-align: left; white-space: normal; color: var(--ui-ink); }
+.pair-sample { font-synthesis: none; font-size: 26px; line-height: 1.2; white-space: nowrap; overflow: hidden; }
+.pair-body { font-synthesis: none; margin-top: 2px; color: var(--ui-ink-2); font-size: 13px; white-space: nowrap; overflow: hidden; }
+.pair-meta { display: flex; flex-direction: column; margin-top: 8px; font-size: 12px; line-height: 1.45; }
+.pair-meta strong { font-weight: 600; }
+.pair-meta span, .pair-fonts { color: var(--ui-ink-3); }
+.pair-fonts { margin-top: 2px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 开关：文字在左、开关贴右边 */
+.row-switch > div { display: flex; width: 100%; justify-content: space-between; }
+/* 时间轴滑杆撑满整行（组件自带 28rem 的上限） */
+.scrub > div { max-width: none; }
+
+kbd { padding: 1px 6px; border: 1px solid var(--ui-line); border-radius: 5px; color: var(--ui-ink-2); font: inherit; font-size: 11px; }
+button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+@property --amb { syntax: '<color>'; inherits: true; initial-value: #8f9bb8; }
+
+/* 口播叠加的强调色圆点 */
+.dot { width: 26px; height: 26px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
+.dot.on { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+.dot.pick { position: relative; overflow: hidden; background: conic-gradient(#f55, #fd5, #5d8, #5cf, #a6f, #f55); }
+.dot.pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.link { color: var(--ui-ink-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.link:hover { color: var(--ui-ink); }

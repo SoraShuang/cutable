@@ -394,6 +394,34 @@ async function sendFile(req, res, rel) {
   st.pipe(res)
 }
 
+// ---------- 素材库 ----------
+// 图形和字体在 Graphics_library，音乐在 Music_rep，各自还是独立的文件夹，这里只读
+const KIT = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff2': 'font/woff2' }
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://fonts.googleapis.com; frame-ancestors 'none'"
+async function sendKit(req, res, rel) {
+  if (!/^(render\.html|(js|css|fonts)\/[^\0]+\.(js|css|ttf|otf|woff2))$/.test(rel) || /(^|\/)\./.test(rel)) throw new Bad('没有这个文件', 404)
+  const file = await inside('Graphics_library/' + rel), s = await fsp.stat(file)
+  if (!file.startsWith(path.join(ROOT, 'Graphics_library') + path.sep) || !s.isFile()) throw new Bad('没有这个文件', 404)
+  const tag = `"${s.size}-${Math.round(s.mtimeMs)}"` // 没改过就不重传，一套中文字体有 8 MB
+  const head = { 'Content-Type': KIT[path.extname(file)], 'Cache-Control': 'no-cache', ETag: tag, 'X-Content-Type-Options': 'nosniff', ...(rel.endsWith('.html') && { 'Content-Security-Policy': CSP }) }
+  if (req.headers['if-none-match'] === tag) { res.writeHead(304, head); return res.end() }
+  res.writeHead(200, { ...head, 'Content-Length': s.size })
+  const st = fs.createReadStream(file)
+  st.on('error', () => res.destroy()); res.on('close', () => st.destroy())
+  st.pipe(res)
+}
+async function music() {
+  const dir = path.join(ROOT, 'Music_rep')
+  let lib
+  try { lib = JSON.parse(await fsp.readFile(path.join(dir, 'library.json'), 'utf8')) }
+  catch (e) { throw e.code === 'ENOENT' ? new Bad('曲库找不到了，应该在「视频素材/Music_rep」', 404) : new Bad('曲库的 library.json 读不出来：' + e.message, 500) }
+  return { dir, tracks: await Promise.all((lib.tracks || []).map(async t => {
+    const wave = await fsp.readFile(path.join(dir, 'data/waves', path.basename(String(t.id)) + '.json'), 'utf8').then(JSON.parse).catch(() => null)
+    const { sha256, source_sha256, original_path, original_name, ...rest } = t
+    return { ...rest, path: 'Music_rep/' + t.file, exists: !!(await stat(path.join(dir, String(t.file)))), wave: wave?.db || [] }
+  })) }
+}
+
 // ---------- 接口 ----------
 const LIMIT = { title: 200, publish: 2000, note: 50_000 }
 const api = {
@@ -466,7 +494,7 @@ const api = {
     }
     const deleted = new Map() // 删掉的记录，同一支只留最近一次
     for (const { video: v, deletedAt } of await load(TRASH)) if (!known.has(v.id)) deleted.set(v.id, { id: v.id, title: v.title, date: v.date || v.folder || '', at: Date.parse(deletedAt) })
-    return { videos: out, deleted: [...deleted.values()].sort((a, b) => b.at - a.at), free: await free() }
+    return { root: ROOT, videos: out, deleted: [...deleted.values()].sort((a, b) => b.at - a.at), free: await free() }
   },
   async 'GET /api/video'(q) {
     const v = await getVideo(await load(), q.get('id'))
@@ -485,6 +513,7 @@ const api = {
       outline: o && { name: o.name, text: o.text, file: o.file }, outlineMissing: !!v.outline && !o, jobs: j, free: await free(), ...s,
     }
   },
+  'GET /api/music': music,
   async 'GET /api/outlines'() {
     const list = (await outlineFiles()).slice(0, 30)
     const now = new Date(), base = `${now.getMonth() + 1}-${now.getDate()}`
@@ -576,13 +605,19 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && req.headers.origin !== `http://${req.headers.host}`) throw new Bad('不接受其他网站的请求', 403)
     if (url.pathname === '/' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY',
-        'Content-Security-Policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'" })
+        'Content-Security-Policy': CSP })
       return res.end(await fsp.readFile(path.join(HERE, 'index.html')))
     }
     if (url.pathname === '/icons.svg' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(await fsp.readFile(path.join(HERE, 'icons.svg')))
     }
+    if (['/kit.js', '/music.js'].includes(url.pathname) && req.method === 'GET') {
+      const code = await fsp.readFile(path.join(HERE, url.pathname))
+      res.writeHead(200, { 'Content-Type': KIT['.js'], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
+      return res.end(code)
+    }
+    if (url.pathname.startsWith('/gl/') && req.method === 'GET') return await sendKit(req, res, decodeURIComponent(url.pathname.slice(4)))
     if (url.pathname === '/thumb' && req.method === 'GET') {
       const data = await fsp.readFile(await thumbnail(url.searchParams.get('path'), url.searchParams.get('big') === '1'))
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' })

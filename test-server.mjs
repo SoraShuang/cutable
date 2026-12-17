@@ -12,7 +12,7 @@ const read = async (file = data) => JSON.parse(await fs.readFile(file))
 const file = name => path.join(root, name)
 let child
 try {
-  for (const d of ['12-01/1-开头','12-01/完整版/.v2','12-01/完整版/out','12-02','.private']) await fs.mkdir(file(d), {recursive:true})
+  for (const d of ['12-01/1-开头','12-01/完整版/.v2','12-01/完整版/out','12-02','.private','Graphics_library/js/graphics','Graphics_library/fonts','Graphics_library/dev','Music_rep/tracks','Music_rep/data/waves']) await fs.mkdir(file(d), {recursive:true})
   await fs.mkdir(path.join(tmp,'outlines'))
   await fs.writeFile(path.join(tmp,'v2'), '#!/bin/sh\ntouch "$HOME/v2-called"\nexit 1\n', {mode:0o755})
   const rows = [{id:'a',note:'原样',hidden:true,links:{x:'y'}},{id:'b',folder:'已搬走'},{id:'c',title:'本机',folder:'12-01'},{id:'d'}]
@@ -23,6 +23,9 @@ try {
   await fs.copyFile(file('pic.png'), file('.private/pic.png'))
   await fs.writeFile(file('bad.mp4'),'bad')
   await fs.writeFile(file('12-01/完整版/.v2/commit.json'),JSON.stringify({version:'v2',message:'成片'}))
+  for (const [name,text] of [['Graphics_library/js/library.js','export{}'],['Graphics_library/js/.secret.js','x'],['Graphics_library/render.html','<p>'],['Graphics_library/fonts/a.ttf','font'],['Graphics_library/fonts/a.txt','x'],['Graphics_library/dev/a.js','x'],
+    ['Music_rep/library.json',JSON.stringify({tracks:[{id:'0001',title:'歌',file:'tracks/a.mp3',sha256:'s',original_path:'/x',audio:{duration:1}},{id:'0002',title:'丢了',file:'tracks/b.mp3'}]})],['Music_rep/data/waves/0001.json','{"db":[-1,-2]}'],['Music_rep/tracks/a.mp3','mp3']]) await fs.writeFile(file(name),text)
+  await fs.symlink(path.join(tmp,'v2'),file('Graphics_library/js/out.js'))
   const snapshot = async () => Promise.all((await fs.readdir(root,{recursive:true})).sort().map(async n => {
     const s = await fs.stat(file(n))
     return [n,s.mtimeMs,s.isFile() && await fs.readFile(file(n))]
@@ -89,11 +92,24 @@ try {
   await thumb('bad.mp4',422)
   await thumb('../videos.json',403)
   await thumb('.private/pic.png',403)
+  // 素材库：只放行图形库的代码、样式、字体，曲库只读
+  const gl = async (p,status,headers) => { const r = await fetch(base+'/gl/'+p,{headers}); assert.equal(r.status,status,p); return r }
+  const js = await gl('js/library.js',200)
+  assert.match(js.headers.get('content-type'),/javascript/)
+  await gl('js/library.js',304,{'if-none-match':js.headers.get('etag')})
+  assert.equal((await gl('fonts/a.ttf',200)).headers.get('content-type'),'font/ttf')
+  assert.match((await gl('render.html',200)).headers.get('content-security-policy'),/frame-ancestors 'none'/)
+  for (const p of ['js/.secret.js','fonts/a.txt','dev/a.js','js/none.js','js','js/graphics','..%2fvideos.json','js/..%2f..%2fvideos.js','js/%00.js','']) await gl(p,404)
+  await gl('js/out.js',403)
+  const songs = await get('music')
+  assert.deepEqual(songs.tracks.map(t=>[t.title,t.path,t.exists,t.wave]),[['歌','Music_rep/tracks/a.mp3',true,[-1,-2]],['丢了','Music_rep/tracks/b.mp3',false,[]]])
+  assert.ok(!('sha256' in songs.tracks[0]) && !('original_path' in songs.tracks[0]))
+  for (const p of ['/kit.js','/music.js']) assert.equal((await fetch(base+p)).status,200)
   const cache = await fs.readdir(path.join(tmp,'Library/Caches/视频工作台'))
   assert.equal(cache.length,4)
   assert.deepEqual(await snapshot(),before)
   assert.ok(!(await fs.readdir(tmp)).includes('v2-called'))
-  console.log('通过：批量校验、跨站拒绝、隐藏与取消、并发写入、删除与恢复、章节、缩略图、素材目录不变')
+  console.log('通过：批量校验、跨站拒绝、隐藏与取消、并发写入、删除与恢复、章节、缩略图、素材库、素材目录不变')
 } finally {
   if (child?.pid && child.exitCode === null && !child.signalCode) { child.kill(); await once(child,'exit') }
   await fs.rm(tmp,{recursive:true,force:true})

@@ -32,6 +32,7 @@
   --t-empty:#222835;--t-recorded:#40381a;--t-editing:#1f2f52;--t-upload:#472c19;--t-uploaded:#173a2b;
   --s1:0 1px 2px rgb(0 0 0/.3);--s2:0 14px 30px -10px rgb(0 0 0/.6);--s3:0 30px 60px -12px rgb(0 0 0/.75)}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{scrollbar-gutter:stable}
 body{margin:0;min-height:100vh;color:var(--ink);font:15px/1.6 -apple-system,"PingFang SC",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
   background:radial-gradient(circle,var(--dot) 1.1px,transparent 1.6px) 0 0/24px 24px var(--bg)}
@@ -157,14 +158,15 @@ section>h2{margin-bottom:14px}
 .pick .box{position:absolute;z-index:2;top:12px;right:12px;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;border:2px solid #fff;background:rgb(12 15 22/.35);box-shadow:0 1px 5px rgb(0 0 0/.3);color:transparent;transition:background .15s,transform .4s var(--pop)}
 .pick[aria-pressed=true] .box{background:#151922;border-color:#fff;color:#fff;transform:scale(1.1)}
 .pick[aria-pressed=true] .shot{box-shadow:0 0 0 2px var(--bg),0 0 0 4.5px var(--ink),var(--s2)}
-.dock{position:fixed;z-index:25;left:50%;bottom:24px;translate:-50% 0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;max-width:calc(100vw - 32px);padding:9px 9px 9px 18px;background:var(--glass);backdrop-filter:blur(18px) saturate(1.5);border:1px solid var(--line);border-radius:20px;box-shadow:var(--s3);view-transition-name:dock}
+.dock{position:fixed;z-index:25;left:50%;bottom:24px;translate:-50% 0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);padding:9px 9px 9px 18px;background:var(--glass);backdrop-filter:blur(18px) saturate(1.5);border:1px solid var(--line);border-radius:20px;box-shadow:var(--s3);view-transition-name:dock}
 .dock strong{min-width:6em}
 
 /* 分段切换 */
 .seg{display:flex;gap:2px;padding:4px;border-radius:14px;background:var(--soft);border:1px solid var(--line);isolation:isolate;overflow-x:auto;scrollbar-width:none}
-.seg a{position:relative;padding:5px 14px;border-radius:10px;color:var(--mute);font-size:14px;font-weight:500;white-space:nowrap;transition:color .2s}
-.seg a:hover{color:var(--ink)}.seg a[aria-current]{color:var(--ink);font-weight:600}
-.seg a[aria-current]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:10px;background:var(--panel);box-shadow:var(--s1),0 0 0 1px var(--line);view-transition-name:seg}
+.seg a,.seg button{position:relative;border:0;background:none;padding:5px 14px;border-radius:10px;color:var(--mute);font-size:14px;font-weight:500;white-space:nowrap;transition:color .2s}
+.seg :is(a,button):hover{color:var(--ink)}.seg a[aria-current],.seg button[aria-pressed=true]{color:var(--ink);font-weight:600}
+.seg a[aria-current]::before,.seg button[aria-pressed=true]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:10px;background:var(--panel);box-shadow:var(--s1),0 0 0 1px var(--line)}
+.seg a[aria-current]::before{view-transition-name:seg}
 
 /* 工作台 */
 .desk-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:14px}
@@ -180,17 +182,17 @@ section>h2{margin-bottom:14px}
 .menu .shot{border-radius:9px;box-shadow:none;transform:none!important}.menu .poster{padding:8px}.menu .poster strong{font-size:17px}.menu .poster .ic{display:none}
 .menu b{display:block;line-height:1.4;overflow-wrap:anywhere}
 .page{display:grid;gap:22px;margin-top:22px;min-width:0}
-.page>*,.stage>*,.side>*{min-width:0}
+.page>*,.left>*,.side>*{min-width:0}
 .page.solo{max-width:1000px;margin-inline:auto}.page.read{max-width:820px;margin-inline:auto}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:20px;box-shadow:var(--s1);padding:22px 24px}
 .page.read .panel{padding:clamp(22px,4vw,48px)}
 video.big{display:block;width:100%;max-height:72vh;background:#000;border-radius:20px;box-shadow:var(--s2);view-transition-name:clip}
-.stage,.side{display:contents}
-.stage>*{order:1}.side>*{order:2}.stage>.list-sec{order:3}.side>.ol{order:4}
+.left,.side{display:contents}
+.left>*{order:1}.side>*{order:2}.left>.list-sec{order:3}.side>.ol{order:4}
 @media(min-width:1180px){
 .page.split{grid-template-columns:minmax(0,calc((100vh - 265px)*16/9)) minmax(clamp(330px,23vw,540px),1fr);gap:24px;align-items:start}
 .page.half{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px;align-items:start}
-.stage,.side{display:grid;gap:20px}
+.left,.side{display:grid;gap:20px}
 video.big{max-height:calc(100vh - 265px)}
 }
 .ver{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}.ver strong{font:400 30px/1.1 var(--head)}
@@ -220,6 +222,53 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-ra
 .blank{display:grid;justify-items:center;gap:12px;padding:46px 24px;border:2px dashed var(--line2);border-radius:22px;background:color-mix(in srgb,var(--panel) 60%,transparent);color:var(--mute);text-align:center}
 .blank>.ic{width:46px;height:46px;color:var(--ink)}
 
+/* 素材库 */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:4px 13px;border:1px solid var(--line);border-radius:99px;background:var(--panel);color:var(--mute);font-size:14px;transition:color .15s,border-color .15s,background .15s}
+.chip:hover{color:var(--ink);border-color:var(--line2)}.chip[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--on-btn);font-weight:600}
+.tools-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;margin-bottom:20px}
+.say{position:relative;flex:1 1 380px;max-width:640px}.say .ic{position:absolute;left:16px;top:16px;width:20px;height:20px;color:var(--mute)}
+.say input[type=text]{min-height:52px;padding:8px 16px 8px 46px;border-radius:16px;background:var(--panel);box-shadow:var(--s1);font-size:17px}
+.fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:16px;padding-bottom:70px}
+.font{display:flex;flex-direction:column;min-width:0;padding:20px 22px 18px;border:1px solid var(--line);border-radius:20px;background:var(--panel);box-shadow:var(--s1);text-align:left;transition:transform .45s var(--glide),box-shadow .25s,border-color .2s}
+.font[hidden]{display:none}
+.font:hover{transform:translateY(-4px);box-shadow:var(--s2);border-color:var(--line2)}.font:active{transform:scale(.985)}
+.font[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink),inset 0 -6px 0 var(--marker),var(--s2)}
+.font .big{flex:none;font-size:35px;line-height:1.3;font-synthesis:none;overflow-wrap:anywhere}
+.font .text{margin-top:8px;color:var(--mute);font-size:15px;font-synthesis:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.font .foot{display:grid;gap:1px;margin-top:auto;padding-top:14px}.font .foot b{font:400 16px/1.5 var(--head)}
+.font .foot span{font-size:13px;line-height:1.5;color:var(--mute)}
+/* 图形：舞台里面的颜色和字体归图形库自己管 */
+.shot .stage{position:absolute;inset:0}.shot.clear,.screen.clear{background:repeating-conic-gradient(var(--line) 0 25%,var(--panel) 0 50%) 0 0/18px 18px}
+.screen{position:relative;aspect-ratio:16/9;border-radius:20px;overflow:hidden;box-shadow:0 0 0 1px var(--line),var(--s2);view-transition-name:clip}
+.playbar{display:flex;align-items:center;gap:14px;padding:10px 16px 10px 10px;border-radius:16px}
+.playbar output{min-width:7.4em;text-align:right}
+input[type=range]{--p:0%;appearance:none;flex:1;min-width:0;height:22px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:9px;background:linear-gradient(90deg,var(--ink) var(--p),var(--line2) var(--p))}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;border:2px solid var(--ink);background:var(--marker);transition:transform .35s var(--pop)}
+input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2)}
+.opts{display:grid;gap:18px}.opts>div>h3{margin-bottom:8px}.opts .seg{width:max-content;max-width:100%}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.swatch{padding:5px 5px 4px;border:1px solid var(--line);border-radius:13px;background:none;font-size:13px;color:var(--mute);transition:border-color .15s}
+.swatch i{display:flex;align-items:flex-end;justify-content:flex-end;gap:3px;height:32px;margin-bottom:3px;padding:5px;border-radius:9px;box-shadow:inset 0 0 0 1px rgb(128 128 128/.22)}
+.swatch i::before,.swatch i::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--a);box-shadow:0 0 0 1px rgb(128 128 128/.3)}.swatch i::after{background:var(--b)}
+.swatch:hover{border-color:var(--line2)}.swatch[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink);color:var(--ink);font-weight:600}
+.tools-row .swatches{display:flex;flex-wrap:wrap;gap:6px}.tools-row .swatch{padding:3px;border-radius:11px}.tools-row .swatch i{width:46px;height:28px;margin:0;padding:4px;border-radius:8px}.tools-row .swatch span{display:none}
+.dots{display:flex;flex-wrap:wrap;gap:9px}
+.dot{position:relative;width:28px;height:28px;padding:0;border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(128 128 128/.4);transition:transform .35s var(--pop)}.dot:hover{transform:scale(1.14)}
+.dot[aria-pressed=true]{outline:2.5px solid var(--ink);outline-offset:2px}
+.dot.any{display:block;overflow:hidden;background:conic-gradient(#f55,#fd5,#5d8,#5cf,#a6f,#f55)}.dot.any input{position:absolute;inset:0;width:100%;height:100%;padding:0;opacity:0;cursor:pointer}
+.tick{display:flex;gap:9px;align-items:center;font-weight:400}
+/* 音乐 */
+.songs{display:grid;gap:18px}
+.song{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 22px;padding:24px 28px}
+.song .disc{display:grid;place-items:center;width:76px;height:76px;border:0;border-radius:50%;color:#151922;background:radial-gradient(circle,var(--panel) 0 5px,transparent 6px),var(--p);box-shadow:var(--s2);transition:transform .5s var(--pop)}
+.song .disc:hover{transform:scale(1.07)}.song .disc .ic{width:32px;height:32px}.song.on .disc{background:var(--marker)}
+.wave{position:relative;height:84px;margin-top:8px}.wave svg{width:100%;height:100%;display:block}
+.wave .base{fill:var(--line2)}.wave .past{fill:var(--ink);clip-path:inset(0 calc(100% - var(--p,0%)) 0 0)}
+.wave input{position:absolute;inset:0;width:100%;height:100%;opacity:0}.wave:has(input:focus-visible){outline:2.5px solid var(--blue);outline-offset:4px;border-radius:8px}
+.labels{display:flex;flex-wrap:wrap;gap:6px}.labels span{padding:2px 11px;border-radius:99px;background:var(--soft);color:var(--mute);font-size:13px}
+
 /* 深色下，纸片类的东西也跟着暗下来，晚上不晃眼 */
 :root[data-theme=dark]{
 .note-paper{background:#2b2619;color:#f2e7c3;box-shadow:0 0 0 1px #453d24,var(--s2)}.note-paper::before{background:rgb(255 245 200/.17)}.note-paper a:hover{background:rgb(255 217 59/.12)}
@@ -227,7 +276,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-ra
 .p0{--p:#3a3118}.p1{--p:#1b2c43}.p2{--p:#3b212b}.p3{--p:#183427}.p4{--p:#3d2a1a}.p5{--p:#292346}
 .quick button{background:rgb(24 28 37/.9);color:var(--ink);box-shadow:0 0 0 1px var(--line2)}.quick .bad{color:var(--bad)}
 .bits i{opacity:1}.bits i.empty{background:#4b566b}
-#toast{background:#2a3140}
+#toast{background:#2a3140}.song .disc{color:var(--ink)}.song.on .disc{color:#151922}
 }
 
 /* 弹窗和提示 */
@@ -264,7 +313,7 @@ body:has(.dock) #toast{bottom:100px}
 @media(max-width:1000px){.hero{grid-template-columns:1fr}.clip{min-width:132px}}
 @media(max-width:760px){
 .bar,main,.wide main{width:calc(100% - 24px)}
-.bar{grid-template-columns:1fr auto;padding:8px}.tabs{grid-column:1/-1;grid-row:2;justify-content:space-between}.tabs a{flex:1;justify-content:center;padding:7px 8px}.disk{display:none}
+.bar{grid-template-columns:1fr auto;padding:8px}.tabs{grid-column:1/-1;grid-row:2;justify-content:space-between}.tabs a{flex:1;justify-content:center;gap:5px;padding:7px 4px;font-size:14px}.seg a .ic,.keys{display:none}.song{grid-template-columns:1fr;padding:20px}.disk{display:none}
 .grid{grid-template-columns:1fr}.panel{padding:18px}.quick{opacity:1;transform:none}}
 @media(hover:none){.quick{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
@@ -360,7 +409,7 @@ function bar(page, free) {
   const tab = (key, href, icon, label) => h('a', { href, 'aria-current': page === key ? 'page' : null }, ic(icon), label)
   return h('header.bar', null,
     h('a.brand', { href: '#/', 'aria-label': '视频工作台，回首页' }, ic('camera'), '视频工作台'),
-    h('nav.tabs', { 'aria-label': '主导航' }, tab('home', '#/', 'house', '首页'), tab('desk', '#/desk', 'film', '工作台'), tab('lib', '#/lib', 'layout-grid', '视频库')),
+    h('nav.tabs', { 'aria-label': '主导航' }, tab('home', '#/', 'house', '首页'), tab('desk', '#/desk', 'film', '工作台'), tab('lib', '#/lib', 'layout-grid', '视频库'), tab('kit', '#/kit', 'book-open', '素材库')),
     h('div.tools', null,
       free != null && h('span.disk.small.num.nowrap' + (free < 30e9 ? '.warn' : '.mute'), null, `硬盘剩 ${Math.round(free / 1e9)} GB`),
       themeButton(),
@@ -600,7 +649,7 @@ function chapterPage(d, c) {
       h('ol', null, old.map(x => h('li', null, h('strong.num', null, V(x.v)), h('span', null, x.text, h('span.mute.small.num', { style: 'display:block' }, when(x.at)))))), wide.matches)),
     c.outline && h('section.panel.ol', null, h('h3', { style: 'margin-bottom:14px' }, ic('file-text'), ' 这一章的大纲'), mdBox(c.outline)),
   ]
-  return h('div.page' + (p ? '.split' : c.outline ? '.half' : '.solo'), null, h('div.stage', null, stage), h('div.side', null, side))
+  return h('div.page' + (p ? '.split' : c.outline ? '.half' : '.solo'), null, h('div.left', null, stage), h('div.side', null, side))
 }
 const wide = matchMedia('(min-width:1180px)'), calm = matchMedia('(prefers-reduced-motion:reduce)')
 function fold(key, title, inner, first) {
@@ -710,6 +759,22 @@ async function newVideo() {
   await pick()
 }
 
+// ---------- 素材库：字体和图形在 kit.js，音乐在 music.js，第一次打开才去拿 ----------
+const KIT = { fonts: ['字体', 'italic'], graphics: ['图形', 'chart-column'], music: ['音乐', 'headphones'] }
+let kit
+async function loadKit({ tab }) {
+  if (tab === 'music') { const [m, d] = await Promise.all([import('/music.js'), call('/api/music')]); return () => m.music(d) }
+  const m = await import('/kit.js').catch(() => { throw new Error('图形和字体读不出来，看看「视频素材/Graphics_library」还在不在，再刷新一下') })
+  await m.ready
+  return sub => m[tab](sub)
+}
+const kitHead = tab => h('div.desk-head', { style: 'margin-bottom:22px' }, h('h1', null, '素材库'), h('span.grow'),
+  h('nav.seg', { 'aria-label': '素材库' }, Object.entries(KIT).map(([k, [label, icon]]) => h('a', { href: '#/kit/' + k, 'aria-current': k === tab ? 'page' : null }, ic(icon), ' ', label))))
+async function copy(text) {
+  await navigator.clipboard.writeText(text)
+  toast('复制好了，粘贴给 Agent 就行')
+}
+
 // ---------- 换页和刷新 ----------
 let list, one, sig = '', editing = false, late = false, seq = 0, loading = 0
 const sign = d => JSON.stringify({ ...d, free: Math.round(d.free / 1e9) })
@@ -717,19 +782,21 @@ function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x) } catch { return x } })
   if (!p.length) return { page: 'home' }
   if (p[0] === 'lib') return { page: 'lib', tab: TABS[p[1]] ? p[1] : 'all' }
+  if (p[0] === 'kit') return { page: 'kit', tab: KIT[p[1]] ? p[1] : 'fonts', sub: p[2] }
   return { page: 'desk', id: p[0] === 'desk' ? null : p[0], sel: p[1] }
 }
 const busy = () => editing || $('#menu')?.matches(':popover-open') || [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended && !('preview' in m.dataset))
 function paint(force, fresh) {
-  const { page, tab, id, sel } = route()
+  const { page, tab, id, sel, sub } = route()
   if (page === 'desk' && id ? one?.id !== id : !list) return
+  if (page === 'kit') { if (!fresh) return; document.title = '素材库' } // 素材库自己管自己，不跟着视频列表重画
   // 正在播、正在填表、菜单开着时不打断，等停下来再换
   if (!force && busy()) { late = true; return }
   late = false
   const y = scrollY, x = $('.track')?.scrollLeft || 0, app = $('#app')
   const key = e => e.getAttribute('href') || e.getAttribute('aria-label') || e.textContent
   const at = !fresh && app.contains(document.activeElement) && document.activeElement, was = at && [at.tagName, key(at)]
-  const body = page === 'home' ? home() : page === 'lib' ? library(tab) : id ? video(one, sel) : [h('div.blank', null, ic('film'), h('p', null, '现在没有正在做的视频。'), h('button.btn.hot', { onclick: attempt(newVideo) }, ic('plus'), '新建视频'))]
+  const body = page === 'home' ? home() : page === 'lib' ? library(tab) : page === 'kit' ? [kitHead(tab), kit(sub)] : id ? video(one, sel) : [h('div.blank', null, ic('film'), h('p', null, '现在没有正在做的视频。'), h('button.btn.hot', { onclick: attempt(newVideo) }, ic('plus'), '新建视频'))]
   document.body.className = page === 'desk' ? 'wide' : ''
   app.className = fresh ? 'enter' : ''
   app.replaceChildren(bar(page, (page === 'desk' && one || list).free), h('main', null, body))
@@ -754,11 +821,15 @@ async function fetchPage() {
     const [d] = await Promise.all([call('/api/video?id=' + encodeURIComponent(id)), list || call('/api/videos').then(l => list = l)])
     return { d, put: () => one = d }
   }
+  if (page === 'kit') {
+    const [l, k] = await Promise.all([list || call('/api/videos'), loadKit(route())])
+    return { d: l, put: () => { list = l; kit = k } }
+  }
   const d = await call('/api/videos')
   return { d, put: () => list = d }
 }
 async function refresh(force) {
-  if (loading && !force) return // 上一次还没回来就不再问，免得一直互相作废
+  if (loading && !force || route().page === 'kit') return // 上一次还没回来就不再问，免得一直互相作废
   const my = ++seq
   try {
     const { d, put } = await load()
@@ -776,8 +847,8 @@ async function refresh(force) {
 }
 function failed(e) {
   document.body.className = ''; sig = ''
-  $('#app').replaceChildren(bar(route().page, null), h('main', null, h('div.blank', null, ic('triangle-alert'), h('p', null, e.code === 404 ? '没有这支视频，可能记录已经删掉了。' : e.message),
-    h('div.row', null, h('a.btn', { href: '#/' }, '回首页'), h('a.btn', { href: '#/lib/hidden' }, '去「已隐藏」里找找')))))
+  $('#app').replaceChildren(bar(route().page, null), h('main', null, h('div.blank', null, ic('triangle-alert'), h('p', null, e.code === 404 && route().page === 'desk' ? '没有这支视频，可能记录已经删掉了。' : e.message),
+    h('div.row', null, h('a.btn', { href: '#/' }, '回首页'), route().page === 'desk' && h('a.btn', { href: '#/lib/hidden' }, '去「已隐藏」里找找')))))
 }
 async function visit() {
   const my = ++seq // 放在最前面：连着点几下，只认最后一下
@@ -791,7 +862,7 @@ async function visit() {
   document.querySelectorAll('video,audio').forEach(m => m.pause())
   try {
     // 手上有数据就先换页，再悄悄更新；没有就等拿到再换，中间不闪空白
-    const ready = r.page === 'desk' && r.id ? one?.id === r.id && list : list
+    const ready = r.page === 'kit' ? false : r.page === 'desk' && r.id ? one?.id === r.id && list : list
     if (!ready) { const { d, put } = await load(); if (my !== seq) return; put(); sig = sign(d) }
     if (r.id) localStorage.last = r.id
     await swap(() => paint(true, true))
