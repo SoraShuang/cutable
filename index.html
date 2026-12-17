@@ -594,7 +594,7 @@ function clipCard({ v, c }, i) { // 停一下自动放一小段，没有声音
 // ---------- 视频库 ----------
 let picking = false
 const picked = new Set()
-const TABS = { all: ['全部', () => true], making: ['制作中', v => !v.finished], finished: ['已完成', v => v.finished] }
+const TABS = { making: ['制作中', v => !v.finished], finished: ['已完成', v => v.finished], all: ['全部', () => true] }
 function library(tab) {
   document.title = '视频库'
   const vs = [...list.videos].sort((a, b) => day(b) - day(a)), now = vs.filter(TABS[tab][1])
