@@ -63,11 +63,14 @@ p{margin:0}
 .link{background:none;border:0;padding:0;color:var(--mute);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:4px}
 .link:hover{color:var(--ink)}
 
-/* 顶部：中间导航，右上角 logo 是视频库。一直留在页面上，换页时只有荧光块滑过去（它垫在字下面，不会盖住字） */
-.bar{position:sticky;top:12px;z-index:20;view-transition-name:bar;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;width:calc(100% - 48px);margin:12px auto 0;pointer-events:none}
+/* 顶部：左上角是当前页标题，中间导航，右上角 logo 是视频库。一直留在页面上，换页时只有荧光块滑过去（它垫在字下面，不会盖住字） */
+.bar{position:sticky;top:12px;z-index:20;view-transition-name:bar;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px 16px;width:calc(100% - 48px);margin:12px auto 0;pointer-events:none}
 .bar>*{pointer-events:auto;background:var(--glass);backdrop-filter:blur(16px) saturate(1.5);border:1px solid var(--line);border-radius:19px;box-shadow:var(--s2)}
 .pill{display:flex;align-items:center;gap:6px;min-width:0;padding:6px 7px}
-.pill{grid-column:2}
+.pill{grid-area:1/2}.bar .corner{grid-area:1/3}
+/* 标题平时没有底，往下滚、底下有东西了才垫上玻璃底 */
+.bar .title{grid-area:1/1;justify-self:start;display:flex;max-width:calc(100% + 10px);margin-left:-10px;animation:bare linear both;animation-timeline:scroll(root);animation-range:0 40px}
+@keyframes bare{from{background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none}}
 .corner{display:grid;place-items:center;justify-self:end;width:52px;height:52px;transition:border-color .2s,box-shadow .2s}
 .corner img{width:38px;height:38px;transition:transform .6s var(--pop)}.corner:hover{border-color:var(--line2)}.corner:hover img{transform:rotate(8deg) scale(1.1)}
 .corner[aria-current]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink),inset 0 -5px 0 var(--marker),var(--s2)}
@@ -112,11 +115,16 @@ section>h2{margin-bottom:14px}
 .card{position:relative;display:block;min-width:0;border-radius:20px}
 .shot{position:relative;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:var(--soft);box-shadow:0 0 0 1px var(--line),var(--s1);transition:transform .45s var(--glide),box-shadow .25s}
 .card:hover .shot{transform:translateY(-5px);box-shadow:0 0 0 1px var(--line),var(--s3)}
-.card:active .shot{transform:scale(.985)}
+.open:active .shot,.pick:active .shot{transform:scale(.985)}
+.open{display:block;border-radius:18px}.open::after{content:"";position:absolute;inset:0;border-radius:20px} /* 点卡片哪里都能打开，除了标题和右上角的按钮 */
 .shot img{transition:transform .8s var(--glide)}.card:hover .shot img{transform:scale(1.035)}
 .shot .tag{position:absolute;left:10px;bottom:10px;padding:2px 9px;border-radius:8px;background:rgb(12 15 22/.74);color:#fff;font-size:12.5px;font-weight:600;backdrop-filter:blur(6px)}
 .card .body{padding:12px 4px 0}
 .card .body b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:400 16.5px/1.4 var(--head);overflow-wrap:anywhere}
+/* 点标题直接改。按钮和输入框一样大，点下去字不会跳 */
+.retitle,.card .body textarea{position:relative;z-index:1;display:block;max-width:calc(100% + 14px);margin:-3px -7px;padding:3px 7px;border:0;border-radius:9px;background:none;text-align:left}
+.retitle{width:fit-content;cursor:text;transition:background .15s,box-shadow .15s}.retitle:hover{background:var(--panel);box-shadow:0 0 0 1px var(--line2)}
+.card .body textarea{width:calc(100% + 14px);min-height:0;field-sizing:content;resize:none;overflow:hidden;background:var(--panel);font:400 16.5px/1.4 var(--head);overflow-wrap:anywhere;outline:0;box-shadow:0 0 0 2px var(--ink)}
 .meta{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:4px;font-size:13px;color:var(--mute)}
 .meta span{display:inline-flex;align-items:center;gap:4px}
 .ok{color:var(--green)!important}.warn{color:var(--orange)!important}
@@ -150,10 +158,12 @@ section>h2{margin-bottom:14px}
 
 /* 工作台 */
 .desk-head{view-transition-name:head;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:14px}
-.switch{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:4px 10px;margin-left:-10px;border:0;border-radius:12px;background:none;font:400 24px/1.3 var(--head);text-align:left;anchor-name:--switch;transition:background .15s}
-.switch:hover{background:var(--soft)}.switch .ic{width:20px;height:20px;color:var(--mute);transition:transform .4s var(--glide)}
+.switch,.bar .title h1{display:flex;align-items:center;gap:8px;min-width:0;min-height:50px;padding:4px 10px;font:400 24px/1.3 var(--head);text-align:left}
+.switch{border:0;border-radius:18px;background:none;anchor-name:--switch;transition:background .15s}
+.bar .title h1{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.switch span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.switch:hover{background:var(--soft)}.switch .ic{width:20px;height:20px;color:var(--mute);transition:transform .4s var(--glide)}
 .switch:has(+.menu:popover-open) .ic{transform:rotate(180deg)}
-.menu{position:absolute;position-anchor:--switch;inset:auto;top:calc(anchor(bottom) + 8px);left:anchor(left);margin:0;width:min(430px,calc(100vw - 32px));max-height:65vh;overflow:auto;padding:8px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--s3);
+.menu{position:fixed;position-anchor:--switch;inset:auto;top:calc(anchor(bottom) + 8px);left:anchor(left);margin:0;width:min(430px,calc(100vw - 32px));max-height:65vh;overflow:auto;padding:8px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--s3);
   opacity:0;transform:translateY(-8px) scale(.975);transform-origin:20% 0;transition:opacity .16s,transform .35s var(--glide),overlay .2s allow-discrete,display .2s allow-discrete}
 .menu:popover-open{opacity:1;transform:none}
 @starting-style{.menu:popover-open{opacity:0;transform:translateY(-8px) scale(.975)}}
@@ -184,6 +194,7 @@ video.big{max-height:calc(100vh - 265px)}
 .files>div{border-radius:12px;transition:background .15s}.files>div:hover{background:var(--soft)}
 .files .row{flex-wrap:nowrap;gap:12px;padding:7px 10px 7px 8px}
 .files .name{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:0;border:0;background:none;text-align:left;overflow-wrap:anywhere}
+.files .del{opacity:0;transition:opacity .15s,transform .35s var(--glide),box-shadow .2s}.files>div:hover .del,.files .del:focus-visible{opacity:1}.files .del:hover{color:var(--bad)}
 .mini{position:relative;display:grid;place-items:center;flex:none;width:68px;aspect-ratio:16/10;border-radius:9px;overflow:hidden;background:var(--soft);color:var(--mute)}
 .mini .ic{width:22px;height:22px}.mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 video.raw,img.raw{display:block;max-width:100%;max-height:60vh;margin:2px 8px 10px;border-radius:12px;background:#000}
@@ -195,9 +206,17 @@ details li::before{content:"";position:absolute;left:0;top:8px;width:9px;height:
 details li:first-child::before{background:var(--marker);box-shadow:0 0 0 2px var(--ink)}
 details li:not(:last-child)::after{content:"";position:absolute;left:4px;top:22px;bottom:-5px;width:1.5px;background:var(--line)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:12px;padding:12px 14px;margin:10px 0 0;font:12.5px/1.6 ui-monospace,Menlo,"PingFang SC",monospace;max-height:340px;overflow:auto}
-.md{max-width:44em;font-size:16px;line-height:1.9;overflow-wrap:anywhere}
-.md h2{font-size:21px;margin:2em 0 .6em}.md h3{font-size:17px;margin:1.6em 0 .4em}.md p,.md ul,.md ol,.md blockquote{margin:.8em 0}.md>:first-child{margin-top:0}
-.md blockquote{margin-inline:0;padding:2px 18px;border-radius:12px;background:var(--soft);color:var(--mute)}.md hr{border:0;border-top:1.5px dashed var(--line2);margin:2em 0}
+/* 一行一个 .ln，尺寸由 markdown.js 算好。没在编辑和正在编辑用同一套，改这里两边一起变 */
+.md{font-size:16px;line-height:1.9;overflow-wrap:anywhere;white-space:pre-wrap;tab-size:4;isolation:isolate}
+.md .ln.ln{position:relative;margin:0 calc(var(--q,0)*18px) 0 calc(var(--q,0)*18px + var(--d,0)*40px);padding:calc(var(--above,0px) + var(--pad,0px)) 0 var(--low,0px)}
+.md .ln:is(.h2,.h3){font-family:var(--head);font-weight:400;line-height:1.3;text-wrap:balance}.md .h2{font-size:21px}.md .h3{font-size:17px}
+.md .ln.li{display:list-item}
+.md .ln.gap{height:calc(var(--tall,1.9em) + var(--above,0px) + var(--pad,0px) + var(--low,0px));line-height:var(--tall,1.9em)}
+.md .ln.rule{height:calc(1.5px + var(--above,0px) + var(--pad,0px) + var(--low,0px));line-height:1.5px;color:transparent}.md .rule.here{color:var(--faint)}
+.md .rule:not(.here)::after{content:"";position:absolute;inset:auto 0 var(--low,0px);border-top:1.5px dashed var(--line2)}
+.md .q{color:var(--mute)}.md .q::before{content:"";position:absolute;z-index:-1;inset:var(--above,0px) calc(var(--q)*-18px) -.5px calc(var(--q)*-18px - var(--d,0)*40px);background:var(--soft)}
+.md .q.top::before{border-radius:12px 12px 0 0}.md .q.bottom::before{bottom:0;border-radius:0 0 12px 12px}.md .q.top.bottom::before{border-radius:12px}
+.md .sign{color:var(--faint)}.md .gone{display:none}.md .pic{display:inline-block}
 .md code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:.88em}.md a{text-decoration:underline;text-underline-offset:3px}.md strong{background:linear-gradient(var(--swipe),var(--swipe)) 0 92%/100% var(--thin) no-repeat}
 .blank{display:grid;justify-items:center;gap:12px;padding:46px 24px;border:2px dashed var(--line2);border-radius:22px;background:color-mix(in srgb,var(--panel) 60%,transparent);color:var(--mute);text-align:center}
 .blank>.ic{width:46px;height:46px;color:var(--ink)}
@@ -209,29 +228,65 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-ra
 .tools-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;margin-bottom:20px}
 .say{position:relative;flex:1 1 380px;max-width:640px}.say .ic{position:absolute;left:16px;top:16px;width:20px;height:20px;color:var(--mute)}
 .say input[type=text]{min-height:52px;padding:8px 16px 8px 46px;border-radius:16px;background:var(--panel);box-shadow:var(--s1);font-size:17px}
-/* 左边图形、右边一列字体。列自己滚，跟着页面停在眼前 */
-.lab{display:grid;gap:22px;align-items:start}.lab>*{min-width:0}
+/* 左边图形、右边一列字体，样子控件（.optbox）夹在中间。够宽就是一列，不够宽压成一条，都停在眼前；窄屏收到底下两个按钮里 */
+.lab{display:grid;gap:22px;align-items:start}.lab>*,.main>*{min-width:0}
+.main{display:grid;gap:14px;min-width:0}.view{display:grid;grid-auto-rows:max-content;gap:14px;justify-items:center}.view>*{width:100%}.lab .grid{margin-top:2px}
+/* 单个图形：名称占列表里分类那一行，一样高，下面的控件才停在同一个位置 */
+.named{display:flex;align-items:center;gap:10px;height:32.4px;min-width:0}.named>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;flex:1;min-width:0}
+.named .btn{min-height:36px;padding-block:4px}.named .icon{width:32px;min-height:32px;padding:0;border-radius:10px}
+.view .said{width:auto;max-width:min(62ch,100%);margin-top:4px;text-align:center;text-wrap:balance;line-height:1.7;color:var(--mute)}
+.card .top{display:flex;align-items:flex-start;gap:8px}.card .top .meta{flex-wrap:nowrap;gap:7px;white-space:nowrap}.card .top>div{flex:1;min-width:0}
+.card .top .btn{position:relative;z-index:1;gap:5px;min-height:34px;padding:4px 9px;border-radius:11px;font-size:13px}
+.card .body p{margin-top:8px;font-size:13.5px;line-height:1.65;color:var(--mute)}
 .fontcol{view-transition-name:fontcol;display:flex;flex-direction:column;max-height:340px;background:var(--panel);border:1px solid var(--line);border-radius:20px;box-shadow:var(--s1);overflow:hidden}
 .fhead{display:grid;gap:10px;padding:12px;border-bottom:1px solid var(--line)}.fhead .chips{gap:4px 3px}.fhead .chip{padding:2px 7px;font-size:12.5px}
+.lang{justify-content:space-between;flex-wrap:nowrap}.lang .seg{padding:3px;border-radius:11px}.lang .seg button{padding:2px 11px;border-radius:8px;font-size:13px}.lang .seg::before{inset-block:3px}
 .fhead .say .ic{left:12px;top:11px;width:18px;height:18px}.fhead .say input[type=text]{min-height:40px;padding:6px 12px 6px 37px;border-radius:12px;box-shadow:none;background:var(--bg);font-size:15px}
 .frows{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 .frow{position:relative;display:block;padding:9px 12px 8px;border-radius:13px;cursor:pointer;font-weight:400;transition:background .15s}
 .frow:hover{background:var(--soft)}.frow:has(:checked){background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--ink),inset 0 -5px 0 1px var(--marker)}
 .frow input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.frow:has(:focus-visible){outline:2.5px solid var(--blue);outline-offset:1px}
-.frow .big{display:block;font-size:23px;line-height:1.4;font-synthesis:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frow .big{display:block;margin:-3px 0;padding:3px 0;font-size:23px;line-height:1.4;font-synthesis:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .frow .foot{display:flex;gap:8px;align-items:baseline;font-size:12.5px;color:var(--mute);white-space:nowrap}.frow .foot b{color:var(--ink);font-weight:600}.frow .foot span{overflow:hidden;text-overflow:ellipsis}
 .wait .foot b{animation:blink .7s .25s infinite alternate}@keyframes blink{to{opacity:.25}}
-.main,.knobs{display:grid;gap:20px;min-width:0}
-@media(max-width:1179px){.fontcol{order:-1}.lab.one .main{order:-2}}
 @media(min-width:1180px){
-.lab{grid-template-columns:minmax(0,1fr) clamp(300px,19vw,400px)}
+.lab{grid-template-columns:minmax(0,1fr) clamp(314px,19vw,400px)}.fhead .chips{gap:4px 2px}.fhead .chip{padding-inline:4px}
+.lab .grid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
 .fontcol{position:sticky;top:78px;height:calc(100vh - 175px);max-height:none}
-.lab.one{grid-template-rows:auto 1fr}.lab.one .fontcol{grid-area:1/2/3/3}
-.lab.one .main{max-width:calc((100vh - 250px)*16/9)}.lab.one .knobs{grid-template-columns:1fr 1.3fr;align-items:start}
+.optbox{position:sticky;top:78px;z-index:5}
+.lab.one{padding-bottom:30px}.lab.one .main{height:max(calc(100vh - 175px),460px);grid-template-rows:auto auto minmax(0,1fr)}
+.view{container-type:size;align-self:stretch;align-content:start}.view>*{width:min(100cqw,(100cqh - 76px)*16/9)} /* 大图连时间轴放得下多大就多大，第一屏看得全 */
+.pads{display:none}
 }
-@media(min-width:1700px){.lab.one{grid-template-columns:minmax(0,1fr) clamp(300px,17vw,360px) clamp(300px,18vw,380px);grid-template-rows:auto}.lab.one .fontcol{grid-area:auto}.lab.one .knobs{grid-template-columns:1fr}.lab.one .main{justify-self:end;width:100%}}
+@media(min-width:1180px) and (max-width:1699px){
+@container scroll-state(stuck:top){.opts::before{content:"";position:absolute;z-index:-1;inset:-79px -8px 50%;background:linear-gradient(var(--bg) 88%,transparent)}} /* 停在顶上时，导航两边不露出半截图 */
+}
+@media(min-width:1700px){
+.lab{grid-template-columns:minmax(0,1fr) clamp(300px,18vw,380px)}
+.main,.lab.one .main{grid-template:auto minmax(0,1fr)/minmax(0,1fr) clamp(290px,15.1vw,340px);gap:16px 22px;align-items:start}
+.lab .optbox{grid-area:1/2/3/3}.opts{padding:18px;max-height:calc(100vh - 100px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+}
+@media(max-width:1179px){
+.lab{padding-bottom:84px}.lab.one{min-height:calc(100vh - 100px)} /* 留得出滚动的余地，面板打开时大图和时间轴才上得去 */
+.view{width:100%;max-width:max(300px,calc((100vh - 372px)*16/9));justify-self:center} /* 时间轴要露在底下两个按钮上面 */
+.pads{position:fixed;z-index:15;left:50%;bottom:14px;translate:-50% 0;display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(440px,calc(100vw - 24px));padding:7px;background:var(--glass);backdrop-filter:blur(18px) saturate(1.5);border:1px solid var(--line);border-radius:20px;box-shadow:var(--s3)}
+.pads button{display:flex;align-items:center;gap:10px;min-width:0;min-height:50px;padding:5px 12px;border:0;border-radius:14px;background:var(--soft);text-align:left;font-weight:600;line-height:1.35}
+.pads button[aria-expanded=true]{box-shadow:inset 0 0 0 1.5px var(--ink),inset 0 -5px 0 1px var(--marker)}
+.pads span{min-width:0}.pads small{display:block;overflow:hidden;color:var(--mute);font-size:12.5px;font-weight:400;white-space:nowrap;text-overflow:ellipsis}
+.pads i{position:relative;flex:none;width:28px;height:28px;border-radius:9px;box-shadow:inset 0 0 0 1px rgb(128 128 128/.3)}.pads i:not(.aa)::after{content:"";position:absolute;right:4px;bottom:4px;width:11px;height:11px;border-radius:50%;background:var(--b)}
+.pads .aa{display:grid;place-items:center;background:var(--panel);font-size:15px;font-style:normal;line-height:1}
+/* 面板从底下出来，上面的图照样看得见，不压暗 */
+.optbox,.fontcol{position:fixed;z-index:14;bottom:88px;left:12px;right:12px;max-height:45vh;border-radius:20px;box-shadow:var(--s3);transition:opacity .2s,translate .35s var(--glide),visibility .2s}
+.optbox{overflow-y:auto;overscroll-behavior:contain;background:var(--panel);scrollbar-width:thin}
+.optbox .opts::after{content:"";position:sticky;z-index:2;bottom:-1px;width:100%;height:44px;margin:-62px 0 0;background:linear-gradient(transparent,var(--panel));pointer-events:none;opacity:0;transition:opacity .2s}
+@container scroll-state(scrollable:bottom){.optbox .opts::after{opacity:1}} /* 下面还有，底边淡出 */
+.lab:not([data-sheet=opts]) .optbox,.lab:not([data-sheet=fonts]) .fontcol{visibility:hidden;opacity:0;translate:0 16px}
+.fontcol{height:45vh}
+}
+@media(min-width:761px) and (max-width:1179px){.fontcol{left:auto;right:24px;width:380px;height:60vh;max-height:60vh}.optbox{left:24px;right:24px}
+.lab[data-sheet=opts] .view{max-width:max(300px,calc((100vh - 512px)*16/9))}.lab[data-sheet=fonts] .view{max-width:calc(100vw - 452px);justify-self:start}} /* 面板开着时大图让开 */
 /* 图形：舞台里面的颜色和字体归图形库自己管 */
-.shot .stage{position:absolute;inset:0}.shot.clear,.screen.clear{background:repeating-conic-gradient(var(--line) 0 25%,var(--panel) 0 50%) 0 0/18px 18px}
+.shot .stage{position:absolute;inset:0;content-visibility:auto}.shot.clear,.screen.clear{background:repeating-conic-gradient(var(--line) 0 25%,var(--panel) 0 50%) 0 0/18px 18px}.clear:not(:has(.no-cam)){background:var(--soft)}
 .screen{position:relative;aspect-ratio:16/9;border-radius:20px;overflow:hidden;box-shadow:0 0 0 1px var(--line),var(--s2);view-transition-name:clip}
 .playbar{display:flex;align-items:center;gap:14px;padding:10px 16px 10px 10px;border-radius:16px}
 .playbar output{min-width:7.4em;text-align:right}
@@ -239,15 +294,32 @@ input[type=range]{--p:0%;appearance:none;flex:1;min-width:0;height:22px;margin:0
 input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:9px;background:linear-gradient(90deg,var(--ink) var(--p),var(--line2) var(--p))}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;border:2px solid var(--ink);background:var(--marker);transition:transform .35s var(--pop)}
 input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2)}
-.opts{display:grid;gap:18px}.opts>div>h3{margin-bottom:8px}.opts .seg{width:max-content;max-width:100%}
-.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+/* 样子控件：默认竖着排；放它的地方够宽（.optbox ≥ 700px）就横过来 */
+.optbox{container-type:inline-size scroll-state}
+.opts{display:grid;gap:18px}.opts h3{margin-bottom:8px}.opts h3 small{font-family:system-ui,sans-serif}.opts .seg{width:max-content;max-width:100%}
+.opts .row,.opts .tick{font-size:14.5px}.o-bg .row{margin-top:10px;gap:6px 20px}.o-scene{display:grid;justify-items:start;gap:10px}.o-scene h3{margin:0}.o-end{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.o-side .seg{width:100%}.o-side .seg button{flex:1}.picks:not([hidden]){margin-top:12px;padding-top:12px;border-top:1px dashed var(--line2)}
+.swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}@container (min-width:320px){.swatches{grid-template-columns:repeat(5,1fr)}}
 .swatch{padding:5px 5px 4px;border:1px solid var(--line);border-radius:13px;background:none;font-size:13px;color:var(--mute);transition:border-color .15s}
 .swatch i{display:flex;align-items:flex-end;justify-content:flex-end;gap:3px;height:32px;margin-bottom:3px;padding:5px;border-radius:9px;box-shadow:inset 0 0 0 1px rgb(128 128 128/.22)}
 .swatch i::before,.swatch i::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--a);box-shadow:0 0 0 1px rgb(128 128 128/.3)}.swatch i::after{background:var(--b)}
 .swatch:hover{border-color:var(--line2)}.swatch[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink);color:var(--ink);font-weight:600}
-.tools-row .swatches{display:flex;flex-wrap:wrap;gap:6px}.tools-row .swatch{padding:3px;border-radius:11px}.tools-row .swatch i{width:46px;height:28px;margin:0;padding:4px;border-radius:8px}.tools-row .swatch span{display:none}
+@container (min-width:700px){
+.opts{display:flex;flex-wrap:wrap;align-items:center;gap:9px 14px;padding:11px 14px;border-radius:18px;font-size:13.5px}.optbox .opts::after{order:9;margin-top:-53px}
+.opts>div:not([hidden]){display:flex;align-items:center;gap:8px}.opts h3{margin:0;font-size:14px;white-space:nowrap}
+.opts .seg{padding:3px;border-radius:12px}.opts .seg button{padding:3px 10px;font-size:13px;border-radius:9px}.opts .seg::before{inset-block:3px}
+.opts .chips{flex-wrap:nowrap;gap:4px}.opts .chip{padding:2px 9px;font-size:13px}.opts .tick{gap:6px;font-size:13.5px;white-space:nowrap}.opts .row{flex-wrap:nowrap;gap:12px;margin:0}
+.opts .btn{min-height:32px;padding:3px 10px;border-radius:10px;font-size:13px;box-shadow:none}
+.o-pal{flex:1 0 auto}.o-bg,.o-card{order:1}
+.swatches{display:flex;gap:5px}.swatch{display:flex;align-items:center;gap:5px;padding:3px 7px 3px 4px;border-radius:10px;white-space:nowrap}
+.swatch i{position:relative;width:20px;height:20px;margin:0;padding:3px;border-radius:6px}.swatch i::before{display:none}.swatch i::after{width:9px;height:9px}
+.o-side .seg{width:max-content}
+.opts .dots{gap:7px}.opts .dot{width:21px;height:21px}.picks:not([hidden]){margin:0;padding:0 0 0 12px;border:0;border-left:1px solid var(--line2)}
+}
+@container (min-width:931px){.o-card{padding-left:14px;border-left:1px solid var(--line2)}.o-side{padding-right:10px;margin-right:-4px;border-right:1px solid var(--line2)}.swatches{gap:4px}}
+@container (min-width:700px) and (max-width:930px){.o-side{order:-2}.o-bg{order:-1}.o-end{order:2;margin-left:auto}}
 .dots{display:flex;flex-wrap:wrap;gap:9px}
-.dot{position:relative;width:28px;height:28px;padding:0;border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(128 128 128/.4);transition:transform .35s var(--pop)}.dot:hover{transform:scale(1.14)}
+.dot{position:relative;width:28px;height:28px;padding:0;border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(128 128 128/.65);transition:transform .35s var(--pop)}.dot:hover{transform:scale(1.14)}
 .dot[aria-pressed=true]{outline:2.5px solid var(--ink);outline-offset:2px}
 .dot.any{display:block;overflow:hidden;background:conic-gradient(#f55,#fd5,#5d8,#5cf,#a6f,#f55)}.dot.any input{position:absolute;inset:0;width:100%;height:100%;padding:0;opacity:0;cursor:pointer}
 .tick{display:flex;gap:9px;align-items:center;font-weight:400}
@@ -277,9 +349,9 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2)}
 .script-part{margin-bottom:26px}.ol .script-part{margin:0}
 .script-text{cursor:text;margin-top:12px;min-height:31px;overflow-wrap:anywhere}
 .script-text:hover,.script-text:focus-within{box-shadow:-4px 0 var(--marker);padding-left:14px;margin-left:-14px}
-.script-text .md,.script-text textarea{max-width:none;font:inherit;font-size:16px;line-height:1.9}
-.script-text textarea{display:block;field-sizing:content;padding:0;resize:none;overflow:hidden;background:transparent;border:none;border-radius:0;outline:none}
-.script-text .md>:last-child{margin-bottom:0}
+.script-text .cm-editor.cm-editor{outline:none}.script-text .cm-editor .cm-scroller{overflow:visible;font:inherit;line-height:inherit}
+.script-text .cm-editor .cm-widgetBuffer{position:absolute} /* 不占位，不然长网址开头的一项会多折一行 */
+.script-text .cm-editor .cm-content{padding:0;white-space:pre-wrap;word-break:normal;caret-color:var(--ink)}
 .script-part .cut{opacity:0;transition:opacity .15s}.script-part:is(:hover,:focus-within) .cut{opacity:1}
 .script-part .which{width:auto;min-height:28px;padding:2px 8px;border-radius:9px;border-color:transparent;background:var(--t-recorded);color:var(--ink);font-size:13px}
 .versus{display:grid;gap:18px}.versus pre{margin:0 0 8px}
@@ -302,7 +374,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--ink)}
 @starting-style{#toast:popover-open{opacity:0;transform:translateY(20px) scale(.95)}}
 #toast{overflow:hidden}#toast i{position:absolute;left:0;bottom:0;width:100%;height:3px;background:var(--marker);transform:scaleX(0);transform-origin:left}
 #toast button{border:0;border-radius:9px;padding:4px 12px;background:var(--marker);color:#151922;font-weight:600}
-body:has(.dock) #toast{bottom:100px}
+body:has(.dock) #toast{bottom:100px}@media(max-width:1179px){body:has(.pads) #toast{bottom:96px}}
 
 /* 换页：导航条和同一页的标题行不动，正文淡入。动画放着的时候也能接着点 */
 ::view-transition{pointer-events:none}
@@ -324,7 +396,11 @@ body:has(.dock) #toast{bottom:100px}
 
 @media(max-width:760px){
 main,.wide main{width:calc(100% - 24px)}
-.bar{gap:6px;width:calc(100% - 24px)}.pill{gap:2px;padding:4px}.corner{width:46px;height:46px}.corner img{width:34px;height:34px}.tabs a{padding:7px 9px;font-size:14px}.tools{margin-left:2px;padding-left:2px}.tools .btn:not(.icon){width:38px;padding:0;font-size:0;gap:0}.tools .btn .ic{font-size:15px}.seg a .ic,.keys{display:none}.song{grid-template-columns:1fr;padding:20px}.disk{display:none}
+.bar{gap:6px;width:calc(100% - 24px)}.bar .title:not(:has(>h1)){grid-area:2/1/auto/-1;animation-name:away}.bar .title:has(>h1){margin-left:-6px;max-width:calc(100% + 6px)}.switch{min-height:38px;font-size:21px}.bar .title h1{min-height:44px;padding:4px 7px;font-size:21px}
+@keyframes away{from{background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none}to{background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none;opacity:0;visibility:hidden}} /* 窄屏长标题单独一行，往下滚就收起来，不挡内容 */
+.pill{gap:2px;padding:4px}.corner{width:46px;height:46px}.corner img{width:34px;height:34px}.tabs a{padding:7px 9px;font-size:14px}.tools{margin-left:2px;padding-left:2px}.tools .btn .ic{font-size:15px}.seg a .ic,.keys{display:none}.song{grid-template-columns:1fr;padding:20px}.disk{display:none}
+.named{height:auto!important;min-height:40px}.named h2{font-size:19px}.lab.one .optbox,.lab.one .fontcol{max-height:min(45vh,calc(100vh - 56vw - 238px))} /* 面板上面留得下整张图和时间轴 */
+.main>.chips{flex-wrap:nowrap;overflow-x:auto;margin:0 -12px;padding:0 12px;scrollbar-width:none}.main>.chips .chip{flex:none}
 .grid{grid-template-columns:1fr}.panel{padding:18px}.quick{opacity:1;transform:none}}
 @media(hover:none){.script-part .cut{opacity:1}.quick{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
@@ -334,6 +410,7 @@ main,.wide main{width:calc(100% - 24px)}
 <div id="app"></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" popover="manual"></div>
+<script src="/markdown.js"></script>
 <script src="/outline.js"></script>
 <script>
 const $ = s => document.querySelector(s)
@@ -394,38 +471,38 @@ const isFull = c => c.name.includes('完整版')
 const cut = c => ['done', 'upload', 'uploaded'].includes(c.state)
 const day = v => { const m = /(\d+)-(\d+)/.exec(v.date || ''); return m ? +m[1] * 100 + +m[2] : 0 }
 
-function md(text) {
-  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
-  const inline = s => esc(s)
-    .replace(/!\[\[([^\]|]+)[^\]]*\]\]/g, '<span class="mute">〔图片：$1〕</span>')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '<span class="mute">〔图片 $1〕</span>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?![*\w])/g, '$1<em>$2</em>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
-  return text.split(/\n{2,}/).map(b => {
-    b = b.replace(/^\n+|\s+$/g, ''); if (!b) return ''
-    const ls = b.split('\n')
-    if (/^\s*(---+|\*\*\*+)\s*$/.test(b)) return '<hr>'
-    if (/^#{1,6} /.test(ls[0])) return (/^#{1,2} /.test(ls[0]) ? `<h2>${inline(ls[0].replace(/^#+ /, ''))}</h2>` : `<h3>${inline(ls[0].replace(/^#+ /, ''))}</h3>`) + (ls.length > 1 ? md(ls.slice(1).join('\n')) : '')
-    if (ls.every(l => /^\s*>/.test(l))) return '<blockquote>' + md(ls.map(l => l.replace(/^\s*> ?/, '')).join('\n')) + '</blockquote>'
-    const li = /^\s*(?:[-*•]|\d+[.、])\s+/
-    if (li.test(ls[0])) { const t = /^\s*\d/.test(ls[0]) ? 'ol' : 'ul'; return `<${t}>` + ls.reduce((a, l) => (li.test(l) ? a.push(l.replace(li, '')) : a[a.length - 1] += '\n' + l.trim(), a), []).map(x => `<li>${inline(x).replace(/\n/g, '<br>')}</li>`).join('') + `</${t}>` }
-    const i = ls.findIndex(l => li.test(l)); if (i > 0) return md(ls.slice(0, i).join('\n')) + md(ls.slice(i).join('\n'))
-    return `<p>${inline(b).replace(/\n/g, '<br>')}</p>`
-  }).join('')
-}
-const mdBox = t => { const d = h('div.md'); d.innerHTML = md(t); return d }
-
 // ---------- 顶部导航 ----------
 // 只建一次，之后换页只改「现在在哪」，荧光块自己滑过去
 const NAV = { desk: ['#/desk', '工作台'], kit: ['#/kit', '素材库'] }
 const disk = h('span.disk.small.num.nowrap.warn'), tabs = Object.entries(NAV).map(([, [href, label]]) => h('a', { href }, label))
 const places = { ...Object.fromEntries(Object.keys(NAV).map((k, i) => [k, tabs[i]])),
   lib: h('a.corner', { href: '#/lib', title: '视频库', 'aria-label': '视频库' }, h('img', { src: '/logo.png', alt: '' })) }
-const bar = h('header.bar', null,
+// 左上角标题：工作台里是可点切换的视频标题，素材库里是纯标题。同一页内不重建，所以不会闪
+const titleText = h('span'), titleMenu = h('div.menu', { id: 'menu', popover: 'auto' })
+const titleBtn = h('button.switch', { popovertarget: 'menu' }, titleText, ic('chevron-down')), titleHead = h('h1')
+const title = h('div.title', { hidden: true })
+function setTitle(d) {
+  if (!d || typeof d === 'string') {
+    if (titleMenu.matches(':popover-open')) titleMenu.hidePopover()
+    title.hidden = !d
+    if (!d) { if (title.firstChild) title.replaceChildren(); return }
+    if (titleHead.textContent !== d) titleHead.textContent = d
+    if (title.firstChild !== titleHead) title.replaceChildren(titleHead)
+    return
+  }
+  title.hidden = false
+  if (title.firstChild !== titleBtn) title.replaceChildren(titleBtn, titleMenu)
+  if (titleText.textContent !== d.title) titleText.textContent = d.title
+  titleBtn.title = d.title
+  titleBtn.setAttribute('aria-label', `正在看《${d.title}》，换一支`)
+  if (titleMenu.matches(':popover-open')) return
+  const others = list ? shown().filter(v => v.exists || v.id === d.id) : []
+  titleMenu.replaceChildren(...others.map(v => h('a', { href: go(v.id), 'aria-current': v.id === d.id ? 'page' : null, onclick: () => titleMenu.hidePopover() }, shot(v), h('span', null, h('b', null, v.title), h('span.small.mute.num', null, v.finished ? '已完成' : v.full ? '完整版已出' : `剪好 ${v.done}/${v.total} 章`)))),
+    h('a', { href: '#/lib/all', style: 'grid-template-columns:auto 1fr', onclick: () => titleMenu.hidePopover() }, ic('layout-grid'), '去视频库看全部'))
+}
+const bar = h('header.bar', null, title,
   h('div.pill', null, h('nav.tabs', { 'aria-label': '主导航' }, tabs),
-    h('div.tools', null, disk, themeButton(), h('button.btn.hot', { onclick: attempt(() => newVideo()) }, ic('plus'), '新建'))), places.lib)
+    h('div.tools', null, disk, themeButton())), places.lib)
 function setBar(page, free) {
   for (const [k, a] of Object.entries(places)) k === page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
   disk.hidden = !(free < 30e9) // 快满了才提醒
@@ -449,7 +526,7 @@ const hash = s => [...s].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7)
 const bg = (p, t) => h('img', { src: thumb(p, t), alt: '', loading: 'lazy', decoding: 'async', onerror: e => e.target.remove() })
 function shot(v, tag) { // 封面 → 最新成片的一帧 → 纸片海报
   const f = v.chapters.filter(c => c.final).sort((a, b) => isFull(b) - isFull(a) || b.final.mtime - a.final.mtime)[0]?.final
-  const n = hash(v.id + v.title)
+  const n = hash(v.id)
   return h('div.shot', null,
     h('div.poster.p' + day(v) % 6, null, h('strong.num', null, v.date || ''), ic(['film', 'mic', 'camera', 'sparkles', 'play', 'music'][n % 5])),
     v.cover ? bg(v.cover) : f && bg(f.path, f.mtime), tag && h('span.tag', null, tag))
@@ -512,23 +589,69 @@ function library(tab) {
   const name = v => 'v' + hash(v.id).toString(36)
   const toggle = v => { picked.has(v.id) ? picked.delete(v.id) : picked.add(v.id); paint(true) }
   return [
-    h('div.desk-head', { style: 'margin-bottom:22px' }, h('h1', null, '视频库'), h('span.grow'),
+    h('div.desk-head', { style: 'margin-bottom:22px' }, h('h1', null, '视频库'), h('button.btn.icon.hot', { title: '新建视频', 'aria-label': '新建视频', onclick: attempt(() => newVideo()) }, ic('plus')), h('span.grow'),
       h('nav.seg', { 'aria-label': '筛选', 'data-keep': 'lib' }, Object.entries(TABS).map(([k, [label, f]]) => h('a', { href: k === 'making' ? '#/lib' : '#/lib/' + k, 'aria-current': k === tab ? 'page' : null }, label, ' ', h('span.num.mute', null, String(vs.filter(f).length))))),
       now.length > 0 && h('button.btn', { 'aria-pressed': String(picking), onclick: () => { picking = !picking; picked.clear(); swap(() => paint(true), true) } }, ic(picking ? 'x' : 'square-check'), picking ? '退出整理' : '批量整理')),
     now.length ? h('div.grid', null, now.map((v, i) => {
       const body = [shot(v, v.finished && '已完成'), h('div.body', null, h('b', null, v.title), status(v), !v.finished && bits(v))]
       if (picking) return h('button.card.pick', { 'aria-pressed': String(picked.has(v.id)), style: 'view-transition-name:' + name(v), onclick: () => toggle(v) }, h('span.box', null, ic('check')), body)
-      return h('div.card-box.rise', { style: `--i:${i};view-transition-name:${name(v)}` }, h('a.card', { href: go(v.id) }, body),
-        h('div.quick', null,
-          h('button', { title: v.finished ? '放回制作中' : '标为完成', 'aria-label': `${v.finished ? '放回制作中' : '标为完成'}：${v.title}`, onclick: attempt(() => finish([v], !v.finished)) }, ic(v.finished ? 'undo-2' : 'check')),
-          !v.exists && h('button.bad', { title: '删除记录', 'aria-label': `删除记录：${v.title}`, onclick: attempt(() => remove([v])) }, ic('trash'))))
+      return h('div.card.card-box.rise', { 'data-id': v.id, style: `--i:${i};view-transition-name:${name(v)}` }, h('a.open', { href: go(v.id), 'aria-label': `打开《${v.title}》` }, body[0]), under(v))
     })) : h('div.blank', null, ic('film'), h('p', null, tab === 'finished' ? '还没有完成的视频。做完的在卡片右上角点一下勾，就会放到这里。' : vs.length ? '现在没有正在做的视频。' : '这里还没有视频。')),
     picking && h('div.dock', { role: 'toolbar', 'aria-label': '批量操作' },
       h('strong.num', null, chosen.length ? `已选 ${chosen.length} 支` : '点视频来选'),
       gone.length > 0 && gone.some(v => !picked.has(v.id)) && h('button.btn', { onclick: () => { gone.forEach(v => picked.add(v.id)); paint(true) } }, `选中已移走的 ${gone.length} 支`),
       h('button.btn', { disabled: !chosen.length, onclick: attempt(() => finish(chosen, !undo)) }, ic(undo ? 'undo-2' : 'check'), undo ? '放回制作中' : '标为完成'),
-      chosen.length > 0 && chosen.every(v => !v.exists) && h('button.btn.bad', { onclick: attempt(() => remove(chosen)) }, ic('trash'), '删除记录')),
+      h('button.btn.bad', { disabled: !chosen.length, onclick: attempt(() => remove(chosen)) }, ic('trash'), '从视频库删除')),
   ]
+}
+const under = v => [ // 封面以外的部分。改完标题只换这些，封面不重新加载
+  h('div.body', null, nameButton(v), status(v), !v.finished && bits(v)),
+  h('div.quick', null,
+    h('button', { title: v.finished ? '放回制作中' : '标为完成', 'aria-label': `${v.finished ? '放回制作中' : '标为完成'}：${v.title}`, onclick: attempt(() => finish([v], !v.finished)) }, ic(v.finished ? 'undo-2' : 'check')),
+    h('button.bad', { title: '从视频库删除', 'aria-label': `从视频库删除：${v.title}`, onclick: attempt(() => remove([v])) }, ic('trash')))].flat().filter(Boolean)
+function nameButton(v) { // 点标题就地改：回车或点别处保存，Esc 不改，清空当没改
+  const btn = h('button.retitle', { title: '点一下改标题', 'aria-label': `改标题：${v.title}`, onclick: () => {
+    const field = h('textarea', { rows: 1, maxlength: 100, 'aria-label': '视频标题', spellcheck: false }, v.title)
+    let done
+    const close = focus => { pendingOutlines.delete(save); field.onblur = null; field.replaceWith(btn); if (focus) btn.focus({ preventScroll: true }) }
+    const save = key => done ??= (async () => {
+      const title = field.value.replace(/\s+/g, ' ').trim()
+      if (!title || title === v.title) return close(key === true)
+      field.readOnly = true
+      try {
+        const { was } = await retitle(v.id, title)
+        pendingOutlines.delete(save)
+        if (key === true) cardOf(v.id)?.querySelector('.retitle').focus({ preventScroll: true })
+        toast('标题改好了', 7000, { label: '撤销', run: attempt(() => retitle(v.id, was)) })
+      } catch (e) { close(); toast(e.message, 7000) }
+    })()
+    field.onkeydown = e => {
+      if (e.isComposing || e.keyCode === 229) return // 输入法正在选字，这个回车不是保存
+      if (e.key === 'Enter') { e.preventDefault(); save(true) }
+      if (e.key === 'Escape' && !done) { done = true; close(true) }
+    }
+    field.onblur = () => save()
+    pendingOutlines.add(save) // 正在改的时候列表不重画；换页前先存好
+    btn.replaceWith(field); field.focus({ preventScroll: true }); field.select()
+  } }, h('b', null, v.title))
+  return btn
+}
+const cardOf = id => [...document.querySelectorAll('.card-box')].find(e => e.dataset.id === id)
+async function retitle(id, title) {
+  const job = call('/api/title', { id, title }), wait = () => job.catch(() => {})
+  pendingOutlines.add(wait)
+  let r
+  try { r = await job } finally { pendingOutlines.delete(wait) }
+  seq++ // 改名前就在路上的旧列表不要了
+  const v = list?.videos.find(v => v.id === id), box = cardOf(id)
+  for (const x of [v, one]) if (x?.id === id) x.title = r.title
+  if (v && box) {
+    if (!late) sig = sign(list)
+    box.firstChild.setAttribute('aria-label', `打开《${v.title}》`)
+    while (box.children[1]) box.lastChild.remove()
+    box.append(...under(v))
+  } else paint()
+  return r
 }
 const count = vs => vs.length === 1 ? `《${vs[0].title}》` : `${vs.length} 支视频`
 async function reload() { // 改完马上拿新列表，卡片滑到新位置
@@ -543,13 +666,15 @@ async function finish(all, on) {
 }
 async function remove(vs) {
   const ids = vs.map(v => v.id)
-  const ok = await ask(vs.length === 1 ? '删掉这条记录？' : `删掉这 ${vs.length} 条记录？`, [
-    h('p', null, '只删工作台里的记录。硬盘里的素材、V2 Video 上的视频都不会动。删完几秒内可以撤销。'),
-    h('pre', { style: 'max-height:200px' }, vs.map(v => `${v.date || ''}  ${v.title}`).join('\n')),
-  ], '删除记录', true)
+  const ok = await ask(`从视频库拿掉${vs.length > 1 ? ' ' : ''}${count(vs)}？`, [ // 真的动文件的是 trash()，两边的说法和按钮颜色要分得开
+    h('p', null, '只从视频库拿掉，电脑里的文件和 V2 Video 上的视频都不动。'),
+    vs.length > 1 && h('pre', { style: 'max-height:200px' }, vs.map(v => `${v.date || ''}  ${v.title}`).join('\n')),
+  ], '只拿掉卡片')
   if (!ok) return
-  await call('/api/remove', { ids }); await reload()
-  toast(`${count(vs)}的记录删掉了`, 9000, { label: '撤销', run: attempt(async () => { await call('/api/restore', { ids }); await reload() }) })
+  await call('/api/remove', { ids })
+  if (ids.includes(one?.id)) one = null
+  await reload()
+  toast(`${count(vs)}从视频库拿掉了`, 9000, { label: '撤销', run: attempt(async () => { await call('/api/restore', { ids }); await reload() }) })
 }
 
 // ---------- 工作台：单支视频 ----------
@@ -562,13 +687,8 @@ function video(d, sel) {
   if (c) opened.set('at:' + d.id, sel)
   const back = d.chapters.find(x => x.name === opened.get('at:' + d.id))?.name || d.chapters[0]?.name
   const tab = (key, label) => h('a', { href: go(d.id, key), 'aria-current': (key === back && c) || sel === key ? 'page' : null }, label)
-  const others = list ? shown().filter(v => v.exists || v.id === d.id) : []
   return [
-    h('div.desk-head', null,
-      h('button.switch', { popovertarget: 'menu', 'aria-label': `正在看《${d.title}》，换一支` }, d.title, ic('chevron-down')),
-      h('div.menu', { id: 'menu', popover: 'auto' }, others.map(v => h('a', { href: go(v.id), 'aria-current': v.id === d.id ? 'page' : null, onclick: () => $('#menu').hidePopover() }, shot(v), h('span', null, h('b', null, v.title), h('span.small.mute.num', null, v.finished ? '已完成' : v.full ? '完整版已出' : `剪好 ${v.done}/${v.total} 章`)))),
-        h('a', { href: '#/lib/all', style: 'grid-template-columns:auto 1fr' }, ic('layout-grid'), '去视频库看全部')),
-      h('span.grow'),
+    h('div.desk-head', null, h('span.grow'),
       d.exists && h('nav.seg', { 'aria-label': '这支视频', 'data-keep': 'desk' }, back && tab(back, '章节'), hasOutline && tab('大纲', '完整大纲'), d.loose.length > 0 && tab('其他素材', `其他素材 ${d.loose.length}`)),
       d.review && h('a.btn', out(d.review), ic('external-link'), '跳转到 V2 Video'),
       d.folder && d.exists && h('button.btn', { onclick: reveal(d.folder) }, ic('folder-open'), '打开文件夹')),
@@ -576,7 +696,7 @@ function video(d, sel) {
     !d.exists && h('p.tip', { style: 'margin-top:14px;background:var(--soft)' }, '素材已经移走了，只剩这条记录。' + (d.review ? '成片可以去 V2 Video 看。' : '')),
     !d.exists ? null : c ? chapterPage(d, c)
       : sel === '大纲' ? h('div.page.read', null, outlinePage(d))
-      : sel === '其他素材' ? h('div.page.solo', null, h('h2', null, '没归到章节里的素材'), rawList(d.loose))
+      : sel === '其他素材' ? h('div.page.solo', null, h('h2', null, '没归到章节里的素材'), rawList(d, d.loose))
       : h('div.page.solo', null, h('div.blank', null, '这一章不在了，可能是文件夹改了名。')),
   ]
 }
@@ -593,13 +713,13 @@ function chapterPage(d, c) {
   const pickProject = c.projects.length > 1 && h('label', { style: 'margin-top:16px' }, h('span.small.mute', null, '这一章有几个剪辑工程，用哪个'),
     h('select', { onchange: attempt(async e => { await call('/api/video', { id: d.id, pick: { chapter: c.name, project: e.target.value } }); refresh(true) }) },
       c.projects.map(x => h('option', { value: x.path, selected: x === p }, `${x.name}（${V(x.version) || '没存版本'}）`))))
-  const group = (title, list, tip) => list.length > 0 && h('section.list-sec', null, h('h3', { style: 'margin:0 0 10px 4px' }, title, ' ', h('span.mute.num', null, String(list.length))), tip && h('p.mute', { style: 'margin:0 0 10px 4px' }, tip), rawList(list))
+  const group = (title, list, tip, warn) => list.length > 0 && h('section.list-sec', null, h('h3', { style: 'margin:0 0 10px 4px' }, title, ' ', h('span.mute.num', null, String(list.length))), tip && h('p.mute', { style: 'margin:0 0 10px 4px' }, tip), rawList(d, list, warn))
   const stage = [
     p?.final &&
       h('video.big', { controls: true, preload: 'metadata', poster: thumb(p.final.path, p.final.mtime, true), src: src(p.final.path) + '&t=' + Math.round(p.final.mtime), onloadedmetadata: e => { const s = Math.round(e.target.duration); length.textContent = (s >= 60 ? `${Math.floor(s / 60)} 分 ` : '') + `${s % 60} 秒` } }),
     p && !p.final && h('div.blank', null, ic('bot'), h('p', null, 'Agent 正在剪，还没渲出成片。渲好后会自己出现在这里。')),
-    group('原片', c.raws), group('素材', c.mats),
-    group('还没分类', c.loose, !c.projects.length && '开剪时，Agent 会自己分进「原片」和「素材」。'),
+    group('原片', c.raws, null, p && '剪辑工程直接读原片，删了以后这一章就不能再改剪、重新渲染了。已经渲好的成片不受影响。'), group('素材', c.mats, null, p && '剪辑工程要是直接用着它，重新渲染时会缺。'),
+    group('还没分类', c.loose, !c.projects.length && '开剪时，Agent 会自己分进「原片」和「素材」。', p && '剪辑工程要是直接用着它，重新渲染时会缺。'),
     !p && !c.raws.length && !c.mats.length && !c.loose.length && h('div.blank', null, ic('mic'), h('p', null, `这一章还是空的。录完把素材都丢进「${d.folder}/${c.name}」就行，不用自己分类。`), h('button.btn', { onclick: reveal(d.folder + '/' + c.name) }, ic('folder-open'), '打开这个文件夹')),
   ]
   const side = [
@@ -632,7 +752,15 @@ function fold(key, title, inner, first) {
   if (open) box.append(inner())
   return el
 }
-function rawList(list) {
+async function trash(d, f, warn, slot) {
+  if (!await ask('删掉这个素材？', [h('p', null, h('strong', null, f.name), ' ', h('span.mute.num', null, gb(f.size))), warn && h('p.tip.bad', { style: 'margin:12px 0' }, warn),
+    h('p', { style: 'margin-top:8px' }, '会移到 Mac 的废纸篓，后悔了可以从里面拿回来。清空废纸篓后才会腾出硬盘空间。')], '移到废纸篓', true)) return
+  await call('/api/trash', { id: d.id, path: f.path, size: f.size, mtime: f.mtime })
+  slot.replaceChildren() // 正在放的就是它，先停下，列表才会更新
+  await refresh(true)
+  toast(`${f.name} 移到废纸篓了`)
+}
+function rawList(d, list, warn) { // warn：删之前要提醒的话
   return h('div.files.panel', null, list.map(f => {
     const slot = h('div')
     const toggle = () => {
@@ -648,6 +776,7 @@ function rawList(list) {
     return h('div', null, h('div.row', null,
       h('button.name', { onclick: toggle }, h('span.mini', null, ic({ video: 'play', audio: 'music', image: 'image', folder: 'folder' }[f.kind] || 'file'), (f.kind === 'video' || f.kind === 'image') && bg(f.path, f.mtime)), h('span', null, f.name)),
       h('span.mute.small.num.nowrap', null, f.kind === 'folder' ? '文件夹' : gb(f.size)),
+      f.kind !== 'folder' && h('button.btn.icon.del', { title: '删除', 'aria-label': `删除 ${f.name}`, onclick: attempt(() => trash(d, f, warn, slot)) }, ic('trash')),
       h('button.btn.icon', { title: '在 Finder 里显示', 'aria-label': `在 Finder 里显示 ${f.name}`, onclick: reveal(f.path) }, ic('folder'))), slot)
   }))
 }
@@ -691,7 +820,7 @@ async function loadKit({ tab }) {
   await m.ready
   return sub => m[tab](sub)
 }
-const kitHead = tab => h('div.desk-head', { style: 'margin-bottom:22px' }, h('h1', null, '素材库'), h('span.grow'),
+const kitHead = tab => h('div.desk-head', { style: 'margin-bottom:22px' }, h('span.grow'),
   h('nav.seg', { 'aria-label': '素材库', 'data-keep': 'kit' }, Object.entries(KIT).map(([k, [label, icon]]) => h('a', { href: '#/kit/' + k, 'aria-current': k === tab ? 'page' : null }, ic(icon), ' ', label))))
 async function copy(text) {
   await navigator.clipboard.writeText(text)
@@ -700,14 +829,14 @@ async function copy(text) {
 
 // ---------- 换页和刷新 ----------
 let list, one, last = '', sig = '', late = false, seq = 0, loading = 0
-const sign = d => JSON.stringify({ ...d, free: Math.round(d.free / 1e9) })
+const sign = d => JSON.stringify({ ...d, videos: d.videos && [...d.videos].sort((a, b) => a.id < b.id ? -1 : 1), free: Math.round(d.free / 1e9) }) // 记录的先后不影响画面，不算变了
 function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x) } catch { return x } })
   if (p[0] === 'lib') return { page: 'lib', tab: TABS[p[1]] ? p[1] : 'making' }
   if (p[0] === 'kit') return { page: 'kit', tab: KIT[p[1]] ? p[1] : 'graphics', sub: p[2] }
   return { page: 'desk', id: !p[0] || p[0] === 'desk' ? null : p[0], sel: p[1] }
 }
-const busy = () => pendingOutlines.size || $('.script-text textarea:focus') || $('#menu')?.matches(':popover-open') || [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended)
+const busy = () => pendingOutlines.size || $('.script-text .cm-content:focus') || $('#menu')?.matches(':popover-open') || [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended)
 function paint(force, fresh, same) {
   const { page, tab, id, sel, sub } = route()
   if (page === 'desk' && id ? one?.id !== id : !list) return
@@ -722,6 +851,7 @@ function paint(force, fresh, same) {
   document.body.className = page === 'desk' || page === 'kit' && tab !== 'music' ? 'wide' : ''
   app.className = fresh && !last ? 'enter' : ''
   setBar(page, (page === 'desk' && one || list).free)
+  setTitle(page === 'desk' && id ? one : page === 'kit' ? '素材库' : null)
   show(body)
   const row = $('.track'), current = row?.querySelector('[aria-current]')
   if (fresh && current) {
@@ -730,7 +860,7 @@ function paint(force, fresh, same) {
     if (left < 0 || left + current.offsetWidth > row.clientWidth)
       row.scrollTo({ left: current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2, behavior: same && !calm.matches ? 'smooth' : 'instant' })
   }
-  scrollTo(0, fresh && !(same && row) ? 0 : y)
+  scrollTo(0, body[1]?.at ?? (fresh && !(same && row) ? 0 : y)) // at：从单个图形退回列表，接着刚才看到的地方
   if (was && !at.isConnected) [...app.querySelectorAll(was[0])].find(e => key(e) === was[1])?.focus({ preventScroll: true })
 }
 function show(body) { // 换掉正文。带 data-keep 的小块（分段按钮、字体列）还在的话就留用原来那个，滑块才滑得起来
@@ -799,21 +929,28 @@ async function refresh(force) {
   } catch (e) {
     if (my !== seq) return
     if (e.code !== 404) return toast(e.message, e.message === OFFLINE ? 0 : 7000)
-    one = list = null; failed(e)
+    if (busy()) return // 在别处删了，这边还在看或在写：等停下来再换
+    route().page === 'desk' ? leave() : failed(e)
   }
 }
 function failed(e) {
   document.body.className = ''; sig = ''
-  setBar(route().page)
-  show(h('div.blank', null, ic('triangle-alert'), h('p', null, e.code === 404 && route().page === 'desk' ? '没有这支视频，可能记录已经删掉了。' : e.message),
+  setBar(route().page); setTitle(null)
+  show(h('div.blank', null, ic('triangle-alert'), h('p', null, e.code === 404 && route().page === 'desk' ? '没有这支视频，可能已经从视频库拿掉了。' : e.message),
     h('div.row', null, h('button.btn', { onclick: visit }, '再试一次'), route().page !== 'lib' && h('a.btn', { href: '#/lib' }, '去视频库看看'))))
+}
+function leave() { // 这支已经不在视频库了：换到手上正在做的那支，没有就显示空的
+  one = list = null
+  history.replaceState(null, '', '#/desk')
+  toast('这支视频不在视频库里了')
+  return visit()
 }
 async function visit() {
   if (pendingOutlines.size) { await flushOutlines(); pendingOutlines.clear() } // 没存上的已经留了底，回来能恢复
   const my = ++seq // 放在最前面：连着点几下，只认最后一下
-  let r = route()
+  let r = route(), sure = false // sure：刚拿的列表里挑出来的，不会是已经删掉的
   if (r.page === 'desk' && !r.id) { // 点「工作台」：回到上次那支，没有就挑正在做的
-    if (!list) { const l = await call('/api/videos').catch(() => null); if (my !== seq) return; list = l }
+    if (!list) { const l = await call('/api/videos').catch(() => null); if (my !== seq) return; list = l; sure = true }
     const v = list && (shown().find(x => x.id === localStorage.last && x.exists) || current() || shown().find(x => x.exists))
     if (v) { history.replaceState(null, '', go(v.id)); r = route() }
   }
@@ -831,7 +968,9 @@ async function visit() {
     last = key
     if (ready) refresh()
   } catch (e) {
-    if (my === seq) failed(e)
+    if (my !== seq) return
+    if (e.code === 404 && r.page === 'desk' && !sure) return leave()
+    failed(e)
   }
 }
 addEventListener('hashchange', visit)

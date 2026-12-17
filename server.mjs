@@ -54,6 +54,10 @@ async function selected(list, ids) {
     return v
   })
 }
+function putBack(list, { video, index, next, prev }) { // 删掉的记录放回原来的位置
+  const right = list.findIndex(v => v.id === next), left = list.findIndex(v => v.id === prev)
+  list.splice(right >= 0 ? right : left >= 0 ? left + 1 : index, 0, video)
+}
 async function load(file = DATA) {
   try { return JSON.parse(await fsp.readFile(file, 'utf8')) }
   catch (e) { if (e.code === 'ENOENT') return []; throw new Bad(`${path.basename(file)} 读不出来：${e.message}`, 500) }
@@ -72,10 +76,19 @@ function change(fn) { // 排队改，先写临时文件再替换，避免写坏
   queue = run.catch(() => {})
   return run
 }
+// 卡片删了、文件夹还在：删的时候记下文件夹的系统编号（ino），名字和编号都对得上才算「已删」。
+// 移走后再建的同名文件夹编号不同，会照常出现；一时读不到，也不会误当成移走了。
+const plain = s => String(s || '').normalize().toLowerCase()
+async function dropped(trash, folder) { // 返回它在「已删除」里的位置，没删过是 -1
+  const same = trash.map(x => !!x.ino && plain(x.video.folder) === plain(folder))
+  if (!same.includes(true)) return -1
+  const s = await stat(path.join(ROOT, folder))
+  return trash.findLastIndex((x, i) => same[i] && (!s || x.ino === s.ino))
+}
 // 没登记过的日期文件夹（比如 12-20）也要出现，第一次改它时才写进档案
 async function withFolders(list) {
-  const known = new Set(list.map(v => v.folder).filter(Boolean))
-  for (const d of await dirs(ROOT)) if (/^\d{1,2}-\d{1,2}/.test(d) && !known.has(d)) {
+  const known = new Set(list.map(v => v.folder).filter(Boolean)), trash = await load(TRASH)
+  for (const d of await dirs(ROOT)) if (/^\d{1,2}-\d{1,2}/.test(d) && !known.has(d) && await dropped(trash, d) < 0) {
     const old = list.find(v => v.id === d) // 以前只留了记录，文件夹又搬回来了：接上原来那条
     if (old && !old.folder) old.folder = d
     else if (!old) list.push({ id: d, title: d, folder: d })
@@ -261,7 +274,7 @@ async function createDoc(v, b) {
   checkImport(b)
   await writeDoc(v, v.folder + '.md', b.text)
   delete v.outlineFile
-  if (b.filename) v.title = b.filename.slice(0,-3)
+  if (b.filename && (!v.title || v.title === v.folder)) v.title = b.filename.slice(0,-3) // 自己起过名的不覆盖
 }
 async function editOutline(list, b) {
   const v = await getVideo(list, b.id)
@@ -552,19 +565,31 @@ const api = {
       return { ok: true }
     })
   },
-  async 'POST /api/remove'(_, b) {
+  async 'POST /api/title'(_, b) { // 留空就回到默认：大纲里的标题，没有就用文件夹名
+    const ids = batch({ ids: [b.id] }), title = typeof b.title === 'string' ? b.title.replace(/\s+/g, ' ').trim() : null
+    if (title === null) throw new Bad('请填标题')
+    if (title.length > 100) throw new Bad('标题太长了，100 字以内')
+    return change(async list => {
+      const [v] = await selected(list, ids), was = v.title || ''
+      if (!list.includes(v)) list.push(v)
+      if (title) v.title = title
+      else delete v.title
+      return { title: displayTitle(v, (await outline(v)).doc), was }
+    })
+  },
+  async 'POST /api/remove'(_, b) { // 只从视频库拿掉卡片，文件夹和里面的东西都不碰
     const ids = batch(b)
     return change(async list => {
-      const records = await selected(list, ids)
-      for (const v of records) if (v.folder) {
-        try { await fsp.lstat(path.join(ROOT, v.folder)) }
-        catch (e) { if (e.code === 'ENOENT' && list.includes(v)) continue; throw e }
-        throw new Bad(`《${v.title || v.id}》的文件夹还在电脑上，不能删记录`)
+      const records = await selected(list, ids), inos = new Map()
+      for (const v of records) {
+        if (v.folder) try { inos.set(v, (await fsp.stat(path.join(ROOT, v.folder))).ino) }
+        catch (e) { if (e.code !== 'ENOENT') throw e; await fsp.stat(ROOT) } // 整个素材文件夹都读不到，就先不删
+        if (!list.includes(v)) list.push(v)
       }
       const original = [...list], trash = await load(TRASH), deletedAt = new Date().toISOString()
       // 从后往前删，逆序撤销时下标仍然有效；分开撤销也可按相邻记录定位。
       for (let i = list.length - 1; i >= 0; i--) if (records.includes(list[i])) {
-        trash.push({ video: list[i], index: i, next: original[i+1]?.id, prev: list[i-1]?.id, deletedAt })
+        trash.push({ video: list[i], index: i, next: original[i+1]?.id, prev: list[i-1]?.id, deletedAt, ino: inos.get(list[i]) })
         list.splice(i, 1)
       }
       await save(TRASH, trash)
@@ -582,9 +607,7 @@ const api = {
         return i
       })
       for (const i of indexes.sort((a, b) => b - a)) {
-        const [{ video, index, next, prev }] = trash.splice(i, 1)
-        const right = list.findIndex(v => v.id === next), left = list.findIndex(v => v.id === prev)
-        list.splice(right >= 0 ? right : left >= 0 ? left + 1 : index, 0, video)
+        putBack(list, trash.splice(i, 1)[0])
       }
       after(() => save(TRASH, trash))
       return { ok: true, restored: ids }
@@ -652,6 +675,18 @@ const api = {
     if (!r.ok) throw new Bad('Finder 没打开：' + r.text, 500)
     return { ok: true }
   },
+  async 'POST /api/trash'(_, b) { // 只认网页上列出来的单个素材，剪辑工程、成片、大纲都不在里面
+    const s = await scan(await getVideo(await load(), b.id))
+    const f = [...s.loose, ...s.chapters.flatMap(c => [...c.raws, ...c.mats, ...c.loose])].find(f => f.path === b.path)
+    if (!f) throw new Bad('这个素材不在了，刷新一下再看', 404)
+    if (f.kind === 'folder') throw new Bad('文件夹请在 Finder 里删')
+    const full = path.join(ROOT, f.path)
+    if (await inside(f.path) !== full) throw new Bad('这个素材其实放在别处，请在 Finder 里删', 403)
+    if (f.size !== b.size || f.mtime !== b.mtime) throw new Bad('这个文件刚变过，可能还在拷，等一下再删', 409)
+    const r = await run('trash', ['-s', full])
+    if (!r.ok || await stat(full)) throw new Bad('没能移到废纸篓：' + r.text.slice(0, 300), 500)
+    return { ok: true }
+  },
   async 'POST /api/video'(_, b) {
     return change(async list => {
       const v = await getVideo(list, b.id)
@@ -665,8 +700,18 @@ const api = {
     if (b.text != null || b.filename != null) checkImport(b)
     if (!/^\d{1,2}-\d{1,2}(?!\d)/.test(folder) || folder.includes('..') || folder.length > 60) throw new Bad('文件夹名要以日期开头，比如 12-16')
     const base = path.join(ROOT, folder)
-    return change(async list => {
-      if (await stat(base)) throw new Bad(`${folder} 已经存在，换个名字`)
+    return change(async (list, after) => {
+      if (await stat(base)) {
+        const trash = await load(TRASH), at = list.some(v => plain(v.folder) === plain(folder)) ? -1 : await dropped(trash, folder)
+        if (at < 0) throw new Bad(`${folder} 已经存在，换个名字`)
+        const [x] = trash.splice(at, 1), v = x.video // 那天的卡片删过、文件夹还在：放回来接着用
+        if (list.some(o => o.id === v.id)) throw new Bad(`${folder} 已经存在，换个名字`)
+        putBack(list, x)
+        const kept = b.text != null && !!(await outline(v)).doc // 里面已经有大纲，不拿新的盖掉
+        if (b.text != null && !kept) await createDoc(v, b)
+        after(() => save(TRASH, trash))
+        return { id: v.id, back: true, kept }
+      }
       const old = list.find(v => v.id === folder || v.folder === folder)
       if (old) throw new Bad(`《${old.title}》的记录已经用了 ${folder}，换个文件夹名，或者先在视频库删掉那条记录`)
       await fsp.mkdir(base)
@@ -704,7 +749,7 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': pic[1], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(await fsp.readFile(path.join(HERE, pic[0])))
     }
-    if (['/kit.js', '/music.js', '/outline.js'].includes(url.pathname) && req.method === 'GET') {
+    if (['/kit.js', '/music.js', '/markdown.js', '/outline.js', '/editor.js', '/vendor/codemirror.js'].includes(url.pathname) && req.method === 'GET') {
       const code = await fsp.readFile(path.join(HERE, url.pathname))
       res.writeHead(200, { 'Content-Type': KIT['.js'], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(code)

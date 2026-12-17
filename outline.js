@@ -23,6 +23,7 @@ async function newVideo() {
     r = await call('/api/new', { folder: dir.value, ...draft }).catch(e => toast(e.message, 7000))
   }
   list = null; location.hash = go(r.id, '大纲')
+  if (r.back) toast(`${dir.value} 的文件夹还在，把原来的卡片放回来了` + (r.kept ? '。里面已经有大纲，新拖的没有放进去' : ''), 9000)
 }
 
 const pendingOutlines = new Set()
@@ -81,49 +82,42 @@ function whichChapter(d, p) {
   return h('select.which', { 'aria-label': '这一节是哪一章', onchange: attempt(async e => { await flushOutlines(); await outlineAction(d, { action: 'link', at: p.at, chapter: e.target.value }); toast('接上了') }) },
     h('option', { value: '' }, '没对上章节，选一下'), free.map(c => h('option', { value: c.name }, '就是 ' + c.name)))
 }
-// 点在排好版的哪个字上，就算出它在原文里的位置：看得见的字在原文里顺序不变，只是中间夹着 #、** 这些记号
-function spotIn(box, raw, x, y) {
-  const at = document.caretPositionFromPoint(x, y)
-  if (!at || !box.contains(at.offsetNode)) return raw.length
-  const before = document.createRange()
-  before.setStart(box, 0); before.setEnd(at.offsetNode, at.offset)
-  let i = 0
-  for (const c of before.toString().replace(/\s/g, '')) { const n = raw.indexOf(c, i); if (n >= 0 && n - i < 300) i = n + 1 }
-  if (!before.toString().trim()) i = raw.match(/^#* */)[0].length
-  return i
-}
-function caretY(field) { // 输入框不告诉我们光标在多高，照着摆一份一样的量一下
-  const s = getComputedStyle(field), dot = h('span', null, '|')
-  const copy = h('div', { style: `position:absolute;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;width:${field.clientWidth}px;font:${s.font};line-height:${s.lineHeight};letter-spacing:${s.letterSpacing}` }, field.value.slice(0, field.selectionStart), dot)
-  document.body.append(copy)
-  const y = dot.offsetTop + dot.offsetHeight / 2
-  copy.remove()
-  return field.getBoundingClientRect().top + y
-}
+// 编辑器第一次用到才加载；鼠标移到大纲上就先去拿，点下去不用等
+let editorCode
+const loadEditor = () => editorCode ??= import('/editor.js').catch(() => { editorCode = null; throw new Error('编辑器没加载出来，再点一次试试') })
 function outlineSection(d, p, side = false) {
   const doc = d.outline, c = d.chapters.find(c => c.name === p.chapter)
   const status = h('span.small.mute', { role: 'status' })
-  const box = h('div.script-text', { tabindex: 0, title: '点一下编辑', onclick: e => {
-    if (e.target.closest('a,textarea') || !getSelection().isCollapsed) return // 在选字，不是要改
-    const spot = spotIn(box, p.raw.replaceAll('\r\n', '\n'), e.clientX, e.clientY), f = edit()
-    f.setSelectionRange(spot, spot)
-    scrollBy(0, caretY(f) - e.clientY) // 刚点的那一行留在原来的高度
-  },
-    onkeydown: e => { if (e.target === box && e.key === 'Enter') { e.preventDefault(); edit() } } })
+  let field // 正在编辑时的编辑器
+  const box = h('div.script-text', { tabindex: 0, title: '点一下编辑', onclick: attempt(async e => {
+    if (field || e.target.closest('a') || !getSelection().isCollapsed) return // 在选字，不是要改
+    await edit(e.clientX, e.clientY)
+  }),
+    onpointerenter: () => loadEditor().catch(() => {}), onfocus: () => loadEditor().catch(() => {}),
+    onkeydown: attempt(async e => { if (e.target === box && e.key === 'Enter') { e.preventDefault(); await edit() } }) })
   const row = h('section.script-part', null, h('div.row.small.mute', null,
     side ? h('h3', null, ic('file-text'), ' 这一章的大纲') : c ? h('a.link', { href: go(d.id, c.name) }, c.name + ' · ' + STATE[c.state][0]) : whichChapter(d, p),
     h('span.grow'), status, !side && h('button.link.cut', { onclick: attempt(() => removeSection(d, p)) }, '删掉这一节')), box)
   const key = 'outline:' + JSON.stringify([d.id, doc.file, p.at])
-  const show = text => box.replaceChildren(text ? mdBox(text.replaceAll('\r\n', '\n')) : '点一下写大纲')
+  const show = text => {
+    const f = field, at = f?.spot(); field = null
+    if (f) f.onblur = null
+    box.tabIndex = 0; box.style.minHeight = ''; box.replaceChildren(text ? mdBox(text.replaceAll('\r\n', '\n')) : '点一下写大纲'); f?.close()
+    const line = at && [...box.querySelectorAll('.ln')].find(l => l.row === at.row) // 很长的大纲，编辑时上面没画出来的高度是估的，退出来别让眼前的字挪走
+    if (line) scrollBy({ top: line.getBoundingClientRect().top - at.top, behavior: 'instant' })
+  }
   show(p.raw)
-  function edit() {
-    if (box.querySelector('textarea')) return
-    const field = h('textarea', { rows: 1, 'aria-label': '编辑大纲', spellcheck: false })
+  async function edit(x, y) { // x、y：点在哪，光标就落在哪
+    const { openEditor } = await loadEditor()
+    if (field || !box.isConnected) return field
+    const f = field = openEditor(p.raw, '编辑大纲')
+    const line = x != null && [...box.querySelectorAll('.ln')].findLast((l, i) => !i || l.getBoundingClientRect().top <= y), top = line && line.getBoundingClientRect().top
     let before = p.raw, version = doc.version, timer, saving, composing = false, failed = false
-    field.value = before
-    field.style.minHeight = box.offsetHeight + 'px'
-    box.replaceChildren(field); field.focus({ preventScroll: true })
-    const value = () => field.value.replaceAll('\n', doc.eol)
+    box.style.minHeight = box.getBoundingClientRect().height + 'px' // 还没量好高度的时候，页面别缩回去
+    box.tabIndex = -1; box.replaceChildren(f.dom)
+    if (line) f.startAt(line.row, top, x, y)
+    f.focus()
+    const value = () => f.value.replaceAll('\n', doc.eol)
     const remember = () => {
       try { localStorage.setItem(key, JSON.stringify({ before, text: value() })) } catch {}
     }
@@ -149,7 +143,7 @@ function outlineSection(d, p, side = false) {
             if (!choice) throw new Error('两份都留着，请选一份')
             localStorage.setItem(key + ':另一份', choice === 'mine' ? other.raw : value())
             before = other.raw; version = current.version
-            if (choice === 'file') field.value = before
+            if (choice === 'file') f.value = before
             continue
           }
           if (!r.ok) throw new Error((await r.json()).error)
@@ -163,32 +157,33 @@ function outlineSection(d, p, side = false) {
         localStorage.removeItem(key)
         status.textContent = '已保存'
         pendingOutlines.delete(save)
-        if (!field.matches(':focus')) { show(before); refresh(true) }
+        if (!f.focused) { show(before); refresh(true) }
       } catch (e) {
         failed = true; remember()
         status.replaceChildren('没存上 ', h('button.link', { onclick: () => { failed = false; save() } }, '重试'))
         toast(e.message, 7000)
       }
     }
-    field.oncompositionstart = () => { composing = true; clearTimeout(timer) }
-    field.oncompositionend = () => { composing = false; field.oninput() }
-    field.oninput = () => {
+    f.dom.addEventListener('compositionstart', () => { composing = true; clearTimeout(timer) })
+    f.dom.addEventListener('compositionend', () => { composing = false; if (value() !== before) f.oninput() })
+    f.oninput = () => {
       failed = false; pendingOutlines.add(save); remember()
       clearTimeout(timer); status.textContent = '待保存'
       if (!composing) timer = setTimeout(save, 800)
     }
-    field.onkeydown = e => { if (e.key === 'Escape' && !composing && !e.isComposing) field.blur() }
-    field.onblur = () => {
+    f.onescape = () => f.blur()
+    f.onblur = () => {
+      if (f.focused) { if (pendingOutlines.has(save)) save(); return } // 只是切到别的窗口：存一下，光标留着
       if (saving) return
       if (pendingOutlines.has(save)) save()
       else show(before)
     }
-    return field
+    return f
   }
   const saved = localStorage.getItem(key)
   if (saved) {
     const draft = JSON.parse(saved)
-    if (draft.text !== p.raw) row.append(h('button.btn', { onclick: () => { const f = edit(); if (f) { f.value = draft.text; f.oninput() } } }, '恢复上次没存上的文字'))
+    if (draft.text !== p.raw) row.append(h('button.btn', { onclick: attempt(async () => { const f = await edit(); if (f) { f.value = draft.text; f.oninput() } }) }, '恢复上次没存上的文字'))
   }
   row.edit = edit
   return row
@@ -207,14 +202,14 @@ function outlinePage(d) {
     h('p.mute', { style: 'margin:10px 0 20px' }, `把大纲存成 视频素材/${d.folder}/${d.folder}.md，放好后这里会自动更新。`),
     (d.candidates || []).map(file => h('div.row', { style: 'margin-bottom:12px' }, file, h('span.grow'), h('button.btn', { onclick: attempt(() => outlineAction(d, { action: 'choose', file })) }, '用这份'))),
     dropOutline(data => outlineAction(d, { action: 'create', ...data })),
-    h('button.btn', { style: 'margin-top:16px', onclick: attempt(async () => { await outlineAction(d, { action: 'create', text: '' }); $('.script-part')?.edit() }) }, '从空白开始写'))
+    h('button.btn', { style: 'margin-top:16px', onclick: attempt(async () => { await outlineAction(d, { action: 'create', text: '' }); await $('.script-part')?.edit() }) }, '从空白开始写'))
   const parts = d.outline.parts
   const add = attempt(async () => {
     await flushOutlines()
     await outlineAction(d, { action: 'add' })
     const last = $('.script-part:last-of-type')
-    const f = last?.edit()
-    if (f) { f.setSelectionRange(f.value.indexOf(' ') + 1, f.value.length); f.scrollIntoView({ block: 'nearest' }) }
+    const f = await last?.edit()
+    if (f) { f.setSelectionRange(f.value.indexOf(' ') + 1, f.value.length); last.scrollIntoView({ block: 'nearest' }) }
   })
   const missing = parts.filter(p => !p.chapter).length, built = missing < parts.length, pairs = byNumber(d)
   return [h('div.row', null, h('h2', null, h('span.hl', null, d.outline.file)), h('span.small.mute', null, '点哪段改哪段，自动保存'), h('span.grow'),
