@@ -605,7 +605,7 @@ function library(tab) {
   const toggle = v => { picked.has(v.id) ? picked.delete(v.id) : picked.add(v.id); paint(true) }
   return [
     h('div.desk-head', { style: 'margin-bottom:22px' }, h('h1', null, '视频库'), h('span.grow'),
-      h('nav.seg', { 'aria-label': '筛选', 'data-keep': 'lib' }, Object.entries(TABS).map(([k, [label, f]]) => h('a', { href: k === 'all' ? '#/lib' : '#/lib/' + k, 'aria-current': k === tab ? 'page' : null }, label, ' ', h('span.num.mute', null, String(vs.filter(f).length))))),
+      h('nav.seg', { 'aria-label': '筛选', 'data-keep': 'lib' }, Object.entries(TABS).map(([k, [label, f]]) => h('a', { href: k === 'making' ? '#/lib' : '#/lib/' + k, 'aria-current': k === tab ? 'page' : null }, label, ' ', h('span.num.mute', null, String(vs.filter(f).length))))),
       now.length > 0 && h('button.btn', { 'aria-pressed': String(picking), onclick: () => { picking = !picking; picked.clear(); swap(() => paint(true), true) } }, ic(picking ? 'x' : 'square-check'), picking ? '退出整理' : '批量整理')),
     now.length ? h('div.grid', null, now.map((v, i) => {
       const body = [shot(v, v.finished && '已完成'), h('div.body', null, h('b', null, v.title), status(v), !v.finished && bits(v))]
@@ -614,7 +614,7 @@ function library(tab) {
         h('div.quick', null,
           h('button', { title: v.finished ? '放回制作中' : '标为完成', 'aria-label': `${v.finished ? '放回制作中' : '标为完成'}：${v.title}`, onclick: attempt(() => finish([v], !v.finished)) }, ic(v.finished ? 'undo-2' : 'check')),
           !v.exists && h('button.bad', { title: '删除记录', 'aria-label': `删除记录：${v.title}`, onclick: attempt(() => remove([v])) }, ic('trash'))))
-    })) : h('div.blank', null, ic('film'), h('p', null, tab === 'finished' ? '还没有完成的视频。做完的在卡片右上角点一下勾，就会放到这里。' : '这里还没有视频。')),
+    })) : h('div.blank', null, ic('film'), h('p', null, tab === 'finished' ? '还没有完成的视频。做完的在卡片右上角点一下勾，就会放到这里。' : vs.length ? '现在没有正在做的视频。' : '这里还没有视频。')),
     picking && h('div.dock', { role: 'toolbar', 'aria-label': '批量操作' },
       h('strong.num', null, chosen.length ? `已选 ${chosen.length} 支` : '点视频来选'),
       gone.length > 0 && gone.some(v => !picked.has(v.id)) && h('button.btn', { onclick: () => { gone.forEach(v => picked.add(v.id)); paint(true) } }, `选中已移走的 ${gone.length} 支`),
@@ -659,7 +659,7 @@ function video(d, sel) {
     h('div.desk-head', null,
       h('button.switch', { popovertarget: 'menu', 'aria-label': `正在看《${d.title}》，换一支` }, d.title, ic('chevron-down')),
       h('div.menu', { id: 'menu', popover: 'auto' }, others.map(v => h('a', { href: go(v.id), 'aria-current': v.id === d.id ? 'page' : null, onclick: () => $('#menu').hidePopover() }, shot(v), h('span', null, h('b', null, v.title), h('span.small.mute.num', null, v.finished ? '已完成' : v.full ? '完整版已出' : `剪好 ${v.done}/${v.total} 章`)))),
-        h('a', { href: '#/lib', style: 'grid-template-columns:auto 1fr' }, ic('layout-grid'), '去视频库看全部')),
+        h('a', { href: '#/lib/all', style: 'grid-template-columns:auto 1fr' }, ic('layout-grid'), '去视频库看全部')),
       h('span.grow'),
       h('nav.seg', { 'aria-label': '这支视频', 'data-keep': 'desk' }, back && tab(back, '章节'), hasOutline && tab('大纲', '完整大纲'), d.loose.length > 0 && tab('其他素材', `其他素材 ${d.loose.length}`), tab('记录', '发布和备注')),
       d.review && h('a.btn', out(d.review), ic('external-link'), '跳转到 V2 Video'),
@@ -811,7 +811,7 @@ const sign = d => JSON.stringify({ ...d, free: Math.round(d.free / 1e9) })
 function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x) } catch { return x } })
   if (!p.length) return { page: 'home' }
-  if (p[0] === 'lib') return { page: 'lib', tab: TABS[p[1]] ? p[1] : 'all' }
+  if (p[0] === 'lib') return { page: 'lib', tab: TABS[p[1]] ? p[1] : 'making' }
   if (p[0] === 'kit') return { page: 'kit', tab: KIT[p[1]] ? p[1] : 'graphics', sub: p[2] }
   return { page: 'desk', id: p[0] === 'desk' ? null : p[0], sel: p[1] }
 }
