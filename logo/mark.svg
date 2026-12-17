@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <!-- Rising yellow video card (lifted taller for crisp play breathing room) -->
+  <rect x="6" y="3" width="20" height="17.5" rx="3.4" fill="#ffe24d" stroke="currentColor" stroke-width="2.1"/>
+  <!-- Crisp dark ink play triangle (always dark on yellow) -->
+  <path d="M 13.6 7.3 C 13.6 6.5 14.5 6 15.2 6.4 L 20.4 9.5 C 21.1 9.9 21.1 10.9 20.4 11.3 L 15.2 14.4 C 14.5 14.8 13.6 14.3 13.6 13.5 Z" fill="#151922"/>
+  <!-- Front desk tray with U-cutout -->
+  <path d="M 4.5 16 H 10.3 C 11.2 16 11.9 16.6 12.3 17.5 C 13 19.1 14.3 20 16 20 C 17.7 20 19 19.1 19.7 17.5 C 20.1 16.6 20.8 16 21.7 16 H 27.5 C 28.4 16 29.2 16.8 29.2 17.7 V 24.5 C 29.2 26.9 27.3 28.8 24.9 28.8 H 7.1 C 4.7 28.8 2.8 26.9 2.8 24.5 V 17.7 C 2.8 16.8 3.6 16 4.5 16 Z" fill="currentColor"/>
+</svg>

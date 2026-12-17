@@ -1,4 +1,5 @@
-// 素材库的字体页和图形页。图形、字体、配色都来自 Graphics_library，这里只管怎么摆。
+// 素材库的图形页和字体页。图形、字体、配色都来自 Graphics_library，这里只管怎么摆。
+// 两页共用一个选中的字体：图形页右边一列全是字体，点哪个左边就换成哪个；字体页右边放着一个图形，跟着一起变。
 // h、ic、toast、attempt、copy、thumb 这些小工具在 index.html 里。
 import { FPS, fitAll } from '/gl/js/engine.js'
 import { applyStyle, backgrounds, cards, current, defaults, ensureFonts, footage, loadPairingCss, palettes, save, setFootage, stack } from '/gl/js/style.js'
@@ -16,33 +17,61 @@ function choices(cls, items, now, pick, kid = ([, label]) => label) {
   return box
 }
 
-// ---------- 字体 ----------
+// ---------- 选字体 ----------
 const KINDS = { all: '全部', hand: '手写', serif: '衬线', sans: '无衬线', display: '展示体', mono: '等宽', harmony: '鸿蒙' }
-let kind = 'all', words = ''
-export function fonts() {
-  const title = current_title()
-  const say = () => words.trim() || title
-  const seen = new IntersectionObserver(es => es.forEach(e => { // 滚到眼前才去取字体
-    if (e.isIntersecting) { seen.unobserve(e.target); loadPairingCss(e.target.pair) }
-  }), { rootMargin: '300px' })
-  const cards = pairings.map((p, i) => {
-    const el = h('button.font', { type: 'button', hidden: kind !== 'all' && p.kind !== kind, 'aria-pressed': String(p.id === pairing().id), onclick: () => { current.pairing = p.id; save(); press(grid, el); name.textContent = `「${p.name}」` } },
-      h('span.big', { style: `font-family:${stack(p, 'display')};font-weight:${p.display.weight ?? 400}` }, say()),
-      h('span.text', { style: `font-family:${stack(p, 'text')}` }, '正文长这样 Body text 0.09%'),
-      h('span.foot', null, h('b', null, p.name), h('span', null, p.vibe), h('span', null, [...new Set([p.display.en, p.display.zh])].join(' + '))))
-    el.pair = p; seen.observe(el)
+let kind = 'all', words = '', peek // words：自己打的字；peek：字体页右边放的是哪个图形
+const say = () => words.trim() || current_title()
+const face = (p, role) => `font-family:${stack(p, role)};font-weight:${role === 'display' ? p.display.weight ?? 400 : 400}`
+/** 滚到眼前才去取字体。row.pair 是它的字体搭配 */
+const lazy = (rows, root = null) => { const o = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { o.unobserve(e.target); loadPairingCss(e.target.pair) } }), { root, rootMargin: '300px' }); rows.forEach(r => o.observe(r)) }
+const kindChips = rows => choices('chips', Object.entries(KINDS), kind, k => { kind = k; filter(rows) })
+const filter = rows => rows.forEach(r => r.hidden = kind !== 'all' && r.pair.kind !== kind)
+const wordsBox = rows => h('div.say', null, ic('pencil'), h('input', { type: 'text', value: words, placeholder: `打上你的标题，比如「${current_title()}」`, 'aria-label': '试写的文字', maxlength: 60, oninput: e => { words = e.target.value; rows.forEach(r => r.querySelector('.big').textContent = say()) } }))
+function pickFont(p, el) { // 先等字体到了再换，免得中间闪一下系统字体；等太久就先换上
+  current.pairing = p.id
+  el.classList.add('wait')
+  redraw(true).then(() => el.classList.remove('wait'))
+}
+
+/** 图形页右边那一列。单选按钮自带 ↑↓ 键切换，一路按下去就能挨个比 */
+function fontColumn() {
+  const now = pairing().id
+  const rows = pairings.map(p => {
+    const el = h('label.frow', null, h('input', { type: 'radio', name: 'font', value: p.id, checked: p.id === now, onchange: () => pickFont(p, el) }),
+      h('span.big', { style: face(p, 'display') }, say()), h('span.foot', null, h('b', null, p.name), h('span', null, p.vibe)))
+    el.pair = p
     return el
   })
-  const grid = h('div.fonts', null, cards), name = h('strong', null, `「${pairing().name}」`)
-  const input = h('input', { type: 'text', value: words, placeholder: `打上你的标题，比如「${title}」`, 'aria-label': '试写的文字', maxlength: 60, oninput: e => { words = e.target.value; cards.forEach(c => c.querySelector('.big').textContent = say()) } })
-  return [
-    h('div.tools-row', null, h('div.say', null, ic('pencil'), input),
-      choices('chips', Object.entries(KINDS), kind, k => { kind = k; cards.forEach(c => c.hidden = k !== 'all' && c.pair.kind !== k) })),
-    grid,
-    h('div.dock', { role: 'toolbar', 'aria-label': '选中的字体' }, name,
-      h('button.btn.hot', { onclick: attempt(() => copy(fontText(pairing()))) }, ic('copy'), '复制给 Agent'),
-      h('a.btn', { href: '#/kit/graphics' }, ic('chart-column'), '放进图形里看')),
-  ]
+  const list = h('div.frows', { role: 'radiogroup', 'aria-label': '字体', 'data-scroll': '' }, rows)
+  filter(rows); lazy(rows, list)
+  requestAnimationFrame(() => { const on = rows.find(r => r.pair.id === pairing().id); if (on && !list.scrollTop) list.scrollTop = on.offsetTop - list.clientHeight / 2 + 40 })
+  return h('aside.fontcol', { 'data-keep': 'fonts' }, h('div.fhead', null, wordsBox(rows), kindChips(rows)), list)
+}
+
+// ---------- 字体页 ----------
+export function fonts() {
+  views.clear()
+  const side = h('aside.peek')
+  const cards = pairings.map(p => {
+    const el = h('button.font', { type: 'button', 'aria-pressed': String(p.id === pairing().id), onclick: () => { press(grid, el); pickFont(p, el); fill() } },
+      h('span.big', { style: face(p, 'display') }, say()),
+      h('span.text', { style: face(p, 'text') }, '正文长这样 Body text 0.09%'),
+      h('span.foot', null, h('b', null, p.name), h('span', null, p.vibe), h('span', null, [...new Set([p.display.en, p.display.zh])].join(' + '))))
+    el.pair = p
+    return el
+  })
+  const grid = h('div.fonts', null, cards), box = h('div'), info = h('div')
+  const look = n => { const g = peek = graphics[(graphics.indexOf(peek ?? graphics.find(g => g.id === 'quote') ?? graphics[0]) + n + graphics.length) % graphics.length]
+    views.clear(); const v = stage(g, true); v.build()
+    box.replaceChildren(h('a.screen' + (isOverlay(g) ? '.clear' : ''), { href: go('kit', 'graphics', g.id), title: '打开这个图形' }, v.el),
+      h('div.row.small', { style: 'flex-wrap:nowrap;margin-top:10px' }, h('button.btn.icon', { 'aria-label': '上一个图形', onclick: () => look(-1) }, ic('chevron-left')), h('span.grow.mute', { style: 'text-align:center' }, g.name), h('button.btn.icon', { 'aria-label': '下一个图形', onclick: () => look(1) }, ic('chevron-right'))))
+    loadFonts() }
+  const fill = () => { const p = pairing()
+    info.replaceChildren(h('h2', null, p.name), h('p.mute', { style: 'margin-top:2px' }, p.vibe),
+      h('div.acts', null, h('button.btn.hot.big', { onclick: attempt(() => copy(fontText(p))) }, ic('copy'), '复制给 Agent'), h('a.btn', { href: '#/kit/graphics' }, ic('chart-column'), '看它用在所有图形上'))) }
+  filter(cards); lazy(cards); look(0); fill()
+  side.append(h('section.panel', null, box, h('hr'), info))
+  return [h('div.tools-row', null, wordsBox(cards), kindChips(cards)), h('div.lab', null, grid, side)]
 }
 const current_title = () => list.videos.filter(v => !v.hidden && !v.finished && v.exists).sort((a, b) => day(b) - day(a))[0]?.title || '请不要尊重你的 Agent'
 function fontText(p) {
@@ -69,24 +98,23 @@ function stage(g, small) {
   return v
 }
 let fontJob = 0
-function redraw(fontsToo) { // 改了样子就全部重画；换了字体要等字体到了再画一遍
+const onPage = v => v.el.isConnected || !!views.delete(v)
+function drawAll() { for (const v of views) if (onPage(v)) v.build() }
+/** 改了样子就全部重画。换字体时等字体到了再画，半秒还没到就先用系统字体顶着，到了再画一遍 */
+function redraw(fontsToo) {
   save()
-  for (const v of views) v.el.isConnected ? v.build() : views.delete(v)
-  if (fontsToo) loadFonts()
+  if (fontsToo) return loadFonts(500)
+  drawAll()
 }
-function loadFonts() {
-  const my = ++fontJob
-  ensureFonts(pairing(), charsOf(graphics.map(propsOf))).then(() => { if (my === fontJob) for (const v of views) if (v.el.isConnected) v.build() })
+async function loadFonts(wait) {
+  const my = ++fontJob, job = ensureFonts(pairing(), charsOf(graphics.map(propsOf)))
+  if (wait) { const slow = await Promise.race([job, new Promise(r => setTimeout(r, wait, 'slow'))]) === 'slow'; if (slow && my === fontJob) drawAll() }
+  await job
+  if (my === fontJob) drawAll()
 }
 const paletteRow = () => choices('swatches', palettes.map(p => [p.id, p.name, p.swatch]), current.palette, id => { current.palette = id; redraw() },
   ([, label, [bg, a, b]]) => [h('i', { style: `background:${bg};--a:${a};--b:${b}` }), h('span', null, label)])
 const langRow = () => choices('seg', [['zh', '中文'], ['en', 'English']], current.lang, l => { current.lang = l; redraw(true) })
-function fontPicker() {
-  const el = h('select', { 'aria-label': '字体', onchange: () => { current.pairing = el.value; redraw(true) } },
-    Object.entries(KINDS).slice(1).map(([k, label]) => h('optgroup', { label }, pairings.filter(p => p.kind === k).map(p => h('option', { value: p.id, selected: p.id === pairing().id }, p.name)))))
-  return el
-}
-
 let cat = 'all'
 export function graphicsList() {
   views.clear()
@@ -102,15 +130,15 @@ export function graphicsList() {
   })
   loadFonts()
   return [
-    h('div.tools-row', null, choices('chips', cats.map(c => [c, c === 'all' ? `全部 ${graphics.length}` : c]), cat, k => { cat = k; cardsOf.forEach(c => c.hidden = k !== 'all' && c.cat !== k) }),
-      h('div.row', { style: 'margin-left:auto' }, paletteRow(), h('div', { style: 'width:140px' }, fontPicker()))),
-    h('div.grid', null, cardsOf),
+    h('div.lab', null, h('div', null, h('div.tools-row', null, choices('chips', cats.map(c => [c, c === 'all' ? `全部 ${graphics.length}` : c]), cat, k => { cat = k; cardsOf.forEach(c => c.hidden = k !== 'all' && c.cat !== k) }),
+      h('div', { style: 'margin-left:auto' }, paletteRow())),
+    h('div.grid', null, cardsOf)), fontColumn()),
   ]
 }
 
 let live // 正在看的那个图形的播放器
 export function graphicOne(g) {
-  views.clear()
+  views.clear(); peek = g
   const i = graphics.indexOf(g), v = stage(g); v.at = calm.matches ? posterOf(g) : 0; v.build()
   const btn = h('button.btn.icon', { onclick: () => live.toggle() }), bar = h('input', { type: 'range', min: 0, max: Math.round(g.duration * FPS), 'aria-label': '时间轴', oninput: () => live.seek(bar.value / FPS) }), time = h('output.small.mute.num')
   let t = v.at, playing = false, last
@@ -119,7 +147,7 @@ export function graphicOne(g) {
     bar.value = Math.round(now * FPS); bar.style.setProperty('--p', now / g.duration * 100 + '%')
     time.textContent = `${now.toFixed(1)} / ${g.duration.toFixed(1)} 秒`
   }
-  const face = () => { btn.replaceChildren(ic(playing ? 'pause' : 'play')); btn.setAttribute('aria-label', playing ? '暂停' : '播放') }
+  const shape = () => { btn.replaceChildren(ic(playing ? 'pause' : 'play')); btn.setAttribute('aria-label', playing ? '暂停' : '播放') }
   const tick = now => {
     if (!playing || !v.el.isConnected) return
     t += Math.min(.1, (now - last) / 1000); last = now
@@ -128,25 +156,25 @@ export function graphicOne(g) {
   }
   const me = live = {
     el: v.el,
-    play() { if (playing) return; if (t >= g.duration) t = 0; playing = true; last = performance.now(); face(); requestAnimationFrame(tick) },
-    pause() { playing = false; face() },
+    play() { if (playing) return; if (t >= g.duration) t = 0; playing = true; last = performance.now(); shape(); requestAnimationFrame(tick) },
+    pause() { playing = false; shape() },
     toggle() { playing ? me.pause() : me.play() },
     seek(x) { me.pause(); t = Math.max(0, Math.min(g.duration, x)); show() },
     step(n) { me.seek(Math.min(t, g.duration) + n / FPS) },
   }
-  show(); face(); loadFonts()
+  show(); shape(); loadFonts()
   if (!calm.matches) requestAnimationFrame(() => requestAnimationFrame(() => me.play()))
   const near = n => graphics[(i + n + graphics.length) % graphics.length]
-  return h('div.page.split', { style: 'margin-top:0' },
-    h('div.left', null,
+  return h('div.lab.one', null,
+    h('div.main', null,
       h('div.screen' + (isOverlay(g) ? '.clear' : ''), null, v.el),
       h('div.panel.playbar', null, btn, bar, time, h('span.small.mute.nowrap.keys', null, '空格播放，← → 逐帧'))),
-    h('div.side', null,
+    h('div.knobs', null,
       h('section.panel', null, h('h2', null, g.name), h('p.mute.small', { style: 'margin-top:4px' }, `${g.category} · ${g.en}`),
         g.notes && h('p', { style: 'margin-top:12px' }, g.notes),
         h('div.acts', null, h('button.btn.hot.big', { onclick: attempt(() => copy(graphicText(g))) }, ic('copy'), '复制给 Agent'),
           h('div.row', null, h('a.btn', { href: go('kit', 'graphics', near(-1).id), title: near(-1).name }, ic('chevron-left'), '上一个'), h('a.btn', { href: go('kit', 'graphics', near(1).id), title: near(1).name }, '下一个', ic('chevron-right'))))),
-      options(g)))
+      options(g)), fontColumn())
 }
 export const graphicsPage = sub => { const g = graphics.find(x => x.id === sub); return g ? graphicOne(g) : graphicsList() }
 export { graphicsPage as graphics }
@@ -157,7 +185,7 @@ function options(g) {
   const part = (label, ...kids) => h('div', null, h('h3', null, label), kids)
   const tick = (key, label) => h('label.tick', null, h('input', { type: 'checkbox', checked: current[key], onchange: e => { current[key] = e.target.checked; redraw() } }), label)
   const fill = () => box.replaceChildren(...(isOverlay(g) ? overlay() : plain()),
-    part('字体', fontPicker()), part('示例文字', langRow()),
+    part('示例文字', langRow()),
     h('div', null, h('button.link.small', { type: 'button', onclick: () => { Object.assign(current, START); setFootage(null); redraw(true); fill() } }, '恢复默认样子')))
   const plain = () => [
     part('配色', paletteRow()),

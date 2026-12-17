@@ -1,0 +1,7 @@
+# 自己的视频记录，只留在这台电脑上
+videos.json
+已删除.json
+
+.DS_Store
+*.tmp
+/旧版备份-*/

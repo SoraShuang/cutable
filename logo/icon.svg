@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="bgWhite" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f1f5f9"/>
+    </linearGradient>
+    <linearGradient id="cardYellow" x1="512" y1="228" x2="512" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffee74"/>
+      <stop offset="58%" stop-color="#ffe24d"/>
+      <stop offset="100%" stop-color="#f0c412"/>
+    </linearGradient>
+    <linearGradient id="trayInk" x1="512" y1="488" x2="512" y2="808" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#272f40"/>
+      <stop offset="100%" stop-color="#151922"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Apple continuous squircle base -->
+  <path d="M 336 100 H 688 C 857 100 924 167 924 336 V 688 C 924 857 857 924 688 924 H 336 C 167 924 100 857 100 688 V 336 C 100 167 167 100 336 100 Z" fill="url(#bgWhite)"/>
+  <path d="M 336 103 H 688 C 855 103 921 169 921 336 V 688 C 921 855 855 921 688 921 H 336 C 169 921 103 855 103 688 V 336 C 103 169 169 103 336 103 Z" stroke="#dbe3ee" stroke-width="6"/>
+
+  <!-- Subtle grounded shadow under tray -->
+  <ellipse cx="512" cy="816" rx="284" ry="24" fill="#151922" opacity="0.10"/>
+
+  <!-- Back secondary paper card peeking cleanly above yellow card ("双" stacked assets) -->
+  <g transform="rotate(-5.8 512 420)">
+    <rect x="278" y="182" width="468" height="390" rx="52" fill="#ffffff" stroke="#c3cfde" stroke-width="10"/>
+    <!-- Clean, 100% unclipped green ready-tab pill in the exposed upper-right corner -->
+    <rect x="574" y="216" width="124" height="24" rx="12" fill="#1fb574"/>
+  </g>
+
+  <!-- Subtle contact shadow cast by front yellow card onto back card -->
+  <rect x="268" y="242" width="488" height="388" rx="56" fill="#151922" opacity="0.06"/>
+
+  <!-- Front hero yellow video card rising cleanly out of tray (smooth continuous gradient through U-notch) -->
+  <rect x="264" y="248" width="496" height="392" rx="56" fill="url(#cardYellow)" stroke="#e4be16" stroke-width="4"/>
+  <!-- Crisp top highlight on yellow card -->
+  <path d="M 322 256 H 702" stroke="#fff8c4" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Rounded ink play triangle optically centered above the U-notch -->
+  <path d="M 452 320 C 452 301 473 290 489 299 L 602 367 C 618 376 618 399 602 408 L 489 476 C 473 485 452 474 452 455 Z" fill="#151922"/>
+
+  <!-- Front matte ink desk organizer tray with smooth U-cutout -->
+  <path d="M 240 496 H 384 C 406 496 418 510 426 531 C 441 567 471 586 512 586 C 553 586 583 567 598 531 C 606 510 618 496 640 496 H 784 C 804 496 820 512 820 532 V 714 C 820 765 779 806 728 806 H 296 C 245 806 204 765 204 714 V 532 C 204 512 220 496 240 496 Z" fill="url(#trayInk)"/>
+
+  <!-- Tactile top rim specular highlight on tray -->
+  <path d="M 242 502 H 382 C 401 502 413 514 421 534 C 437 573 469 592 512 592 C 555 592 587 573 603 534 C 611 514 623 502 642 502 H 782" stroke="#ffffff" stroke-opacity="0.20" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Minimal bottom tray grip bar -->
+  <rect x="448" y="744" width="128" height="14" rx="7" fill="#ffffff" opacity="0.17"/>
+</svg>
