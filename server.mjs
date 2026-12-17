@@ -133,7 +133,7 @@ async function project(dir, v) {
     pushed: v.pushed?.[rel] || null, // 线上最新是第几版；'v5+' 表示线上比这个文件夹还新
   }
   p.uploaded = p.online && !!p.version && vnum(p.pushed) >= vnum(p.version)
-  if (!v.hidden) checkOnline(p, v.id)
+  checkOnline(p)
   p.checkFailed = !!checks.get(rel)?.failed
   return p
 }
@@ -392,14 +392,13 @@ async function onlineVersion(dir) {
 }
 const checks = new Map() // 每个工程上次查线上版本的时间和结果
 let lane = Promise.resolve() // 一个一个查
-function checkOnline(p, id) { // 知道这一版已经在线上就不再查；没传的、没查到的，隔 30 秒再看一次（agent 可能自己传了）
+function checkOnline(p) { // 知道这一版已经在线上就不再查；没传的、没查到的，隔 30 秒再看一次（agent 可能自己传了）
   const c = checks.get(p.path)
   if (!p.online || !p.version || p.uploaded || c?.busy || Date.now() - (c?.at || 0) < 30_000 || jobs.get(p.path)?.state === 'running') return
   const now = { busy: true, at: 0, failed: !!c?.failed }
   checks.set(p.path, now)
   lane = lane.then(async () => {
     try {
-      if ((await load()).some(x => x.id === id && x.hidden)) { checks.delete(p.path); return }
       const v = await onlineVersion(path.join(ROOT, p.path))
       if (!p.pushed || vnum(v) > vnum(p.pushed)) await saveLink(p.path, null, v)
       now.failed = false
@@ -542,14 +541,14 @@ async function music() {
 // ---------- 接口 ----------
 const LIMIT = { title: 200, publish: 2000, note: 50_000 }
 const api = {
-  async 'POST /api/hide'(_, b) {
+  async 'POST /api/finish'(_, b) {
     const ids = batch(b)
-    if (typeof b.hidden !== 'boolean') throw new Bad('请指定是否隐藏')
+    if (typeof b.finished !== 'boolean') throw new Bad('请指定是否完成')
     return change(async list => {
       for (const v of await selected(list, ids)) {
         if (!list.includes(v)) list.push(v)
-        if (b.hidden) v.hidden = true
-        else delete v.hidden
+        if (b.finished) v.finished = true
+        else delete v.finished
       }
       return { ok: true }
     })
@@ -561,7 +560,7 @@ const api = {
       for (const v of records) if (v.folder) {
         try { await fsp.lstat(path.join(ROOT, v.folder)) }
         catch (e) { if (e.code === 'ENOENT' && list.includes(v)) continue; throw e }
-        throw new Bad(`《${v.title || v.id}》的文件夹还在电脑上，只能隐藏，不能删除`)
+        throw new Bad(`《${v.title || v.id}》的文件夹还在电脑上，不能删记录`)
       }
       const original = [...list], trash = await load(TRASH), deletedAt = new Date().toISOString()
       // 从后往前删，逆序撤销时下标仍然有效；分开撤销也可按相邻记录定位。
@@ -593,13 +592,13 @@ const api = {
     })
   },
   async 'GET /api/videos'() {
-    const out = [], saved = await load(), known = new Set(saved.map(v => v.id))
-    for (const v of await withFolders(saved)) {
+    const out = []
+    for (const v of await withFolders(await load())) {
       const s = await scan(v), { doc } = await outline(v)
       const full = s.chapters.find(c => c.name.includes('完整版'))
       const parts = s.chapters.filter(c => c !== full)
       out.push({
-        id: v.id, title: displayTitle(v, doc), hasOutline: !!doc, hidden: !!v.hidden, date: v.date || v.folder, folder: v.folder || null, exists: s.exists, finished: !!v.finished,
+        id: v.id, title: displayTitle(v, doc), hasOutline: !!doc, date: v.date || v.folder, folder: v.folder || null, exists: s.exists, finished: !!v.finished,
         chapters: s.chapters.map(({ name, state, use, projects }) => {
           const p = projects.find(x => x.path === use)
           return { name, state, project: use, version: p?.version ?? null, message: p?.message ?? '', link: p?.link ?? null, final: p?.final ?? null }
@@ -609,9 +608,7 @@ const api = {
         review: (full?.use && v.links?.[full.use]) || v.review || null, publish: v.publish || '', cover: s.cover || null,
       })
     }
-    const deleted = new Map() // 删掉的记录，同一支只留最近一次
-    for (const { video: v, deletedAt } of await load(TRASH)) if (!known.has(v.id)) deleted.set(v.id, { id: v.id, title: v.title, date: v.date || v.folder || '', at: Date.parse(deletedAt) })
-    return { root: ROOT, videos: out, deleted: [...deleted.values()].sort((a, b) => b.at - a.at), free: await free() }
+    return { root: ROOT, videos: out, free: await free() }
   },
   async 'GET /api/video'(q) {
     const v = await getVideo(await load(), q.get('id'))
@@ -620,7 +617,7 @@ const api = {
     const j = {}
     for (const [k, x] of jobs) if (v.folder && k.startsWith(v.folder + '/')) j[k] = { state: x.state, version: x.version, text: x.state === 'failed' ? x.text : '' }
     return {
-      id: v.id, title: displayTitle(v, doc), hasOutline: !!doc, hidden: !!v.hidden, folder: v.folder || null, finished: !!v.finished, publish: v.publish || '', note: v.note || '', review: v.review || null,
+      id: v.id, title: displayTitle(v, doc), hasOutline: !!doc, folder: v.folder || null, finished: !!v.finished, publish: v.publish || '', note: v.note || '', review: v.review || null,
       outline: doc, candidates: files, jobs: j, free: await free(), ...s,
     }
   },

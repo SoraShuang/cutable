@@ -14,7 +14,7 @@ let child
 try {
   for (const d of ['12-01/1-开头','12-01/完整版/.v2','12-01/完整版/out','12-02','.private','Graphics_library/js/graphics','Graphics_library/fonts','Graphics_library/dev','Music_rep/tracks','Music_rep/data/waves']) await fs.mkdir(file(d), {recursive:true})
   await fs.writeFile(path.join(tmp,'v2'), '#!/bin/sh\ntouch "$HOME/v2-called"\nexit 1\n', {mode:0o755})
-  const rows = [{id:'a',note:'原样',hidden:true,links:{x:'y'}},{id:'b',folder:'已搬走'},{id:'c',title:'本机',folder:'12-01'},{id:'d'}]
+  const rows = [{id:'a',note:'原样',finished:true,links:{x:'y'}},{id:'b',folder:'已搬走'},{id:'c',title:'本机',folder:'12-01'},{id:'d'}]
   await fs.writeFile(data, JSON.stringify(rows))
   for (const [name,size] of [['wide.mp4','320x180'],['tall.mp4','180x320'],['short.mp4','64x64'],['pic.png','80x60']])
     execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=red:s='+size,'-frames:v',name.startsWith('short') || name.endsWith('png')?'1':'30',file(name)])
@@ -39,21 +39,21 @@ try {
     ...process.env,HOME:tmp,TMPDIR:tmp,DESK_ROOT:root,DESK_DATA:data,DESK_BIN:tmp,PORT:String(port)
   }})
   await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)})
-  const post = async (name,ids,status=200,hidden=true,origin=base) => {
-    const r = await fetch(base+'/api/'+name,{method:'POST',headers:{origin},body:JSON.stringify({ids,hidden})})
+  const post = async (name,ids,status=200,finished=true,origin=base) => {
+    const r = await fetch(base+'/api/'+name,{method:'POST',headers:{origin},body:JSON.stringify({ids,finished})})
     const obj = await r.json()
     assert.equal(r.status,status,JSON.stringify(obj))
     return obj
   }
   const get = async name => (await fetch(base+'/api/'+name)).json()
-  for (const name of ['hide','remove','restore']) {
+  for (const name of ['finish','remove','restore']) {
     for (const ids of [[],['a','a'],[' '],[1],null,Array.from({length:201},(_,i)=>String(i))]) await post(name,ids,400)
     await post(name,['a'],403,true,'https://example.org')
   }
-  await post('hide',['a'],400,'false')
-  await post('hide',['c','missing'],404)
+  await post('finish',['a'],400,'false')
+  await post('finish',['c','missing'],404)
   await post('remove',['a','missing'],404)
-  assert.match((await post('remove',['a','c'],400)).error,/本机.*只能隐藏/)
+  assert.match((await post('remove',['a','c'],400)).error,/本机.*不能删记录/)
   await post('remove',['12-02'],400)
   assert.deepEqual(await read(),rows)
   assert.deepEqual((await post('remove',['b','a','d'])).removed,['b','a','d'])
@@ -64,19 +64,19 @@ try {
   await post('restore',['d','b','a'])
   assert.deepEqual(await read(),rows)
   assert.deepEqual(await read(trash),[])
-  await Promise.all(['b','c','d','12-02'].map(id=>post('hide',[id])))
-  assert.equal((await read()).filter(v=>v.hidden).length,5)
-  assert.equal((await get('video?id=12-02')).hidden,true)
+  await Promise.all(['b','c','d','12-02'].map(id=>post('finish',[id])))
+  assert.equal((await read()).filter(v=>v.finished).length,5)
+  assert.equal((await get('video?id=12-02')).finished,true)
   const c = (await get('videos')).videos.find(v=>v.id==='c')
-  assert.equal(c.hidden,true)
+  assert.equal(c.finished,true)
   assert.equal(c.chapters.find(x=>x.name==='1-开头').project,null)
   const full = c.chapters.find(x=>x.name==='完整版')
   assert.equal(full.project,'12-01/完整版')
   assert.equal(full.version,'v2')
   assert.equal(full.final.path,'12-01/完整版/out/final.mp4')
-  await post('hide',['b','c','d','12-02'],200,false)
+  await post('finish',['b','c','d','12-02'],200,false)
   assert.deepEqual((await read()).slice(0,4),rows)
-  assert.equal((await get('video?id=c')).hidden,false)
+  assert.equal((await get('video?id=c')).finished,false)
   const thumb = async (name,status=200) => {
     const r = await fetch(base+'/thumb?path='+encodeURIComponent(name)+'&t=1')
     assert.equal(r.status,status,name+' '+(r.ok?'':await r.clone().text()))
@@ -175,7 +175,7 @@ try {
   assert.equal(await fs.readFile(file('旧目录/12-02.md'),'utf8'),'# 主题')
   console.log('通过：大纲导入、选用、日期和文字归一、越界、软链接、冲突、逐字节、改标题、增删撤销、建章和补建')
   assert.ok(!(await fs.readdir(tmp)).includes('v2-called'))
-  console.log('通过：批量校验、跨站拒绝、隐藏与取消、并发写入、删除与恢复、章节、缩略图、素材库、素材目录不变')
+  console.log('通过：批量校验、跨站拒绝、完成与取消、并发写入、删除与恢复、章节、缩略图、素材库、素材目录不变')
 } finally {
   if (child?.pid && child.exitCode === null && !child.signalCode) { child.kill(); await once(child,'exit') }
   await fs.rm(tmp,{recursive:true,force:true})
