@@ -137,13 +137,15 @@ async function project(dir, v) {
   const s = file.startsWith(dir + path.sep) ? await stat(file) : null
   const rel = path.relative(ROOT, dir)
   const saved = commit.saved_at ? Date.parse(commit.saved_at) : 0
+  const branch = await branchOf(dir)
   const p = {
-    path: rel, name: path.basename(dir),
+    branch, path: rel, name: path.basename(dir),
     version: commit.version || null, message: commit.message || '', savedAt: saved,
     final: s ? { path: path.relative(ROOT, file), size: s.size, mtime: s.mtimeMs } : null,
     unsaved: !!s && s.mtimeMs > saved + 60_000, // 成片比最后一次存版本还新
+    notes: await openNotes(dir, branch), // 还没处理的评论有几条
     online: !!online, link: v.links?.[rel] || null,
-    pushed: v.pushed?.[rel] || null, // 线上最新是第几版；'v5+' 表示线上比这个文件夹还新
+    pushed: v.pushed?.[pushKey(rel, branch)] || null, // 线上最新是第几版；'v5+' 表示线上比这个文件夹还新
   }
   p.uploaded = p.online && !!p.version && vnum(p.pushed) >= vnum(p.version)
   checkOnline(p)
@@ -361,15 +363,17 @@ async function query(args, dir) { // 连 v2.video 偶尔会断，只读的查询
 }
 async function projectDir(rel) {
   const dir = await inside(rel)
-  if (!(await stat(path.join(dir, '.v2')))) throw new Bad('这个文件夹不是 v2 工程')
+  if (!(await fsp.lstat(path.join(dir, '.v2')).catch(() => null))?.isDirectory()) throw new Bad('这个文件夹不是 v2 工程')
   return dir
 }
-async function saveLink(rel, link, version) {
+const pushKey = (rel, branch) => branch === 'main' ? rel : JSON.stringify([rel, branch])
+async function saveLink(rel, link, version, branch = 'main') {
+  const key = pushKey(rel, branch)
   await change(async list => {
     const v = (await withFolders(list)).find(x => x.folder && (rel + '/').startsWith(x.folder + '/'))
     if (!v) return
     if (link) (v.links ??= {})[rel] = link
-    if (version && (!v.pushed?.[rel] || vnum(version) > vnum(v.pushed[rel]))) (v.pushed ??= {})[rel] = version
+    if (version && (!v.pushed?.[key] || vnum(version) > vnum(v.pushed[key]))) (v.pushed ??= {})[key] = version
   })
 }
 
@@ -407,7 +411,7 @@ const checks = new Map() // 每个工程上次查线上版本的时间和结果
 let lane = Promise.resolve() // 一个一个查
 function checkOnline(p) { // 知道这一版已经在线上就不再查；没传的、没查到的，隔 30 秒再看一次（agent 可能自己传了）
   const c = checks.get(p.path)
-  if (!p.online || !p.version || p.uploaded || c?.busy || Date.now() - (c?.at || 0) < 30_000 || jobs.get(p.path)?.state === 'running') return
+  if (p.branch !== 'main' || !p.online || !p.version || p.uploaded || c?.busy || Date.now() - (c?.at || 0) < 30_000 || jobs.get(p.path)?.state === 'running') return
   const now = { busy: true, at: 0, failed: !!c?.failed }
   checks.set(p.path, now)
   lane = lane.then(async () => {
@@ -420,11 +424,13 @@ function checkOnline(p) { // 知道这一版已经在线上就不再查；没传
   })
 }
 const jobs = new Map() // 上传进度，只放内存
-async function push(rel) {
+async function push(rel, expected) {
   const dir = await projectDir(rel)
   if (jobs.get(rel)?.state === 'running') return
   const { version } = JSON.parse(await fsp.readFile(path.join(dir, '.v2/commit.json'), 'utf8').catch(() => '{}'))
   if (!version) throw new Bad('这个工程还没存过版本，先让 Agent 存一版')
+  const branch = await branchOf(dir)
+  if (expected.branch && (expected.branch !== branch || expected.version !== version)) throw new Bad('最新版本已变化，请重新确认上传', 409)
   const job = { state: 'running', text: '', at: Date.now() }
   jobs.set(rel, job)
   const p = spawn('v2', ['push'], { cwd: dir, env: ENV, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -434,9 +440,417 @@ async function push(rel) {
   p.on('close', async code => {
     const link = job.text.match(LINK)?.[0]
     // 命令成功并且给了链接，才算上传成功
-    if (code === 0 && link) { try { await saveLink(rel, link, version) } catch (e) { add('\n' + e.message) } job.state = 'ok'; job.version = version }
+    if (code === 0 && link) { try { await saveLink(rel, link, version, branch) } catch (e) { add('\n' + e.message) } job.state = 'ok'; job.version = version }
     else if (job.state === 'running') job.state = 'failed'
   })
+}
+
+// ---------- 评论 ----------
+// 直接用 v2 自己的评论文件 .v2/comments/comments.json，Agent 用 `v2 comments` 就读得到，`--resolves` 也照常管用。
+// 只在本机读写，不联网。这个文件 v2 也会写，所以每次都重新读，写完再看一眼有没有被它盖掉。
+const notesDir = dir => path.join(dir, '.v2/comments')
+const NOTES = 'comments.json', PNG = /^[\w-]{1,80}\.png$/
+const open = n => !n.done_in
+async function readNotes(dir) {
+  const at = notesDir(dir), file = path.join(at, NOTES), kind = async p => fsp.lstat(p).catch(e => { if (e.code === 'ENOENT') return null; throw e })
+  const [d, f] = [await kind(at), await kind(file)]
+  if (d && !d.isDirectory() || f && !f.isFile()) throw new Bad('评论文件的位置不对，没有动它', 403)
+  const text = f ? await fsp.readFile(file, 'utf8') : ''
+  let list
+  try { list = text.trim() ? JSON.parse(text) ?? [] : [] } catch {}
+  if (!Array.isArray(list) || list.some(n => !n || typeof n !== 'object' || typeof n.id !== 'string')) throw new Bad('评论文件读不出来，没有动它：' + file, 500)
+  return { text, list }
+}
+// v2 可以分支，每个分支的 v3 不是同一个。评论带着分支名，主线上的不写；v2 只管当前分支的，这里也一样
+async function branchOf(dir) {
+  const head = /^ref: refs\/heads\/(.+)$/m.exec(await fsp.readFile(path.join(dir, '.git/HEAD'), 'utf8').catch(() => ''))?.[1]
+  return !head || head === 'main' || !(await run('git', ['show-ref', '--verify', '-q', 'refs/heads/main'], dir, 10_000)).ok ? 'main' : head
+}
+const on = branch => n => (n.branch || 'main') === branch
+const openNotes = async (dir, b) => { return readNotes(dir).then(r => r.list.filter(n => open(n) && on(b)(n)).length, () => null) }
+
+// 现在这个成片是哪一版。v2 存版本时记了成片的大小和 sha256，对得上才算那一版，对不上就是还没存的新成片
+const sums = new Map()
+async function sum(file, s) {
+  const key = `${file}|${s.size}|${s.mtimeMs}|${s.ctimeMs}`
+  if (!sums.has(key)) {
+    const h = crypto.createHash('sha256')
+    sums.set(key, (async () => { for await (const b of fs.createReadStream(file, { highWaterMark: 1 << 20 })) h.update(b); return h.digest('hex') })().catch(e => { sums.delete(key); throw e }))
+  }
+  return sums.get(key)
+}
+// ---------- 按版本看片 ----------
+// v2 0.12.5：主线用 tag，分支独立编号。只从已完成的 ref 读，避免读到正在 save 的半份清单。
+// 提交编号识别版本，成片哈希只用来找文件和共用帧表。
+const commits = new Map()
+const gitRead = ['--no-optional-locks', '--no-lazy-fetch', '--no-replace-objects', '-c', 'gc.auto=0']
+async function refsOf(dir, branch) {
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(branch)) throw new Bad('不支持这个分支')
+  const git = path.join(dir, '.git')
+  if (!(await fsp.lstat(git).catch(() => null))?.isDirectory()) return []
+  const prefix = branch === 'main' ? 'refs/tags/' : 'refs/v2/branch/' + branch + '/'
+  const r = await run('git', [...gitRead, 'for-each-ref', '--format=%(refname) %(objectname)', prefix], dir, 10000)
+  if (!r.ok) throw new Bad('读不出工程的历史版本', 500)
+  return r.text.split('\n').flatMap(line => {
+    const [ref, oid] = line.split(' '), v = ref.slice(prefix.length)
+    return ref.startsWith(prefix) && /^v\d+$/.test(v) && /^[a-f0-9]{40,64}$/.test(oid) ? [{ v, oid }] : []
+  }).sort((a, b) => vnum(b.v) - vnum(a.v))
+}
+function readBatch(dir, refs) {
+  // cat-file 按字节报长度，中文不能按 JS 字符数切。每版只缓存成片对应的那一条资产。
+  const requests = refs.flatMap(({oid}) => ['commit', 'assets'].map(k => oid + ':.v2/' + k + '.json\n'))
+  return new Promise((resolve, reject) => {
+    const fail = () => reject(new Bad('读不出版本记录', 500))
+    const proc = execFile('git', [...gitRead, 'cat-file', '--batch'], { cwd: dir, env: ENV, encoding: 'buffer', timeout: 20000, maxBuffer: 64 << 20 }, (err, out) => {
+      if (err) return fail()
+      let pos = 0
+      function next() {
+        const end = out.indexOf(10, pos), head = out.toString('ascii', pos, end)
+        pos = end + 1
+        if (head.endsWith(' missing')) return {}
+        const size = Number(head.split(' ').at(-1))
+        if (end < 0 || !Number.isSafeInteger(size) || size < 0 || pos + size >= out.length) throw Error()
+        const text = out.toString('utf8', pos, pos + size)
+        pos += size + 1
+        try { return JSON.parse(text) || {} } catch { return {} }
+      }
+      try {
+        resolve(refs.map(({v, oid}) => {
+          const info = next(), assets = next()
+          const { message, render, prompts, prompt, model, saved_at, changes, cuts } = info
+          const a = typeof render === 'string' && Object.hasOwn(assets, render) ? assets[render] : null
+          const valid = a && isVideo(render) && /^[a-f0-9]{64}$/.test(a.sha256) && Number.isSafeInteger(a.size)
+          const list = a => Array.isArray(a) ? a.filter(c => c && typeof c.text === 'string') : []
+          const detail = {
+            prompts: (Array.isArray(prompts) ? prompts : [prompt]).filter(t => typeof t === 'string' && t.trim()),
+            model: typeof model === 'string' ? model : '',
+            changes: [...list(cuts).map(x => ({...x, from:x.at, to:x.at, kind:'cut'})), ...list(changes)],
+          }
+          return { v, oid, at: Date.parse(saved_at) || 0, text: typeof message === 'string' ? message : '',
+            render, detail, hash: valid ? a.sha256 : null, size: valid ? a.size : 0 }
+        }))
+      } catch { fail() }
+    })
+    proc.stdin.on('error', fail)
+    proc.stdin.end(requests.join(''))
+  })
+}
+async function records(dir, refs) {
+  const key = x => dir + '\0' + x.oid
+  const pending = refs.filter(x => !commits.has(key(x)))
+  for (let i = 0; i < pending.length; i += 16) {
+    for (const x of await readBatch(dir, pending.slice(i, i + 16))) {
+      commits.set(key(x), x)
+    }
+  }
+  const rows = refs.map(x => ({...commits.get(key(x)), ...x}))
+  while (commits.size > 1024) commits.delete(commits.keys().next().value)
+  return rows
+}
+async function objectFile(dir, x) {
+  if (!x.hash) return null
+  const file = path.join(dir, '.v2/objects', x.hash.slice(0, 2), x.hash.slice(2))
+  // 包括中间的 objects 和两位前缀目录，均不跟随指向其他位置的链接。
+  if (await fsp.realpath(file).catch(() => '') !== file) return null
+  const s = await stat(file)
+  return s?.isFile() && s.size > 0 && s.size === x.size ? file : null
+}
+async function revision(dir, {branch, v, oid}, media = false) {
+  if (!/^v\d+$/.test(v)) throw new Bad('版本号不对')
+  if (branch !== await branchOf(dir)) throw new Bad('工程已经切换分支', 409)
+  const ref = (await refsOf(dir, branch)).find(x => x.v === v)
+  if (!ref) throw new Bad('没有这个版本', 404)
+  if (oid && oid !== ref.oid) throw new Bad('这个版本已经变了', 409)
+  const [x] = await records(dir, [ref])
+  if (media) {
+    x.file = await objectFile(dir, x)
+    if (!x.file) throw new Bad('本地找不到这一版成片', 404)
+  }
+  return x
+}
+async function versionQuery(q, media) {
+  const dir = await projectDir(q.get('project'))
+  return revision(dir, { branch:q.get('branch') || await branchOf(dir), v:q.get('v'), oid:q.get('oid') }, media)
+}
+async function versionFrames(x) {
+  // 帧表同时缓存实际播放路径。对象路径已含哈希，同一工程内可以复用，不能跨工程借用路径。
+  const ext = path.extname(x.render).toLowerCase()
+  return probeFrames(x.file, ext, x.file + '|' + ext)
+}
+async function versionsFor(rel) {
+  const dir = await projectDir(rel), branch = await branchOf(dir)
+  const refs = await refsOf(dir, branch)
+  const project = (await load()).find(x => x.folder && rel.startsWith(x.folder + '/'))
+  const pushed = project?.pushed?.[pushKey(rel, branch)]
+  const [rows, pic, notes] = await Promise.all([records(dir, refs), picture(dir), readNotes(dir).catch(() => null)])
+  if (notes) await matchUnsaved(dir, branch, notes.list, pic, rows)
+  const counts = new Map()
+  for (const n of notes?.list || []) if (on(branch)(n) && open(n)) {
+    const v = versionOf(n)
+    counts.set(v, (counts.get(v) || 0) + 1)
+  }
+  const versions = await Promise.all(rows.map(async x => ({
+    v:x.v, oid:x.oid, at:x.at, text:x.text, notes:counts.get(x.v) || 0,
+    uploaded: !pushed ? null : vnum(x.v) <= vnum(pushed) ? true : pushed.endsWith('+') ? null : false,
+    video: await objectFile(dir, x) ? 'ok' : x.render ? 'missing' : 'none',
+  })))
+  // 还没有该分支的版本时，不能把主线的编号当成分支的第一版。
+  if (pic && pic.version === 'unsaved') versions.unshift({ v:'unsaved', video:'ok', final:pic, notes:counts.get('unsaved') || 0 })
+  return { branch, versions, savedWork:pic && pic.version !== 'unsaved' ? {version:pic.version, mtime:pic.mtime} : null }
+}
+
+async function picture(dir) {
+  const json = async f => { try { return JSON.parse(await fsp.readFile(path.join(dir, '.v2', f), 'utf8')) } catch { return {} } }
+  const [commit, config, assets, branch] = await Promise.all([json('commit.json'), json('config.json'), json('assets.json'), branchOf(dir)])
+  const render = config.render || 'out/final.mp4', file = path.resolve(dir, render)
+  const s = file.startsWith(dir + path.sep) && isVideo(file) && await fsp.realpath(file).catch(() => '') === file ? await stat(file) : null
+  if (!s?.isFile()) return null
+  const a = assets[path.relative(dir, file)], saved = Date.parse(commit.saved_at) || 0
+  const same = !!commit.version && (a?.sha256 ? a.size === s.size && (s.mtimeMs <= saved || await sum(file, s) === a.sha256) : s.mtimeMs <= saved + 60_000)
+  // --render 可以只覆盖一次。配置中的旧文件没变，就不要冒充该次保存用的成片。
+  if (same && commit.render && path.resolve(dir, commit.render) !== file) return null
+  const stored = same && (branch === 'main' || (await refsOf(dir, branch)).some(x => x.v === commit.version))
+  return { version: stored ? commit.version : 'unsaved', branch, path: path.relative(ROOT, file), size: s.size, mtime: s.mtimeMs }
+}
+// 未存的评论由 v2 原样保留。若同一成片连存两版，单看 mtime 会把评论从第一版移到第二版。
+// 只为新写的未存评论缓存成片哈希和当时最新的版本号，不改 v2 的字段。旧评论继续按渲染时间判断。
+function unsavedKey(dir, n) {
+  const key = JSON.stringify([dir, n.branch || 'main', n.id, n.created_at])
+  return path.join(CACHE, '未存评论', crypto.createHash('sha256').update(key).digest('hex') + '.json')
+}
+async function rememberUnsaved(dir, pic, n) {
+  const file = path.join(ROOT, pic.path), s = await fsp.stat(file)
+  if (s.mtimeMs !== pic.mtime) throw new Bad('成片已经变化', 409)
+  const after = (await refsOf(dir, pic.branch))[0]?.v
+  const hash = await sum(file, s)
+  if ((await stat(file))?.ctimeMs !== s.ctimeMs) throw new Bad('成片已经变化', 409)
+  const cache = unsavedKey(dir, n)
+  await fsp.mkdir(path.dirname(cache), { recursive:true })
+  await save(cache, {hash, after})
+}
+const detached = Symbol('已被替换的未存成片')
+async function matchUnsaved(dir, branch, list, pic, rows) {
+  const pending = list.filter(n => n.version === 'unsaved' && on(branch)(n))
+  if (!pending.length) return
+  rows ??= await records(dir, await refsOf(dir, branch))
+  const oldest = rows.slice().reverse()
+  for (const n of pending) {
+    const key = await fsp.readFile(unsavedKey(dir,n),'utf8').then(JSON.parse).catch(() => null)
+    const same = pic && Date.parse(n.created_at) >= Math.floor(pic.mtime / 1000) * 1000
+    const first = key && oldest.find(x => vnum(x.v) > vnum(key.after) && x.hash === key.hash)
+    if (first) n.version = first.v
+    else if (!same || key && rows.length && pic.version !== 'unsaved') n[detached] = true
+    else if (key && pic.version === 'unsaved') {
+      const file = path.join(ROOT, pic.path)
+      if (await sum(file, await fsp.stat(file)) !== key.hash) n[detached] = true
+    }
+    else if (pic.version !== 'unsaved') {
+      const latest = rows.find(x => x.v === pic.version)
+      n.version = (latest?.hash && oldest.find(x => x.hash === latest.hash && x.at >= Date.parse(n.created_at))?.v) || pic.version
+    }
+  }
+}
+const versionOf = n => n[detached] ? 'detached' : n.version
+const about = (n, pic) => !!pic && on(pic.branch)(n) && versionOf(n) === pic.version
+
+const lanes = new Map(), highest = new Map() // 每个工程排一条队；用过的编号不再用，免得 Agent 拿着旧编号销错
+const pause = ms => new Promise(r => setTimeout(r, ms))
+// step(list, pic) 改 list，返回 { out, kept }。kept(list)：之后再读，改动还在不在。可能会重来几次
+function editNotes(dir, step) {
+  const run = (lanes.get(dir) || Promise.resolve()).then(async () => {
+    const at = notesDir(dir), file = path.join(at, NOTES), tmp = path.join(at, '.' + crypto.randomUUID() + '.tmp')
+    for (let i = 0; i < 40; i++) {
+      const { text, list } = await readNotes(dir), pic = await picture(dir)
+      const branch = pic?.branch ?? await branchOf(dir)
+      await matchUnsaved(dir, branch, list, pic)
+      const { out, kept } = await step(list, pic, branch)
+      await fsp.mkdir(at, { recursive: true })
+      await fsp.writeFile(path.join(at, '.gitignore'), '*\n', { flag: 'wx' }).catch(e => { if (e.code !== 'EEXIST') throw e })
+      try {
+        await fsp.writeFile(tmp, JSON.stringify(list, null, 2) + '\n', { flag: 'wx', flush: true })
+        if ((await readNotes(dir)).text !== text) { await pause(10); continue } // 刚好有人在写，拿新的重来
+        await fsp.rename(tmp, file)
+      } finally { await fsp.rm(tmp, { force: true }) }
+      await pause(120)
+      if (kept((await readNotes(dir)).list)) return out
+    }
+    throw new Bad('评论没存上，v2 正在写同一个文件，等一下再试', 409)
+  })
+  lanes.set(dir, run.catch(() => {}))
+  return run
+}
+function pngOf(b64) {
+  if (typeof b64 !== 'string' || b64.length > 22_000_000) throw new Bad('图片太大', 413)
+  const b = Buffer.from(b64, 'base64')
+  if (b.length > 16_000_000) throw new Bad('图片太大', 413)
+  if (b.length < 57 || b.toString('latin1', 0, 8) !== '\x89PNG\r\n\x1a\n' || b.toString('latin1', 12, 16) !== 'IHDR' || b.toString('latin1', b.length - 8, b.length - 4) !== 'IEND') throw new Bad('只收 PNG 图片', 415)
+  const w = b.readUInt32BE(16), h = b.readUInt32BE(20)
+  if (!w || !h || w > 4096 || h > 4096) throw new Bad('图片尺寸不对', 415)
+  return b
+}
+const say = (s, max = 4000) => {
+  if (typeof s !== 'string') throw new Bad('请写点什么')
+  if (s.length > max) throw new Bad(`太长了，${max} 字以内`)
+  return s.replace(/\r\n?/g, '\n').trim()
+}
+const BIN = path.join(CACHE, '删掉的评论') // 删掉的在这里留一天，给「撤销」用
+const numOf = id => Number(/^c(\d+)$/.exec(id)?.[1] || 0)
+const noteActions = {
+  async add(dir, b) {
+    const png = b.drawing ? pngOf(b.drawing) : null, text = say(b.text ?? '') || (png ? '看图上的标记' : '')
+    if (!text) throw new Bad('请写点什么')
+    if (typeof b.at !== 'number' || !(b.at >= 0 && b.at < 86400)) throw new Bad('时间不对')
+    const created_at = new Date().toISOString().slice(0, 19) + 'Z'
+    let was
+    return editNotes(dir, async (list, pic, branch) => {
+      if (b.version && b.version !== 'unsaved') {
+        if (!b.oid) throw new Bad('请重新打开这个版本', 409)
+        const selected = await revision(dir, {branch:b.branch, v:b.version, oid:b.oid}, true)
+        pic = { branch, version:selected.v }
+      } else {
+        if (b.branch && b.branch !== branch) throw new Bad('工程已经切换分支', 409)
+        if (!pic) throw new Bad('成片不在了', 404)
+        if (pic.mtime !== b.mtime) throw new Bad('成片刚换了新的，看过新的再评论', 409)
+      }
+      const n = Math.max(highest.get(dir) || 0, ...list.map(x => numOf(x.id)), was ? numOf(was.id) - 1 : 0) + 1
+      const note = { id: 'c' + n, version: pic.version, at: Math.round(b.at * 1000) / 1000, text, ...(png && { drawing: `c${n}.png` }), created_at, ...(pic.branch !== 'main' && { branch: pic.branch }) }
+      if (note.version === 'unsaved') await rememberUnsaved(dir, pic, note)
+      if (png) {
+        await fsp.mkdir(notesDir(dir), { recursive: true })
+        const tmp = path.join(notesDir(dir), '.' + crypto.randomUUID() + '.tmp')
+        try { await fsp.writeFile(tmp, png, { flag: 'wx', flush: true }); await fsp.rename(tmp, path.join(notesDir(dir), note.drawing)) }
+        finally { await fsp.rm(tmp, { force: true }) }
+        if (was && was.id !== note.id && !list.some(x => x.drawing === was.drawing)) await fsp.rm(path.join(notesDir(dir), was.drawing), { force: true })
+      }
+      list.push(was = note)
+      return { out: { id: note.id }, kept: now => { const ok = now.some(x => x.id === note.id && x.text === text && x.created_at === created_at); if (ok) highest.set(dir, n); return ok } }
+    })
+  },
+  edit(dir, b) {
+    const text = say(b.text)
+    if (!text) throw new Bad('请写点什么')
+    return editNotes(dir, (list, _, branch) => {
+      const n = pick(list, b.id, branch); verifyNote(n, b, branch); n.text = text
+      return { out: { ok: true }, kept: now => now.find(x => x.id === b.id)?.text === text }
+    })
+  },
+  done: (dir, b) => editNotes(dir, (list, _, branch) => { // 和 v2 自己的网页记法一样：谁标的。下次存版本时 v2 会清掉
+    const n = pick(list, b.id, branch); n.done_in ||= 'you'
+    return { out: { ok: true }, kept: now => !!(now.find(x => x.id === b.id)?.done_in ?? true) }
+  }),
+  reopen: (dir, b) => editNotes(dir, (list, _, branch) => {
+    const n = pick(list, b.id, branch); delete n.done_in
+    return { out: { ok: true }, kept: now => now.some(x => x.id === b.id && open(x)) }
+  }),
+  async delete(dir, b) {
+    const token = crypto.randomUUID(), bin = path.join(BIN, token)
+    for (const e of await entries(BIN)) { const p = path.join(BIN, e.name), s = await stat(p); if (s && Date.now() - s.mtimeMs > 86400_000) await fsp.rm(p, { recursive: true, force: true }) }
+    let gone
+    const out = await editNotes(dir, async (list, _, branch) => {
+      const i = list.findIndex(x => x.id === b.id && on(branch)(x))
+      if (i < 0 && !gone) pick(list, b.id, branch)
+      if (i >= 0) {
+        verifyNote(list[i], b, branch)
+        gone = list.splice(i, 1)[0]
+        await fsp.mkdir(bin, { recursive: true })
+        await fsp.writeFile(path.join(bin, 'note.json'), JSON.stringify({ dir, note: gone, next: list[i]?.id }))
+        if (PNG.test(gone.drawing)) await fsp.copyFile(path.join(notesDir(dir), gone.drawing), path.join(bin, 'drawing.png')).catch(() => {})
+      }
+      return { out: { token }, kept: now => !now.some(x => x.id === b.id) }
+    })
+    highest.set(dir, Math.max(highest.get(dir) || 0, numOf(gone.id)))
+    if (PNG.test(gone.drawing)) await fsp.rm(path.join(notesDir(dir), gone.drawing), { force: true })
+    return out
+  },
+  async undo(dir, b) {
+    if (!/^[\da-f-]{36}$/.test(b.token)) throw new Bad('撤销不了了', 404)
+    const bin = path.join(BIN, b.token)
+    const { dir: from, note, next } = await fsp.readFile(path.join(bin, 'note.json'), 'utf8').then(JSON.parse).catch(() => ({}))
+    if (from !== dir) throw new Bad('撤销不了了', 404)
+    const out = await editNotes(dir, async (list, _, branch) => {
+      if (!on(branch)(note)) throw new Bad('请回到原来的分支再撤销', 409)
+      const back = { ...note }
+      if (list.some(x => x.id === back.id)) back.id = 'c' + (Math.max(highest.get(dir) || 0, ...list.map(x => numOf(x.id))) + 1)
+      if (PNG.test(note.drawing) && await stat(path.join(bin, 'drawing.png'))) {
+        back.drawing = list.some(x => x.drawing === note.drawing) ? back.id + '.png' : note.drawing
+        await fsp.mkdir(notesDir(dir), { recursive: true })
+        await fsp.copyFile(path.join(bin, 'drawing.png'), path.join(notesDir(dir), back.drawing))
+      }
+      const i = list.findIndex(x => x.id === next)
+      list.splice(i < 0 ? list.length : i, 0, back)
+      return { out: { id: back.id }, kept: now => now.some(x => x.id === back.id && x.created_at === note.created_at) }
+    })
+    await fsp.rm(bin, { recursive: true, force: true })
+    return out
+  },
+}
+function verifyNote(n, b, branch) {
+  if (b.branch && (b.branch !== branch || n.done_in || n.created_at !== b.created_at || n.at !== b.at || n.text !== b.before || n.version !== b.version))
+    throw new Bad('这条评论已变化，刷新后再试', 409)
+}
+function pick(list, id, branch) {
+  const n = list.find(x => x.id === id && on(branch)(x))
+  if (!n) throw new Bad('这条评论已经不在了', 404)
+  return n
+}
+// 成片每一帧是第几秒。帧率固定的只给帧率，不固定的把每一帧的时间都列出来
+// 少数 MP4 的起点不在 0，Chrome 定位到关键帧前会跳过几帧。仅对这种成片缓存一份
+// 从 0 开始的播放副本，不重编码，不写回工程。音视频有意错开起点的不处理。
+async function alignStart(file, key) {
+  const out = path.join(CACHE, crypto.createHash('sha1').update(key).digest('hex') + '.aligned.mp4')
+  if ((await stat(out))?.size) return out
+  return limited(async () => {
+    await fsp.mkdir(CACHE, { recursive: true })
+    const tmp = out + '.' + crypto.randomUUID() + '.mp4'
+    try {
+      const r = await run('ffmpeg', ['-v', 'error', '-nostdin', '-protocol_whitelist', 'file', '-format_whitelist', 'mov',
+        '-i', file, '-map', '0:v:0', '-map', '0:a?', '-c', 'copy', '-movflags', '+faststart', tmp], CACHE, 120_000)
+      if (!r.ok) return file
+      await fsp.rename(tmp, out)
+      return out
+    } finally { await fsp.rm(tmp, { force: true }) }
+  })
+}
+const timing = new Map()
+async function frames(rel) {
+  const file = await inside(rel)
+  if (path.relative(ROOT, file).split(path.sep).some(x => x.startsWith('.')) || !isVideo(file)) throw new Bad('不能打开这个文件', 403)
+  const s = await fsp.stat(file), key = `${file}|${s.size}|${s.mtimeMs}`
+  return probeFrames(file, path.extname(file).toLowerCase(), key)
+}
+async function probeFrames(file, ext, key) {
+  if (!timing.has(key)) timing.set(key, (async () => {
+    const probe = async (input, entries) => {
+      const r = await run('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file', '-select_streams', 'v:0', '-show_entries', entries, '-of', 'json', input], os.tmpdir(), 60_000)
+      try { if (r.ok) return JSON.parse(r.text) } catch {}
+      throw new Bad('读不出这个成片的帧率', 422)
+    }
+    const entries = 'format=start_time:stream=width,height,sample_aspect_ratio,r_frame_rate,avg_frame_rate,nb_frames,start_time:stream_side_data=rotation'
+    const raw = await probe(file, entries), start = Number(raw.format?.start_time)
+    const media = ext === '.mp4' && start > 0 && start === Number(raw.streams?.[0]?.start_time)
+      ? await alignStart(file, key).catch(() => file) : file
+    const v = (media === file ? raw : await probe(media, entries)).streams?.[0]
+    if (!v?.width) throw new Bad('读不出这个成片的画面', 422)
+    const rate = x => { const [a, b] = String(x).split('/').map(Number); return a > 0 && b > 0 ? a / b : 0 }
+    const [sw, sh] = /^\d+:\d+$/.test(v.sample_aspect_ratio || '') ? v.sample_aspect_ratio.split(':').map(Number) : [1, 1]
+    let [w, h] = [v.width * (sw && sh ? sw / sh : 1), v.height]
+    if (Math.abs(v.side_data_list?.find(x => x.rotation)?.rotation || 0) % 180 === 90) [w, h] = [h, w]
+    const fps = rate(v.avg_frame_rate), count = Number(v.nb_frames) || 0, base = { ratio: w / h, start: Number(v.start_time) || 0 }
+    if (fps && count && Math.abs(fps / rate(v.r_frame_rate) - 1) < 1e-4) return { media, info: { ...base, fps, count } }
+    const times = (await probe(media, 'packet=pts_time')).packets.map(p => Number(p.pts_time)).filter(Number.isFinite).sort((a, b) => a - b)
+    if (!times.length) throw new Bad('读不出这个成片的帧率', 422)
+    return { media, info: { ...base, count: times.length, times } }
+  })().catch(e => { timing.delete(key); throw e }))
+  if (timing.size > 128) timing.delete(timing.keys().next().value)
+  return timing.get(key)
+}
+async function drawing(rel, name, small) {
+  const dir = await projectDir(rel)
+  if (!PNG.test(name || '')) throw new Bad('没有这张图', 404)
+  await readNotes(dir) // 顺便确认文件夹不是软链接
+  const file = path.join(notesDir(dir), name), s = await fsp.lstat(file).catch(() => null)
+  if (!s?.isFile()) throw new Bad('没有这张图', 404)
+  return small ? [await shrink(file, s), 'image/jpeg'] : [file, 'image/png']
 }
 
 // ---------- 播放 ----------
@@ -463,7 +877,10 @@ async function thumbnail(rel, big) { // big：给播放器当封面的大图
     throw new Bad('不能为这个文件生成缩略图', 403)
   const s = await fsp.stat(file)
   if (!s.isFile()) throw new Bad('请选择文件')
-  const out = path.join(CACHE, crypto.createHash('sha1').update(`${file}|${s.size}|${s.mtimeMs}`).digest('hex') + (big ? '.big.jpg' : '.jpg'))
+  return shrink(file, s, big)
+}
+async function shrink(file, s, big) {
+  const kind = kindOf(file), out = path.join(CACHE, crypto.createHash('sha1').update(`${file}|${s.size}|${s.mtimeMs}`).digest('hex') + (big ? '.big.jpg' : '.jpg'))
   if (!converting.has(out)) converting.set(out, limited(async () => {
     if ((await stat(out))?.size) return
     await fsp.mkdir(CACHE, { recursive: true })
@@ -501,11 +918,14 @@ async function playable(file) { // Chrome 放不了 QuickTime 录的 .aifc，第
   await converting.get(out)
   return out
 }
-async function sendFile(req, res, rel) {
+async function sendFile(req, res, rel, player) {
   const src = await inside(rel)
   const type = MIME[path.extname(src).toLowerCase()]
   if (!type || path.relative(ROOT, src).split(path.sep).some(x => x.startsWith('.'))) throw new Bad('这种文件不能在这里打开', 403)
-  const file = await playable(src)
+  const file = player && /\.mp4$/i.test(src) ? await frames(rel).then(x => x.media, () => src) : await playable(src)
+  return streamMedia(req, res, file, type)
+}
+async function streamMedia(req, res, file, type) {
   const { size } = await fsp.stat(file)
   const head = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=60', 'X-Content-Type-Options': 'nosniff' }
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '')
@@ -652,24 +1072,36 @@ const api = {
     for (let i = 2; used.has(folder) || await stat(path.join(ROOT, folder)); i++) folder = `${base}-${i}`
     return { folder }
   },
-  async 'GET /api/versions'(q) {
-    const r = await run('v2', ['log'], await projectDir(q.get('project')))
-    if (!r.ok) throw new Bad('v2 没读出版本：' + r.text.slice(0, 300), 500)
-    return { versions: [...r.text.matchAll(/^(v\d+)\s+(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC\s+(.*)$/gm)].map(m => ({ v: m[1], at: Date.parse(m[2].replace(' ', 'T') + 'Z'), text: m[3] })) }
+  'GET /api/versions': q => versionsFor(q.get('project')),
+  async 'GET /api/version'(q) {
+    const { v, oid, text, at, detail } = await versionQuery(q)
+    return { v, oid, text, at, ...detail }
   },
-  async 'GET /api/review'(q) { // 问一次 v2：审片链接和没处理的评论。要联网，所以只在打开章节时问
+  async 'GET /api/review'(q) { // 传过、但还不知道审片链接时，问一次 v2。要联网
     const rel = q.get('project'), dir = await projectDir(rel)
-    if (!(await v2id(dir))) return { link: null, comments: '' }
-    const [p, c] = await Promise.all([query(['people'], dir), query(['comments'], dir)])
-    const link = p.ok ? p.text.match(LINK)?.[0] || null : null
-    if (link) { const v = (await load()).find(x => x.links?.[rel] === link); if (!v) await saveLink(rel, link) }
-    return { link, comments: !c.ok ? null : /^no open comments/i.test(c.text) ? '' : c.text }
+    if (!(await v2id(dir))) return { link: null }
+    const p = await query(['people'], dir), link = p.ok ? p.text.match(LINK)?.[0] || null : null
+    if (link) await saveLink(rel, link)
+    return { link }
   },
+  async 'GET /api/comments'(q) {
+    const dir = await projectDir(q.get('project')), { list } = await readNotes(dir), pic = await picture(dir)
+    const branch = pic?.branch ?? await branchOf(dir)
+    await matchUnsaved(dir, branch, list, pic)
+    return { dir: notesDir(dir), project: dir, branch, final: pic,
+      notes: list.filter(on(branch)).map(n => ({ ...n, version:versionOf(n), here:about(n, pic) })) }
+  },
+  async 'POST /api/comments'(_, b) {
+    const dir = await projectDir(b.project)
+    if (!Object.hasOwn(noteActions, b.action)) throw new Bad('没有这个操作')
+    return noteActions[b.action](dir, b)
+  },
+  'GET /api/frames': async q => (await frames(q.get('path'))).info,
   async 'GET /api/imported'(q) { // 上传前给人看一眼会带上哪些原始素材
     const dir = await projectDir(q.get('project'))
     return { files: (await entries(path.join(dir, 'assets/imported'))).filter(e => !e.name.startsWith('.')).map(e => e.name).sort(byName) }
   },
-  async 'POST /api/push'(_, b) { await push(b.project); return { ok: true } },
+  async 'POST /api/push'(_, b) { await push(b.project, b); return { ok: true } },
   async 'POST /api/reveal'(_, b) {
     const r = await run('/usr/bin/open', ['-R', await inside(b.path)])
     if (!r.ok) throw new Bad('Finder 没打开：' + r.text, 500)
@@ -723,10 +1155,10 @@ const api = {
   },
 }
 
-async function body(req) {
+async function body(req, max = 4_000_000) {
   req.setEncoding('utf8')
   let s = ''
-  for await (const c of req) { s += c; if (s.length > 4_000_000) throw new Bad('内容太大', 413) }
+  for await (const c of req) { s += c; if (s.length > max) throw new Bad('内容太大', 413) }
   try { const b = JSON.parse(s || '{}'); if (b && typeof b === 'object') return b } catch {}
   throw new Bad('请求格式不对')
 }
@@ -749,7 +1181,7 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': pic[1], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(await fsp.readFile(path.join(HERE, pic[0])))
     }
-    if (['/kit.js', '/music.js', '/markdown.js', '/outline.js', '/editor.js', '/vendor/codemirror.js'].includes(url.pathname) && req.method === 'GET') {
+    if (['/kit.js', '/music.js', '/player.js', '/markdown.js', '/outline.js', '/editor.js', '/vendor/codemirror.js'].includes(url.pathname) && req.method === 'GET') {
       const code = await fsp.readFile(path.join(HERE, url.pathname))
       res.writeHead(200, { 'Content-Type': KIT['.js'], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(code)
@@ -760,10 +1192,22 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' })
       return res.end(data)
     }
-    if (url.pathname === '/media' && ['GET', 'HEAD'].includes(req.method)) return await sendFile(req, res, url.searchParams.get('path'))
+    if (url.pathname === '/drawing' && req.method === 'GET') {
+      const [file, type] = await drawing(url.searchParams.get('project'), url.searchParams.get('name'), url.searchParams.get('small') === '1')
+      const data = await fsp.readFile(file)
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' })
+      return res.end(data)
+    }
+    if (url.pathname === '/version/frames' && req.method === 'GET') return json(200, (await versionFrames(await versionQuery(url.searchParams, true))).info)
+    if (url.pathname === '/version/media' && ['GET', 'HEAD'].includes(req.method)) {
+      const x = await versionQuery(url.searchParams, true)
+      const { media } = await versionFrames(x)
+      return await streamMedia(req, res, media, MIME[path.extname(x.render).toLowerCase()])
+    }
+    if (url.pathname === '/media' && ['GET', 'HEAD'].includes(req.method)) return await sendFile(req, res, url.searchParams.get('path'), url.searchParams.get('player') === '1')
     const fn = api[`${req.method} ${url.pathname}`]
     if (!fn) throw new Bad('没有这个页面', 404)
-    json(200, await fn(url.searchParams, req.method === 'POST' ? await body(req) : null))
+    json(200, await fn(url.searchParams, req.method === 'POST' ? await body(req, url.pathname === '/api/comments' ? 24_000_000 : undefined) : null))
   } catch (e) {
     if (!(e instanceof Bad)) console.error(e)
     if (res.headersSent) res.destroy()
