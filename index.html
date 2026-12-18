@@ -3,12 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>视频工作台</title>
 <link rel="icon" type="image/png" href="/logo.png">
 <script>
-if (localStorage.theme === 'dark') document.documentElement.dataset.theme = 'dark'
-if (localStorage.verShut === '1') document.documentElement.dataset.verShut = '1'
-if (localStorage.sideShut === '1') document.documentElement.dataset.sideShut = '1'
+try {
+  const t = localStorage.theme
+  const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme:dark)').matches)
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+} catch {}
+try {
+  if (localStorage.verShut === '1') document.documentElement.dataset.verShut = '1'
+  if (localStorage.sideShut === '1') document.documentElement.dataset.sideShut = '1'
+} catch {}
 </script>
 <style>
 /* 标题用系统自带的圆体，指定到真正的粗体，不让浏览器硬加粗 */
@@ -67,26 +74,28 @@ p{margin:0}
 .link{background:none;border:0;padding:0;color:var(--mute);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:4px}
 .link:hover{color:var(--ink)}
 
-/* 顶部：左上角是当前页标题，中间导航，右上角 logo 是视频库。一直留在页面上，换页时只有荧光块滑过去（它垫在字下面，不会盖住字） */
-.bar{position:sticky;top:12px;z-index:20;view-transition-name:bar;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px 16px;width:calc(100% - 48px);margin:12px auto 0;pointer-events:none}
-.bar>*{pointer-events:auto;background:var(--glass);backdrop-filter:blur(16px) saturate(1.5);border:1px solid var(--line);border-radius:19px;box-shadow:var(--s2)}
-.pill{display:flex;align-items:center;gap:6px;min-width:0;padding:6px 7px}
-.pill{grid-area:1/2}.bar .corner{grid-area:1/3}
+/* 顶部：左上下文，中间留空拖窗，右上轻工具（素材库 + 设置）+ logo（视频库）。保持 52px 高度以对齐 app 红绿灯 */
+.bar{position:sticky;top:12px;z-index:20;view-transition-name:bar;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 14px;width:calc(100% - 48px);height:52px;margin:12px auto 0;pointer-events:none}
+.bar>*{pointer-events:auto}
 /* 标题平时没有底，往下滚、底下有东西了才垫上玻璃底 */
-.bar .title{grid-area:1/1;justify-self:start;display:flex;max-width:calc(100% + 10px);margin-left:-10px;background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none;animation:glass linear both;animation-timeline:scroll(root);animation-range:0 40px}
-@keyframes glass{to{background:var(--glass);border-color:var(--line);box-shadow:var(--s2);backdrop-filter:blur(16px) saturate(1.5)}} /* 页面短到滚不动时这段不生效，标题就一直没有底 */
-.corner{display:grid;place-items:center;justify-self:end;width:52px;height:52px;transition:border-color .2s,box-shadow .2s}
+.bar .title{grid-area:1/1;justify-self:start;display:flex;align-items:center;gap:6px;min-width:0;max-width:calc(100% + 10px);margin-left:-10px;border:1px solid transparent;border-radius:19px;background:transparent;box-shadow:none;backdrop-filter:none;animation:glass linear both;animation-timeline:scroll(root);animation-range:0 40px}
+@keyframes glass{to{background:var(--glass);border-color:var(--line);box-shadow:var(--s2);backdrop-filter:blur(16px) saturate(1.5)}}
+.back-btn{display:inline-flex;align-items:center;gap:5px;height:38px;padding:0 12px 0 8px;border:1px solid var(--line);border-radius:13px;background:var(--glass);backdrop-filter:blur(16px) saturate(1.5);box-shadow:var(--s1);font-size:14px;font-weight:500;color:var(--ink);white-space:nowrap;flex:none;transition:border-color .15s,background .15s}
+.back-btn:hover{border-color:var(--line2);background:var(--panel)}
+.bar-right{grid-area:1/2;justify-self:end;display:flex;align-items:center;gap:10px;flex:none}
+.tool-pill,.corner{display:flex;align-items:center;height:52px;background:var(--glass);backdrop-filter:blur(16px) saturate(1.5);border:1px solid var(--line);border-radius:19px;box-shadow:var(--s2)}
+.tool-pill{gap:4px;padding:6px 7px}
+.kit-link{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 13px;border-radius:12px;color:var(--mute);font-size:14px;font-weight:500;white-space:nowrap;transition:background .15s,color .15s}
+.kit-link:hover{background:var(--soft);color:var(--ink)}
+.kit-link[aria-current]{background:var(--soft);color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 1px var(--line2)}
+.vsep{width:1px;height:20px;background:var(--line);margin:0 2px;flex:none}
+.tool-pill .btn.icon{border-color:transparent;background:none;box-shadow:none;color:var(--mute)}.tool-pill .btn.icon:hover{background:var(--soft);color:var(--ink);transform:none}
+.disk-pill{display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 11px;border-radius:12px;border:1px solid color-mix(in srgb,var(--orange) 30%,var(--line));background:var(--t-upload);color:var(--orange);font-size:13px;font-weight:600;white-space:nowrap;box-shadow:var(--s1);transition:border-color .15s}
+.disk-pill:hover{border-color:var(--orange)}.disk-pill .ic{width:15px;height:15px}
+.corner{display:grid;place-items:center;width:52px;height:52px;transition:border-color .2s,box-shadow .2s}
 .corner img{width:38px;height:38px;transition:transform .6s var(--pop)}.corner:hover{border-color:var(--line2)}.corner:hover img{transform:rotate(8deg) scale(1.1)}
 .corner[aria-current]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink),inset 0 -5px 0 var(--marker),var(--s2)}
 :root[data-theme=dark] .corner[aria-current]{border-color:var(--marker);box-shadow:0 0 0 1px var(--marker),var(--s2)}
-.tabs{position:relative;display:flex;gap:2px;isolation:isolate;anchor-scope:--tab}
-.tabs a{padding:7px 18px;border-radius:12px;color:var(--mute);font-weight:500;white-space:nowrap;transition:color .2s}
-.tabs a:hover{color:var(--ink)}
-.tabs a[aria-current]{anchor-name:--tab;color:var(--on-marker);font-weight:600}
-.tabs:has([aria-current])::before{content:"";position:absolute;z-index:-1;position-anchor:--tab;inset:1px anchor(right) 1px anchor(left);background:var(--marker);border-radius:15px 11px 17px 12px/12px 16px 11px 17px;transition:left .5s var(--glide),right .5s var(--glide)}
-.tools{display:flex;gap:2px;align-items:center;margin-left:8px;padding-left:8px;border-left:1px solid var(--line)}
-.tools .btn.icon{border-color:transparent;background:none;box-shadow:none;color:var(--mute)}.tools .btn.icon:hover{background:var(--soft);color:var(--ink);transform:none}
-.tools .disk{padding:0 8px}
 
 /* 页面 */
 main{width:min(1640px,100% - 48px);margin:26px auto 0;padding-bottom:90px;view-transition-name:page}
@@ -696,29 +705,44 @@ body:has(.dock) #toast{bottom:100px}@media(max-width:1179px){body:has(.pads) #to
 &::view-transition-new(page),&::view-transition-new(head),&::view-transition-new(root){animation:none}
 }
 ::view-transition-group(bar),::view-transition-group(dock){z-index:5}
-:root[data-flip] *{view-transition-name:none!important}
-:root[data-flip]::view-transition-old(root),:root[data-flip]::view-transition-new(root){animation:none;mix-blend-mode:normal}
-:root[data-flip]::view-transition-new(root){animation:reveal .55s cubic-bezier(.4,0,.2,1)}
-@keyframes reveal{from{clip-path:circle(0 at var(--x) var(--y))}to{clip-path:circle(150% at var(--x) var(--y))}}
 
 @media(max-width:760px){
 main,.wide main{width:calc(100% - 24px)}
 .player{border-radius:14px}.p-box{max-height:56vh}.p-row{flex-wrap:wrap}.p-mid{order:1;flex:1 0 100%;height:auto;padding:0 6px}.p-mid:has(.p-say[hidden]){display:none}.p-speed{margin-left:auto}.p-time{font-size:13px}
 .p-say{flex-wrap:wrap;margin-top:6px}.p-say textarea{order:-1;flex:1 0 100%;padding-inline:8px}.p-say .by:has(+textarea){margin-right:auto}.n-tools{opacity:1}
-.bar{gap:6px;width:calc(100% - 24px)}.bar .title:not(:has(>h1)){grid-area:2/1/auto/-1;animation-name:away}.bar .title:has(>h1){margin-left:-6px;max-width:calc(100% + 6px)}.switch{min-height:38px;font-size:21px}.bar .title h1{min-height:44px;padding:4px 7px;font-size:21px}
-@keyframes away{from{background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none}to{background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none;opacity:0;visibility:hidden}} /* 窄屏长标题单独一行，往下滚就收起来，不挡内容 */
-.pill{gap:2px;padding:4px}.corner{width:46px;height:46px}.corner img{width:34px;height:34px}.tabs a{padding:7px 9px;font-size:14px}.tools{margin-left:2px;padding-left:2px}.tools .btn .ic{font-size:15px}.seg a .ic,.keys{display:none}.song{grid-template-columns:1fr;padding:20px}.disk{display:none}
+.bar{gap:6px;width:calc(100% - 24px);height:auto;min-height:46px}.bar .title{margin-left:-4px;max-width:calc(100% + 4px)}.switch{min-height:38px;font-size:19px;padding:4px 6px}.bar .title h1{min-height:40px;padding:4px 6px;font-size:19px}.back-btn{height:34px;padding:0 9px 0 6px;font-size:13px}
+.bar-right{gap:6px}.tool-pill{height:46px;padding:4px;border-radius:16px}.kit-link{height:36px;padding:0 9px}.kit-link span{display:none}.disk-pill{height:30px;padding:0 8px;font-size:12px}.corner{width:46px;height:46px;border-radius:16px}.corner img{width:34px;height:34px}.seg a .ic,.keys{display:none}.song{grid-template-columns:1fr;padding:20px}
 .named{height:auto!important;min-height:40px}.named h2{font-size:19px}.lab.one .optbox,.lab.one .fontcol{max-height:min(45vh,calc(100vh - 56vw - 238px))} /* 面板上面留得下整张图和时间轴 */
 .main>.chips{flex-wrap:nowrap;overflow-x:auto;margin:0 -12px;padding:0 12px;scrollbar-width:none}.main>.chips .chip{flex:none}
 .grid{grid-template-columns:1fr}.panel{padding:18px}.quick{opacity:1;transform:none}}
 @media(hover:none){.quick{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
+:root[data-theme-swap] *,:root[data-theme-swap] *::before,:root[data-theme-swap] *::after{transition-duration:0s!important}
 /* 原片沿用控制行和侧栏，蓝色只标记原片。 */
 .btn.handoff.hot{background:var(--marker);color:var(--on-marker);border-color:var(--on-marker)}
 .ch-bar .add-unit{margin-right:auto}
 .ch-bar .add-unit.plus{padding:4px 8px;border-style:dashed;border-color:var(--line2);color:var(--mute)}
 dialog:has(.entry){width:min(460px,calc(100vw - 32px))}
 dialog:has(.entry):not(:has(textarea)){width:min(400px,calc(100vw - 32px))}
+dialog:has(.settings){width:min(450px,calc(100vw - 32px))}
+.settings{gap:0!important}
+.settings h2{margin:0 0 18px}
+.s-sec{display:grid;gap:9px;padding:15px 0}
+.s-sec:first-of-type{padding-top:0}
+.s-sec+.s-sec{border-top:1px solid var(--line)}
+.s-label{font-size:13px;font-weight:600;color:var(--mute)}
+.settings .seg{width:100%}.settings .seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 10px;font-size:14px}.settings .seg .ic{width:16px;height:16px}
+.s-disk{font-size:12.5px;color:var(--mute)}.s-disk[data-low]{color:var(--orange);font-weight:600}
+.settings .app-folder-row{display:flex;align-items:center;gap:8px}
+.settings .app-folder-box{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:38px;padding:6px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);font-size:14px}
+.settings .app-folder-box span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.settings .app-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:13.5px;color:var(--mute)}
+.settings .app-tool{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.settings .app-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--orange)}
+.settings .app-tool[data-ok] .app-dot{background:var(--green)}
+.settings .app-tools .link{margin-left:auto;font-size:13px}
+.settings .app-err{justify-content:flex-start;min-height:0}
+.settings .s-foot{margin-top:14px}
 .entry textarea{resize:vertical}.entry .bad{color:var(--bad)}
 .raw-player video.raw{width:100%;height:100%;margin:0;max-height:none;border-radius:0;object-fit:contain;cursor:pointer}
 .raw-player .p-box>.ic{position:absolute;width:60px;height:60px;color:white;pointer-events:none}
@@ -753,8 +777,7 @@ dialog:has(.entry):not(:has(textarea)){width:min(400px,calc(100vw - 32px))}
 @container bar (width < 380px){
   .raw-player .raw-pill{max-width:calc(100% - 80px)}
 }
-@supports not (position-anchor: --tab){
-  .tabs a[aria-current]{background:var(--marker);border-radius:15px 11px 17px 12px/12px 16px 11px 17px}
+@supports not (position-anchor: --seg){
   .clip[aria-current]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink),inset 0 -4px 0 var(--marker)}
   :root[data-theme=dark] .clip[aria-current]{border-color:var(--marker);box-shadow:0 0 0 1px var(--marker)}
   .seg :is([aria-current],[aria-pressed=true]){background:var(--panel);box-shadow:var(--s1),0 0 0 1px var(--line)}
@@ -768,15 +791,14 @@ dialog:has(.entry):not(:has(textarea)){width:min(400px,calc(100vw - 32px))}
 /* 桌面 app 专用（网页版 /api/app 返回 404，不加 data-app，以下代码不生效） */
 :root[data-app] .bar{pointer-events:auto}
 :root[data-app]:not([data-app-fs]) .bar .title{margin-left:58px;max-width:calc(100% - 58px)}
-@media(min-width:761px) and (max-width:920px){
-  :root[data-app] .bar{gap:8px 10px}
-  :root[data-app] .tabs a{padding:6px 12px;font-size:14px}
-  :root[data-app] .tools{margin-left:4px;padding-left:4px}
-  :root[data-app] .switch,:root[data-app] .bar .title h1{font-size:20px;padding:4px 6px}
+@media(min-width:761px) and (max-width:959px){
+  .bar{gap:8px 10px}.bar-right{gap:8px}
+  .kit-link{padding:0 10px;font-size:13.5px}
+  .disk-pill{padding:0 9px;font-size:12.5px}
+  .switch,.bar .title h1{font-size:19.5px;padding:4px 6px}
 }
 @media(max-width:760px){
-  :root[data-app]:not([data-app-fs]) .bar .title:not(:has(>h1)){margin-left:0;max-width:calc(100% + 10px)}
-  :root[data-app]:not([data-app-fs]) .bar .title:has(>h1){margin-left:70px;max-width:calc(100% - 70px)}
+  :root[data-app]:not([data-app-fs]) .bar .title{margin-left:66px;max-width:calc(100% - 66px)}
 }
 @media(max-height:700px){
   :root[data-app] .wide main{margin-top:10px}
@@ -803,15 +825,6 @@ dialog:has(.entry):not(:has(textarea)){width:min(400px,calc(100vw - 32px))}
 :root[data-app] .app-err:empty{display:none}
 :root[data-app] .app-screen .app-err{display:flex}
 :root[data-app] .app-acts{display:flex;align-items:center;gap:10px;margin-top:4px}
-:root[data-app] .app-settings .app-folder-row{display:flex;align-items:center;gap:8px}
-:root[data-app] .app-settings .app-folder-box{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:38px;padding:6px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);font-size:14px}
-:root[data-app] .app-settings .app-folder-box span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-:root[data-app] .app-settings .app-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
-:root[data-app] .app-settings .app-tool{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-:root[data-app] .app-settings .app-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--orange)}
-:root[data-app] .app-settings .app-tool[data-ok] .app-dot{background:var(--green)}
-:root[data-app] .app-settings .app-tools .link{margin-left:auto;font-size:12.5px}
-:root[data-app] .app-settings .app-err{justify-content:flex-start;min-height:0}
 :root[data-app] .app-v2-miss{width:calc(100% - 16px);margin:auto 8px 10px;padding:24px 12px;gap:10px;border-radius:14px}
 :root[data-app] .app-v2-miss p{font-size:13.5px}
 @media(max-width:959px){:root[data-app] .app-v2-miss{width:100%;margin:0;padding:6px 12px;display:flex;align-items:center;justify-content:space-between;border:0;background:none}}
@@ -898,17 +911,74 @@ const isFull = c => c.name.includes('完整版')
 const cut = c => ['done', 'upload', 'uploaded'].includes(c.state)
 const day = v => { const m = /(\d+)-(\d+)/.exec(v.date || ''); return m ? +m[1] * 100 + +m[2] : 0 }
 
-// ---------- 顶部导航 ----------
-// 只建一次，之后换页只改「现在在哪」，荧光块自己滑过去
-const NAV = { desk: ['#/desk', '工作台'], kit: ['#/kit', '素材库'] }
-const disk = h('span.disk.small.num.nowrap.warn'), tabs = Object.entries(NAV).map(([, [href, label]]) => h('a', { href }, label))
-const places = { ...Object.fromEntries(Object.keys(NAV).map((k, i) => [k, tabs[i]])),
-  lib: h('a.corner', { href: '#/lib', title: '视频库', 'aria-label': '视频库' }, h('img', { src: '/logo.png', alt: '' })) }
-// 左上角标题：工作台里是可点切换的视频标题，素材库里是纯标题。同一页内不重建，所以不会闪
+// ---------- 顶部导航（方案 A：左上下文，中空拖窗，右轻工具 + logo） ----------
+const DESK_KEY = 'cutable:desk'
+let lastFree = null
+let lastDesk = (() => {
+  try {
+    const j = JSON.parse(sessionStorage.getItem(DESK_KEY) || 'null')
+    if (j && typeof j.hash === 'string' && j.hash.startsWith('#/')) return j
+  } catch {}
+  return null
+})()
+function saveDesk(hash, name) {
+  if (!hash || !hash.startsWith('#/')) return
+  const r = parseHash(hash)
+  if (r.page !== 'desk' || !r.id) return
+  lastDesk = { hash, title: name || '' }
+  try { sessionStorage.setItem(DESK_KEY, JSON.stringify(lastDesk)) } catch {}
+}
+function clearDesk() {
+  lastDesk = null
+  try { sessionStorage.removeItem(DESK_KEY) } catch {}
+}
+function rememberDesk(hash = location.hash) {
+  const r = parseHash(hash)
+  if (r.page === 'desk' && r.id) saveDesk(hash, one?.id === r.id ? one.title : list?.videos.find(v => v.id === r.id)?.title || '')
+}
+function backTarget() {
+  if (lastDesk) {
+    const r = parseHash(lastDesk.hash)
+    if (r.page === 'desk' && r.id) {
+      const v = list?.videos.find(x => x.id === r.id && x.exists)
+      if (!list || v) {
+        const hasChap = !v || !r.sel || r.sel === '其他素材' || v.chapters?.some(c => c.name === r.sel)
+        return { href: hasChap ? lastDesk.hash : go(v.id), title: v?.title || lastDesk.title || '' }
+      }
+      clearDesk()
+    }
+  }
+  const fallback = list && (shown().find(x => x.id === localStorage.last && x.exists) || current() || shown().find(x => x.exists))
+  return { href: '#/desk', title: fallback?.title || '' }
+}
+const diskText = h('span.num')
+const disk = h('button.disk-pill', { type: 'button', hidden: true, 'data-disk-warn': true, onclick: () => openSettings() }, ic('triangle-alert'), diskText)
+const kitLink = h('a.kit-link', { href: '#/kit', 'data-nav-kit': true, title: '素材库', onclick: () => rememberDesk() }, ic('layout-grid'), h('span', null, '素材库'))
+const settingsBtn = h('button.btn.icon', { type: 'button', 'data-app-settings': true, 'aria-label': '设置', title: '设置', onclick: () => openSettings() }, ic('settings'))
+const backBtn = h('a.back-btn', { href: '#/desk', 'data-back-desk': true, onclick: e => {
+  const t = backTarget()
+  backBtn.href = t.href
+} }, ic('chevron-left'), '工作台')
+const places = {
+  kit: kitLink,
+  lib: h('a.corner', { href: '#/lib', title: '视频库', 'aria-label': '视频库', onclick: () => rememberDesk() }, h('img', { src: '/logo.png', alt: '' })),
+}
 const titleText = h('span'), titleMenu = h('div.menu', { id: 'menu', popover: 'auto' })
 const titleBtn = h('button.switch', { popovertarget: 'menu' }, titleText, ic('chevron-down')), titleHead = h('h1')
 const title = h('div.title', { hidden: true })
-function setTitle(d) {
+function setTitle(d, page) {
+  if (page === 'kit' || page === 'lib') {
+    if (titleMenu.matches(':popover-open')) titleMenu.hidePopover()
+    const t = backTarget()
+    backBtn.href = t.href
+    backBtn.title = t.title ? `回到 ${t.title}` : '工作台'
+    const label = page === 'kit' ? '素材库' : ''
+    if (label && titleHead.textContent !== label) titleHead.textContent = label
+    const kids = label ? [backBtn, titleHead] : [backBtn]
+    title.hidden = false
+    if (title.children.length !== kids.length || kids.some((k, i) => title.children[i] !== k)) title.replaceChildren(...kids)
+    return
+  }
   if (!d || typeof d === 'string') {
     if (titleMenu.matches(':popover-open')) titleMenu.hidePopover()
     title.hidden = !d
@@ -925,28 +995,41 @@ function setTitle(d) {
   if (titleMenu.matches(':popover-open')) return
   const others = list ? shown().filter(v => v.exists || v.id === d.id) : []
   titleMenu.replaceChildren(...others.map(v => h('a', { href: go(v.id), 'aria-current': v.id === d.id ? 'page' : null, onclick: () => titleMenu.hidePopover() }, shot(v), h('span', null, h('b', null, v.title), h('span.small.mute.num', null, v.finished ? '已完成' : v.mode === 'single' ? STATE[v.chapters[0].state][0] : v.full ? '完整版已出' : `剪好 ${v.done}/${v.total} 章`)))),
-    h('a', { href: '#/lib/all', style: 'grid-template-columns:auto 1fr', onclick: () => titleMenu.hidePopover() }, ic('layout-grid'), '去视频库看全部'))
+    h('a', { href: '#/lib/all', style: 'grid-template-columns:auto 1fr', onclick: () => { rememberDesk(); titleMenu.hidePopover() } }, ic('layout-grid'), '去视频库看全部'))
 }
 const bar = h('header.bar', null, title,
-  h('div.pill', null, h('nav.tabs', { 'aria-label': '主导航' }, tabs),
-    h('div.tools', null, disk, themeButton())), places.lib)
+  h('div.bar-right', null, disk, h('div.tool-pill', null, kitLink, h('i.vsep'), settingsBtn), places.lib))
 function setBar(page, free) {
   for (const [k, a] of Object.entries(places)) k === page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
-  disk.hidden = !(free < 30e9) // 快满了才提醒
-  disk.textContent = `硬盘只剩 ${Math.round(free / 1e9)} GB`
+  if (Number.isFinite(free)) {
+    lastFree = free
+    const gbLeft = Math.round(free / 1e9), low = free < 30e9
+    disk.hidden = !low
+    diskText.textContent = `${gbLeft} GB`
+    disk.title = `硬盘只剩 ${gbLeft} GB`
+    const sd = $('[data-app-disk]')
+    if (sd) { sd.textContent = `磁盘可用 ${gbLeft} GB`; sd.toggleAttribute('data-low', low) }
+  } else {
+    disk.hidden = true
+  }
 }
-function themeButton() {
-  const dark = document.documentElement.dataset.theme === 'dark', label = dark ? '换成浅色' : '换成深色'
-  return h('button.btn.icon', { 'aria-label': label, title: label, onclick: flipTheme }, ic(dark ? 'sun' : 'moon'))
+const darkMQ = matchMedia('(prefers-color-scheme:dark)')
+function themePref() {
+  try { const t = localStorage.theme; return t === 'light' || t === 'dark' ? t : 'system' }
+  catch { return 'system' }
 }
-function flipTheme(e) { // 新颜色从按钮的位置铺开。只换这个按钮，不重画页面，填到一半的内容不会丢
-  const root = document.documentElement, to = root.dataset.theme === 'dark' ? 'light' : 'dark', btn = e.currentTarget, r = btn.getBoundingClientRect()
-  const set = () => { root.dataset.theme = to; localStorage.theme = to; const b = themeButton(); btn.replaceWith(b); b.focus({ preventScroll: true }) }
-  if (calm.matches || !document.startViewTransition) return set()
-  root.style.setProperty('--x', r.x + r.width / 2 + 'px'); root.style.setProperty('--y', r.y + r.height / 2 + 'px')
-  root.dataset.flip = ''
-  document.startViewTransition(set).finished.finally(() => delete root.dataset.flip)
+function applyTheme(pref = themePref(), save = false) {
+  const p = pref === 'light' || pref === 'dark' ? pref : 'system'
+  if (save) { try { localStorage.theme = p } catch {} }
+  const root = document.documentElement, next = p === 'system' ? (darkMQ.matches ? 'dark' : 'light') : p
+  const changed = root.dataset.theme !== next
+  if (changed) { root.dataset.themeSwap = ''; root.dataset.theme = next }
+  for (const b of document.querySelectorAll('[data-theme-choice]'))
+    b.setAttribute('aria-pressed', b.dataset.themeChoice === p ? 'true' : 'false')
+  if (changed) { void root.offsetWidth; delete root.dataset.themeSwap }
 }
+darkMQ.addEventListener('change', () => { if (themePref() === 'system') applyTheme('system', false) })
+addEventListener('storage', e => { if (e.key === 'theme' || e.key === null) applyTheme(themePref(), false) })
 
 // ---------- 通用小块 ----------
 const hash = s => [...s].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7)
@@ -1162,6 +1245,7 @@ async function remove(vs) {
   if (!ok) return
   await call('/api/remove', { ids })
   if (ids.includes(one?.id)) one = null
+  if (lastDesk && ids.includes(parseHash(lastDesk.hash).id)) clearDesk()
   await reload()
   toast(`${count(vs)}从视频库拿掉了`, 9000, { label: '撤销', run: attempt(async () => { await call('/api/restore', { ids }); await reload() }) })
 }
@@ -1441,7 +1525,10 @@ async function finishChapterEdit(d, res, deletedUnit) {
   const r = route()
   if (one?.id === d.id) one = null
   list = null
-  if (r.page !== 'desk' || r.id !== d.id) return
+  if (r.page !== 'desk' || r.id !== d.id) {
+    if (lastDesk && parseHash(lastDesk.hash).id === d.id) clearDesk()
+    return
+  }
   const curSel = r.sel || d.activeChapter, [, search] = location.hash.split('?')
   if (deleted && curSel === deleted) {
     const idx = d.chapters.findIndex(x => x.name === deleted)
@@ -1845,7 +1932,7 @@ async function handoff(d,c) {
   if (watching?.key !== d.id+'/'+c.name || watching.path!==c.use || $('#dlg').open) return
   if (!info.files.length) return toast('原片未找到')
   const notes = info.notes.filter(n => !n.missing).sort((a,b) => a.file.localeCompare(b.file,'zh',{numeric:true}) || a.at-b.at)
-  const box = h('textarea', {'data-brief':true, rows:3, autofocus:true, maxlength:10000, placeholder:'这支想讲什么、要注意什么'}, info.brief)
+  const box = h('textarea', {'data-brief':true, rows:3, autofocus:true, maxlength:10000, placeholder:'讲什么？哪条必须用、哪条不用？留空就让 AI 自己挑'}, info.brief)
   const counts = [['原片',info.files],['评论',notes],['md',info.md]].filter(([,xs]) => xs.length).map(([k,xs]) => h('span.num',null,k+' '+xs.length))
   formDialog('交给 Agent', [h('label',null,'说明（选填）',box),counts.length && h('div.labels',null,counts)], h('button.btn.hot',{type:'submit'},ic('copy'),'复制'), async dlg => {
     const brief = box.value.trim()
@@ -1899,13 +1986,14 @@ async function copy(text) {
 // ---------- 换页和刷新 ----------
 let list, one, last = '', sig = '', late = false, seq = 0, loading = 0
 const sign = d => JSON.stringify({ ...d, videos: d.videos && [...d.videos].sort((a, b) => a.id < b.id ? -1 : 1), free: Math.round(d.free / 1e9) }) // 记录的先后不影响画面，不算变了
-function route() {
-  const [hash, search] = location.hash.split('?')
+function parseHash(raw) {
+  const [hash, search] = (raw || '').split('?')
   const p = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x) } catch { return x } })
   if (p[0] === 'lib') return { page: 'lib', tab: TABS[p[1]] ? p[1] : 'making' }
   if (p[0] === 'kit') return { page: 'kit', tab: KIT[p[1]] ? p[1] : 'graphics', sub: p[2] }
-  return { page: 'desk', id: !p[0] || p[0] === 'desk' ? null : p[0], sel: p[1], query:new URLSearchParams(search) }
+  return { page: 'desk', id: !p[0] || p[0] === 'desk' ? null : p[0], sel: p[1], query: new URLSearchParams(search) }
 }
+const route = () => parseHash(location.hash)
 const busy = () => !!chapterDrag || chapterEditBusy || pendingEdits.size || Player.busy() || Raw.busy() || $('#dlg').open || $('#menu')?.matches(':popover-open') || $('#ch-menu')?.matches(':popover-open') || [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended)
 function paint(force, fresh, same) {
   const { page, tab, id, sel, sub } = route()
@@ -1936,7 +2024,8 @@ function paint(force, fresh, same) {
   document.body.className = page === 'desk' || page === 'kit' && tab !== 'music' ? 'wide' : ''
   app.className = fresh && !last ? 'enter' : ''
   setBar(page, (page === 'desk' && one || list).free)
-  setTitle(page === 'desk' && id ? one : page === 'kit' ? '素材库' : null)
+  if (page === 'desk' && id && one?.id === id) rememberDesk()
+  setTitle(page === 'desk' && id ? one : null, page)
   show(body)
   const row = $('.track'), current = row?.querySelector('[aria-current]')
   if (fresh && current) {
@@ -2041,11 +2130,12 @@ async function refresh(force, pickedProject = false) {
 }
 function failed(e) {
   document.body.className = ''; sig = ''
-  setBar(route().page); setTitle(null)
+  setBar(route().page); setTitle(null, route().page)
   show(h('div.blank', null, ic('triangle-alert'), h('p', null, e.code === 404 && route().page === 'desk' ? '没有这支视频，可能已经从视频库拿掉了。' : e.message),
     h('div.row', null, h('button.btn', { onclick: visit }, '再试一次'), route().page !== 'lib' && h('a.btn', { href: '#/lib' }, '去视频库看看'))))
 }
 function leave() { // 这支已经不在视频库了：换到手上正在做的那支，没有就显示空的
+  clearDesk()
   one = list = null
   history.replaceState(null, '', '#/desk')
   toast('这支视频不在视频库里了')
@@ -2100,8 +2190,7 @@ const toolMissing = k => appState?.state === 'ready' && appState.tools?.[k] === 
 function bindApp() {
   if (appBound) return
   appBound = true
-  bar.querySelector('.tools').append(
-    h('button.btn.icon', { type: 'button', 'data-app-settings': true, 'aria-label': '设置', title: '设置 (⌘,)', onclick: openSettings }, ic('settings')))
+  settingsBtn.title = '设置 (⌘,)'
   dropRing = h('div.app-drop-ring', { hidden: true, 'data-app-drop-ring': true })
   dropPill = h('div.app-drop-pill', { hidden: true, 'data-app-drop-pill': true }, h('i'), h('span'))
   copyCard = h('div.app-copy', { hidden: true, 'data-app-copy': true },
@@ -2110,7 +2199,7 @@ function bindApp() {
   document.body.append(dropRing, dropPill, copyCard)
   document.addEventListener('mousedown', e => {
     if (e.button !== 0 || e.ctrlKey || e.defaultPrevented || !appState || document.fullscreenElement || document.documentElement.hasAttribute('data-app-fs')) return
-    if (e.target.closest('button, a, input, select, textarea, label, summary, [popovertarget], .wc-prompt, .pill, .corner, .switch, .menu, .ctx-menu, .ch-bar, dialog, [data-app-screen] .blank')) return
+    if (e.target.closest('button, a, input, select, textarea, label, summary, [popovertarget], .wc-prompt, .tool-pill, .bar-right, .corner, .switch, .menu, .ctx-menu, .ch-bar, dialog, [data-app-screen] .blank')) return
     if (e.target.closest('.bar, [data-app-drag]') || e.clientY <= 14 && !e.target.closest('.player, .ver-col, .side-col, .ch-bar'))
       fetch('/api/app/drag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {})
   })
@@ -2175,6 +2264,7 @@ function renderAppScreen() {
 function reloadLibrary(msg) {
   try {
     localStorage.removeItem('last')
+    sessionStorage.removeItem(DESK_KEY)
     if (msg) sessionStorage.setItem('cutable:toast', msg)
   } catch {}
   location.replace('#/lib')
@@ -2264,26 +2354,38 @@ function renderToolRow(row) {
 }
 
 function openSettings() {
-  if (!appState || appState.state !== 'ready') return
+  if (appState && appState.state !== 'ready') return
   const dlg = $('#dlg')
   if (dlg.open) return
-  const err = h('div.app-err', { 'data-app-settings-error': true, role: 'alert' })
-  const changeBtn = h('button.btn', { type: 'button', style: 'min-height:38px;padding:6px 13px;font-size:14px', 'data-app-change-root': true, disabled: !!activeTask,
-    onclick: () => runPick({}, changeBtn, err, r => {
-      dlg.close()
-      reloadLibrary(`已换到「${r.rootName}」`)
-    }) }, '更换…')
-  const toolRow = h('div.app-tools', { 'data-app-tools': true })
-  renderToolRow(toolRow)
-  const form = h('form.entry.app-settings', { 'data-app-settings-dialog': true, onsubmit: e => { e.preventDefault(); dlg.close() } },
-    h('h2', null, '设置'),
-    h('label', null, '视频素材文件夹',
-      h('div.app-folder-row', null,
-        h('div.app-folder-box', { 'data-app-root': true, title: appState.root || '' }, ic('folder'), h('span', null, appState.rootName || appState.root || '')),
-        changeBtn),
-      err),
-    toolRow,
-    h('div.row', null, h('span.grow'), h('button.btn.hot', { type: 'submit', style: 'min-height:34px;padding:4px 14px;font-size:14px', 'data-app-settings-done': true }, '完成')))
+  const isApp = appState?.state === 'ready', pref = themePref()
+  const picker = h('div.seg', { 'data-theme-picker': true, role: 'group', 'aria-label': '外观' },
+    [['light', 'sun', '浅色'], ['dark', 'moon', '深色'], ['system', 'monitor', '跟随系统']].map(([val, icon, label]) =>
+      h('button', { type: 'button', 'data-theme-choice': val, 'aria-pressed': pref === val ? 'true' : 'false',
+        onclick: () => applyTheme(val, true) }, ic(icon), label)))
+  const sections = [h('div.s-sec', null, h('div.s-label', null, '外观'), picker)]
+  if (isApp) {
+    const err = h('div.app-err', { 'data-app-settings-error': true, role: 'alert' })
+    const changeBtn = h('button.btn', { type: 'button', style: 'min-height:38px;padding:6px 13px;font-size:14px', 'data-app-change-root': true, disabled: !!activeTask,
+      onclick: () => runPick({}, changeBtn, err, r => {
+        dlg.close()
+        reloadLibrary(`已换到「${r.rootName}」`)
+      }) }, '更换…')
+    const diskLine = Number.isFinite(lastFree)
+      ? h('div.s-disk.num', { 'data-app-disk': true, 'data-low': lastFree < 30e9 || null }, `磁盘可用 ${Math.round(lastFree / 1e9)} GB`)
+      : null
+    const toolRow = h('div.app-tools', { 'data-app-tools': true })
+    renderToolRow(toolRow)
+    sections.push(
+      h('div.s-sec', null, h('div.s-label', null, '视频素材文件夹'),
+        h('div.app-folder-row', null,
+          h('div.app-folder-box', { 'data-app-root': true, title: appState.root || '' }, ic('folder'), h('span', null, appState.rootName || appState.root || '')),
+          changeBtn),
+        diskLine, err),
+      h('div.s-sec', null, h('div.s-label', null, '本地工具'), toolRow))
+  }
+  const form = h('form.entry.settings.app-settings', { 'data-settings-dialog': true, 'data-app-settings-dialog': true, onsubmit: e => { e.preventDefault(); dlg.close() } },
+    h('h2', null, '设置'), ...sections,
+    h('div.row.s-foot', null, h('span.grow'), h('button.btn.hot', { type: 'submit', style: 'min-height:36px;padding:4px 18px;font-size:14px', 'data-app-settings-done': true }, '完成')))
   dlg.onclose = null
   dlg.replaceChildren(form)
   if (!dlg.open) dlg.showModal()
@@ -2449,7 +2551,10 @@ async function undoImport(taskId) {
   else toast(msg, ok && !same && !fail ? 3000 : 6000)
 }
 
-addEventListener('hashchange', visit)
+addEventListener('hashchange', e => {
+  if (e.oldURL) { const i = e.oldURL.indexOf('#'); if (i >= 0) rememberDesk(e.oldURL.slice(i)) }
+  visit()
+})
 const icons = document.createElement('div')
 icons.hidden = true
 Promise.all([

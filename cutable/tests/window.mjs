@@ -179,7 +179,51 @@ try {
   })()`)
 
   await drive({menu:'settings'})
-  await wait('document.querySelector("#dlg[open] [data-app-settings-dialog]")!=null')
+  await wait('!!document.querySelector("#dlg[open] [data-settings-dialog] [data-theme-picker]")')
+  assert.ok(await js('!!document.querySelector("[data-app-disk]")'))
+  await drive({appearance:'unknown'},400)
+  assert.equal(await js('document.querySelector("[data-theme-choice=system]").ariaPressed'), 'true')
+  await js('window.testVideo = document.querySelector(".raw-player video"); return true')
+  const appearance = async mode => {
+    await drive({appearance:mode})
+    if (mode !== 'system') {
+      await wait('matchMedia("(prefers-color-scheme:dark)").matches === ' + (mode === 'dark'))
+    }
+  }
+  const theme = async (choice, actual) => {
+    await wait('document.documentElement.dataset.theme === "' + actual + '"')
+    assert.deepEqual(await js(`
+      const choices = [...document.querySelectorAll('#dlg[open] [data-theme-choice]')]
+      return [localStorage.theme, getComputedStyle(document.documentElement).colorScheme,
+        choices.map(b => [b.dataset.themeChoice,b.getAttribute('aria-pressed')]),
+        testVideo === document.querySelector('.raw-player video'),
+        document.documentElement.hasAttribute('data-flip')]
+    `), [choice,actual,['light','dark','system'].map(t => [t,String(t===choice)]),true,false])
+  }
+  await appearance('dark')
+  await click('[data-theme-choice=light]')
+  await theme('light','light')
+  await appearance('light')
+  await appearance('dark')
+  await theme('light','light')
+  // 和文字同时换底色，防止浅色按钮在切深色后的前几帧变成白底白字。
+  assert.deepEqual(await js(`
+    const bg = () => getComputedStyle(document.querySelector('[data-open-raw]')).backgroundColor
+    const before = bg()
+    document.querySelector('[data-theme-choice=dark]').click()
+    return [before,bg()]
+  `), ['rgb(255, 255, 255)','rgb(24, 28, 37)'])
+  await appearance('light')
+  await theme('dark','dark')
+  await click('[data-theme-choice=system]')
+  await theme('system','light')
+  await appearance('dark')
+  await theme('system','dark')
+  await appearance('light')
+  await theme('system','light')
+  await appearance('system')
+  await click('[data-theme-choice=light]')
+  await theme('light','light')
   const tool = 'document.querySelector("[data-app-tool=v2]").innerText'
   assert.match(await js(tool),/可用/)
   fs.renameSync(home + '/v2',home + '/v2-off')
@@ -195,8 +239,13 @@ try {
   await wait('!document.querySelector("#dlg").open')
   await shot('06-最小窗口')
   const rawBottom = await checkPlayer()
-  await click('[title="换成深色"]')
-  await wait('document.documentElement.dataset.theme==="dark" && !document.documentElement.hasAttribute("data-flip")')
+  await click('[data-app-settings]')
+  await wait('!!document.querySelector("#dlg[open] [data-theme-choice=dark]")')
+  await theme('light','light')
+  await click('[data-theme-choice=dark]')
+  await theme('dark','dark')
+  await click('[data-app-settings-done]')
+  await wait('!document.querySelector("#dlg").open')
   await shot('07-深色')
 
   // 模拟 WebKit 只触发一次 input，抬起时应按最终位置补 seek。
@@ -306,3 +355,4 @@ printf '{"path":"%s/recycled"}\\n' "$HOME"
   }
 }
 assert.equal(proc.exitCode,0)
+await import('./startup.mjs')

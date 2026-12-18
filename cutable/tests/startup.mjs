@@ -1,0 +1,89 @@
+// 每个用例启动独立的无痕窗口，使用空白临时档案，不读取已安装应用的偏好。
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {createServer} from 'node:net'
+import {setTimeout as sleep} from 'node:timers/promises'
+import {fileURLToPath} from 'node:url'
+
+const exe = fileURLToPath(new URL('../target/release/bundle/macos/cutable.app/Contents/MacOS/cutable', import.meta.url))
+fs.accessSync(exe,fs.constants.X_OK)
+async function startup(appearance, stored, expected, fallback = false) {
+  const socket = createServer().listen(0,'127.0.0.1')
+  await once(socket,'listening')
+  const {port} = socket.address()
+  await new Promise(r => socket.close(r))
+  assert.ok(port > 4500)
+  const origin = 'http://127.0.0.1:' + port
+  const home = fs.mkdtempSync('/private/tmp/cutable-boot-')
+  const env = {...process.env, HOME:home, TMPDIR:home, DESK_BIN:home,
+    DESK_APP_DATA:home+'/support', PORT:String(port), DESK_TEST_APPEARANCE:appearance}
+  for (const key of ['DESK_DATA','DESK_ROOT','DESK_GUARD_PORT','DESK_TEST_THEME','DESK_TEST_SKIP_READY']) delete env[key]
+  if (stored) env.DESK_TEST_THEME = stored
+  if (fallback) env.DESK_TEST_SKIP_READY = '1'
+  const proc = spawn(exe,[],{env})
+  const exited = once(proc,'exit')
+  let logs = ''
+  for (const s of [proc.stdout,proc.stderr]) s.on('data', chunk => { logs += chunk })
+  const until = async probe => {
+    const end = Date.now()+8000
+    while (proc.exitCode == null && Date.now()<end) {
+      const r = await probe()
+      if (r) return r
+      await sleep(30)
+    }
+    throw Error('启动检查超时 '+logs)
+  }
+  const call = async (body, path = 'test') => {
+    const r = await fetch(origin+'/api/app/'+path, {method:'POST', headers:{origin,'content-type':'application/json'},
+      body:JSON.stringify(body), signal:AbortSignal.timeout(5000)})
+    const data = await r.json()
+    assert.ok(r.ok, JSON.stringify(data))
+    return data
+  }
+  const js = async code => (await call({eval:code})).result
+  try {
+    const shown = await until(() => logs.match(/CuTable shown (\d+)ms loaded=(\w+) focus=(\w+) visible=(\w+)/))
+    const built = logs.match(/WK .* window (\d+)ms visible=(\w+)/)
+    assert.equal(built?.[2], 'false', logs)
+    assert.equal(shown[4], 'true', logs)
+    const delay = +shown[1] - Number(built[1])
+    assert.equal(shown[2], String(!fallback), logs)
+    if (fallback) {
+      assert.ok(delay >= 1480 && delay < 2500, logs)
+      assert.equal(shown[3], 'false')
+      assert.equal(await js('document.hasFocus()'),false)
+    } else {
+      assert.ok(logs.indexOf('CuTable loaded') >= 0 && logs.indexOf('CuTable loaded') < shown.index, logs)
+    }
+    // 后台窗口可能暂停 rAF，先检查显窗和焦点，再让测试窗口收到第一帧。
+    await call({front:true})
+    await until(() => js('!!window.firstFrame'))
+    const color = [expected,expected,expected==='dark'?'rgb(15, 18, 24)':'rgb(248, 250, 252)']
+    assert.deepEqual(await js('[firstLayout,firstFrame]'),[color,color])
+    assert.equal(await js('localStorage.getItem("theme")'),stored)
+    assert.equal(await js('matchMedia("(prefers-color-scheme:dark)").matches'),appearance==='dark')
+    if (fallback || stored==='dark') {
+      await js('setTimeout(() => location.reload(), 30); return true')
+      await until(() => logs.match(/CuTable loaded/g)?.length===2)
+      await until(() => js('!!window.firstFrame'))
+      assert.deepEqual(await js('firstFrame'),color)
+      assert.equal(logs.match(/CuTable shown/g)?.length,1,logs)
+    }
+    console.log('冷启动',appearance,stored??'未选择','→',expected,delay+'ms',fallback?'兜底':'')
+  } finally {
+    if (logs.includes('CuTable '+origin+' ') && proc.exitCode==null) await call({},'quit').catch(()=>{})
+    await Promise.race([exited,sleep(2500,undefined,{ref:false})])
+    if (proc.exitCode==null) { proc.kill(); await exited }
+    fs.rmSync(home,{recursive:true,force:true})
+  }
+  assert.equal(proc.exitCode,0)
+}
+
+await startup('light',null,'light')
+await startup('dark',null,'dark')
+await startup('light','dark','dark')
+await startup('dark','light','light')
+await startup('dark','invalid','dark')
+await startup('dark','system','dark',true)

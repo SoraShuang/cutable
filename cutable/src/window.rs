@@ -1,5 +1,5 @@
 use crate::*;
-use std::{ffi::CStr, sync::atomic::AtomicBool, thread};
+use std::{ffi::CStr, sync::atomic::AtomicBool, sync::Once, thread};
 use tauri::{
     menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem},
     webview::NewWindowResponse,
@@ -8,6 +8,7 @@ use tauri::{
 
 extern "C" {
     fn enable_fullscreen(view: *mut libc::c_void);
+    fn show_initial_window(view: *mut libc::c_void, loaded: bool) -> bool;
     fn confirm_stop() -> bool;
     fn pick_folder() -> *mut libc::c_char;
 }
@@ -124,9 +125,31 @@ fn shutdown(app: &Arc<App>) {
         }
     });
 }
+
+// 加载完成与超时共用一次显窗机会。两者都到主线程再判定，避免刷新、切库抢焦点。
+fn reveal(w: &WebviewWindow, once: Arc<Once>, loaded: bool, start: Instant) {
+    if once.is_completed() {
+        return;
+    }
+    let test = is_test().then(|| w.clone());
+    let _ = w.with_webview(move |v| {
+        once.call_once(|| {
+            let focus = unsafe { show_initial_window(v.inner().cast(), loaded) };
+            if let Some(test) = test {
+                eprintln!(
+                    "CuTable shown {}ms loaded={loaded} focus={focus} visible={}",
+                    start.elapsed().as_millis(),
+                    test.is_visible().unwrap_or(false)
+                );
+            }
+        });
+    });
+}
+
 pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
     let state = app.clone();
     let tauri = tauri::Builder::default()
+        .activate_ignoring_other_apps(false)
         .menu(|handle| {
             let menu = Menu::default(handle)?;
             if let Some(MenuItemKind::Submenu(first)) = menu.items()?.first() {
@@ -149,10 +172,14 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
         .setup(move |tauri| {
             let origin = format!("http://127.0.0.1:{}", state.port);
             let url = WebviewUrl::External(origin.parse()?);
-            let other = origin.clone();
+            let external = origin.clone();
+            let page = origin.clone();
             let initial = tauri::LogicalSize::new(1280., 820.);
-            let w = WebviewWindowBuilder::new(tauri, "main", url)
+            let once = Arc::new(Once::new());
+            let ready = once.clone();
+            let mut builder = WebviewWindowBuilder::new(tauri, "main", url)
                 .title("CuTable")
+                .visible(false)
                 .inner_size(initial.width, initial.height)
                 .min_inner_size(780., 560.)
                 .center()
@@ -169,22 +196,40 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
                     false
                 })
                 .on_new_window(move |url, _| {
-                    outside(&url, &other);
+                    outside(&url, &external);
                     NewWindowResponse::Deny
                 })
-                .on_page_load(move |_, load| {
-                    if is_test() && matches!(load.event(), tauri::webview::PageLoadEvent::Finished)
+                .on_page_load(move |window, load| {
+                    if !matches!(load.event(), tauri::webview::PageLoadEvent::Finished)
+                        || load.url().origin().ascii_serialization() != page
+                        || load.url().path() != "/"
                     {
-                        eprintln!("CuTable loaded {}ms", start.elapsed().as_millis())
+                        return;
                     }
-                })
-                .build()?;
+                    if is_test() {
+                        eprintln!("CuTable loaded {}ms", start.elapsed().as_millis());
+                        if !ready.is_completed() && env::var_os("DESK_TEST_SKIP_READY").is_some() {
+                            return;
+                        }
+                    }
+                    reveal(&window, ready.clone(), true, start);
+                });
+            if let Some(script) = driver::startup_script() {
+                builder = builder.initialization_script(script);
+            }
+            let w = builder.build()?;
             // macOS 在居中 overlay 窗口时可能把高度向上取整一行。
             if w.inner_size()?.to_logical::<f64>(w.scale_factor()?).height > initial.height {
                 w.set_size(initial)?;
             }
             state.window.set(w.clone()).ok();
             w.with_webview(|v| unsafe { enable_fullscreen(v.inner().cast()) })?;
+            driver::prepare_window(&w)?;
+            let fallback = w.clone();
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(1500));
+                reveal(&fallback, once, false, start);
+            });
             let owner = state.clone();
             w.on_window_event(move |event| {
                 if let WindowEvent::DragDrop(drag) = event {
@@ -193,9 +238,10 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
             });
             if is_test() {
                 eprintln!(
-                    "WK {} window {}ms",
+                    "WK {} window {}ms visible={}",
                     tauri::webview_version().unwrap_or_default(),
-                    start.elapsed().as_millis()
+                    start.elapsed().as_millis(),
+                    w.is_visible()?
                 )
             }
             Ok(())

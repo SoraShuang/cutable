@@ -10,10 +10,58 @@ use tauri::{DragDropEvent, WebviewWindow};
 type Reply = extern "C" fn(*mut c_void, *const u8, usize, *const c_char, bool);
 type NativeResult = Res<(Vec<u8>, bool)>;
 extern "C" {
+    fn driver_appearance(view: *mut c_void, mode: i32);
     fn driver_front(view: *mut c_void);
     fn driver_is_expression(code: *const c_char) -> bool;
     fn driver_eval(view: *mut c_void, js: *const c_char, ctx: *mut c_void, cb: Reply);
     fn driver_snapshot(view: *mut c_void, frame: bool, ctx: *mut c_void, cb: Reply);
+}
+
+fn appearance_mode(value: &str) -> Option<i32> {
+    match value {
+        "system" => Some(0),
+        "light" => Some(1),
+        "dark" => Some(2),
+        _ => None,
+    }
+}
+
+// 无痕测试窗只在首次导航前模拟旧值。记录首次布局和首个绘制回调，不能用加载后的颜色代替。
+pub fn startup_script() -> Option<String> {
+    if !is_test() || env::var_os("DESK_TEST_APPEARANCE").is_none() {
+        return None;
+    }
+    let theme = json!(env::var("DESK_TEST_THEME").ok());
+    Some(format!(
+        r#"
+        (() => {{
+            if (!sessionStorage.seeded) {{
+                sessionStorage.seeded = '1'
+                const value = {theme}
+                if (value !== null) localStorage.theme = value
+            }}
+            const sample = () => [document.documentElement.dataset.theme,
+                getComputedStyle(document.documentElement).colorScheme,
+                getComputedStyle(document.body).backgroundColor]
+            addEventListener('DOMContentLoaded', () => {{
+                window.firstLayout = sample()
+            }}, {{once:true}})
+            requestAnimationFrame(() => window.firstFrame = sample())
+        }})()
+    "#
+    ))
+}
+
+pub fn prepare_window(w: &WebviewWindow) -> tauri::Result<()> {
+    if is_test() {
+        if let Some(mode) = env::var("DESK_TEST_APPEARANCE")
+            .ok()
+            .and_then(|s| appearance_mode(&s))
+        {
+            w.with_webview(move |v| unsafe { driver_appearance(v.inner().cast(), mode) })?;
+        }
+    }
+    Ok(())
 }
 
 extern "C" fn receive(
@@ -222,6 +270,15 @@ pub fn run(app: &App, b: &V) -> Res<V> {
     let w = app.window.get().ok_or_else(|| bad(503, "没有测试窗口"))?;
     library::test_environment()?;
     let home = library::home().canonicalize()?;
+    if let Some(value) = b.get("appearance") {
+        let mode = value
+            .as_str()
+            .and_then(appearance_mode)
+            .ok_or_else(|| bad(400, "未知的窗口外观"))?;
+        w.with_webview(move |v| unsafe { driver_appearance(v.inner().cast(), mode) })
+            .map_err(|e| bad(500, e.to_string()))?;
+        return Ok(json!({"ok":true}));
+    }
     if b["front"] == true {
         w.with_webview(|v| unsafe { driver_front(v.inner().cast()) })
             .map_err(|e| bad(500, e.to_string()))?;

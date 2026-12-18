@@ -268,7 +268,12 @@ fn no_window_driver_in_production() {
         .build()
         .unwrap();
     let app = Arc::new(App::new(4800, None));
-    for (method, body) in [("POST", r#"{"eval":"1"}"#), ("POST", "{"), ("GET", "")] {
+    for (method, body) in [
+        ("POST", r#"{"eval":"1"}"#),
+        ("POST", r#"{"appearance":"dark"}"#),
+        ("POST", "{"),
+        ("GET", ""),
+    ] {
         let req = Request::builder()
             .method(method)
             .uri("/api/app/test")

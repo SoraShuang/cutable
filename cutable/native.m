@@ -7,6 +7,19 @@ void enable_fullscreen(void *webview) {
     if (@available(macOS 12.3, *)) view.configuration.preferences.elementFullscreenEnabled = YES;
 }
 
+// 只给正常加载且已在前台的窗口键盘焦点，避免 set_focus() 激活后台应用。
+bool show_initial_window(void *webview, bool loaded) {
+    WKWebView *view = (__bridge WKWebView *)webview;
+    NSWindow *window = view.window;
+    if (loaded && NSApp.active) {
+        [window makeKeyAndOrderFront:nil];
+        [window makeFirstResponder:view];
+        return true;
+    }
+    [window orderFront:nil];
+    return false;
+}
+
 char *pick_folder(void) {
     @autoreleasepool {
         NSOpenPanel *panel = [NSOpenPanel openPanel];
@@ -49,6 +62,13 @@ bool confirm_stop(void) {
 
 // 仅测试窗口使用。切到主线程由 Tauri 负责，回调只借用 NSData 的字节。
 typedef void (*DriverReply)(void *, const void *, size_t, const char *, bool);
+
+// 只从临时 HOME 下的测试驱动调用，外观覆盖严格限于当前 NSWindow。
+void driver_appearance(void *webview, int mode) {
+    NSWindow *window = ((__bridge WKWebView *)webview).window;
+    window.appearance = mode == 0 ? nil : [NSAppearance appearanceNamed:
+        mode == 1 ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
+}
 
 // 仅由测试驱动在主线程调用，无需辅助功能或系统事件权限。
 void driver_front(void *webview) {
