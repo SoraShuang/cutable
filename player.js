@@ -579,8 +579,7 @@ function make(d, c, p) {
     return p.versions.find(x => x.v === name) || p.versions[0]
   }
   function address(x) {
-    const args = new URLSearchParams({v:x.v, project:p.path, branch:p.branch})
-    history.replaceState(null, '', go(d.id,c.name) + (x === p.versions[0] ? '' : '?' + args))
+    history.replaceState(null, '', versionURL(d,c,p,x.v))
   }
   function reveal() {
     if (!root.isConnected) return
@@ -754,8 +753,8 @@ return {
     current = make(d, c, p)
     return current.nodes
   },
-  count:(path, v) => current?.path === path ? current.count(v) : null,
-  version:path => current?.path === path ? current.version() : null,
+  count:(path, v) => current?.root.isConnected && current.path === path ? current.count(v) : null,
+  version:path => current?.root.isConnected && current.path === path ? current.version() : null,
   select:v => current?.select(v),
   reveal:() => current?.reveal(),
   highlight:() => current?.highlight(),

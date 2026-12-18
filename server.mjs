@@ -1,5 +1,5 @@
 // 视频工作台：一个文件的本机服务，没有依赖。
-// 真正的内容都在文件夹里（原片、剪辑工程、大纲），这里只负责扫描和显示。
+// 真正的内容都在文件夹里（原片、剪辑工程），这里只负责扫描和显示。
 // videos.json 只记文件夹里看不出来的东西：标题、是不是做完了、审片链接。
 import http from 'node:http'
 import fs from 'node:fs'
@@ -63,8 +63,13 @@ async function load(file = DATA) {
   catch (e) { if (e.code === 'ENOENT') return []; throw new Bad(`${path.basename(file)} 读不出来：${e.message}`, 500) }
 }
 let queue = Promise.resolve()
-function change(fn) { // 排队改，先写临时文件再替换，避免写坏
-  const run = queue.then(async () => {
+function queued(fn) {
+  const run = queue.then(fn)
+  queue = run.catch(() => {})
+  return run
+}
+function change(fn) {
+  return queued(async () => {
     const list = await load()
     // 删除先存备份，恢复先存档案。中途失败也至少留有一份。
     let after
@@ -73,8 +78,6 @@ function change(fn) { // 排队改，先写临时文件再替换，避免写坏
     if (after) await after()
     return out
   })
-  queue = run.catch(() => {})
-  return run
 }
 // 卡片删了、文件夹还在：删的时候记下文件夹的系统编号（ino），名字和编号都对得上才算「已删」。
 // 移走后再建的同名文件夹编号不同，会照常出现；一时读不到，也不会误当成移走了。
@@ -87,8 +90,8 @@ async function dropped(trash, folder) { // 返回它在「已删除」里的位�
 }
 // 没登记过的日期文件夹（比如 12-20）也要出现，第一次改它时才写进档案
 async function withFolders(list) {
-  const known = new Set(list.map(v => v.folder).filter(Boolean)), trash = await load(TRASH)
-  for (const d of await dirs(ROOT)) if (/^\d{1,2}-\d{1,2}/.test(d) && !known.has(d) && await dropped(trash, d) < 0) {
+  const known = new Set(list.map(v => plain(v.folder)).filter(Boolean)), trash = await load(TRASH)
+  for (const d of await dirs(ROOT)) if (dated(d) && !known.has(plain(d)) && await dropped(trash, d) < 0) {
     const old = list.find(v => v.id === d) // 以前只留了记录，文件夹又搬回来了：接上原来那条
     if (old && !old.folder) old.folder = d
     else if (!old) list.push({ id: d, title: d, folder: d })
@@ -110,14 +113,14 @@ const vnum = v => Number(/\d+/.exec(v || '')?.[0] || 0) // 'v12' → 12
 const byName = (a, b) => a.localeCompare(b, 'zh', { numeric: true })
 
 // 列出文件夹里的东西。deep：往下看几层子文件夹；到底了还有子文件夹，就把它当成一项列出来
-async function files(dir, deep = 0, pre = '') {
+async function files(dir, deep = 0, pre = '', raw = false) {
   const out = []
   for (const e of await entries(dir)) {
-    if (e.name.startsWith('.') || e.name.endsWith('.md') || !(e.isFile() || e.isDirectory())) continue
+    if (e.name.startsWith('.') || /\.md$/i.test(e.name) || !(e.isFile() || e.isDirectory())) continue
     const p = path.join(dir, e.name), name = pre + e.name
-    if (e.isDirectory() && deep) { out.push(...await files(p, deep - 1, name + '/')); continue }
+    if (e.isDirectory() && deep) { out.push(...await files(p, deep - 1, name + '/',raw)); continue }
     const s = await stat(p)
-    if (s) out.push({ name, path: path.relative(ROOT, p), size: s.size, mtime: s.mtimeMs, kind: e.isDirectory() ? 'folder' : kindOf(e.name) })
+    if (s) out.push({ name, path: path.relative(ROOT, p), ...(raw && {fileId:s.dev+':'+s.ino,mtimeMs:Math.floor(s.mtimeMs)}), size: s.size, mtime: s.mtimeMs, kind: e.isDirectory() ? 'folder' : kindOf(e.name) })
   }
   return out.sort((a, b) => byName(a.name, b.name))
 }
@@ -153,33 +156,57 @@ async function project(dir, v) {
   return p
 }
 
-async function chapter(base, name, v) {
-  const dir = path.join(base, name)
-  const projects = []
-  const self = !!(await stat(path.join(dir, '.v2'))) // 以前有的章节文件夹本身就是工程
+const RAW_BOOK = '.raw-comments.json'
+const projectName = name => /^剪辑工程(?:-\d+)?$/.test(name)
+const isDir = async p => !!(await fsp.lstat(p).catch(() => null))?.isDirectory()
+const dated = name => /^\d{1,2}-\d{1,2}/.test(name)
+const reserved = new Set(['工作台','Graphics_library','Music_rep','剪辑标准','shots','小吉','小双-3D'].map(plain))
+function validName(name, video = false) {
+  if (typeof name !== 'string' || !name || name !== name.trim() || /^[.]|[.]$|[\/\\:\x00-\x1f\x7f]/.test(name) ||
+      Buffer.byteLength(name.normalize('NFD')) > 220 || video && reserved.has(plain(name))) throw new Bad('请检查名字')
+  return name
+}
+const displayTitle = v => v.title || v.folder || v.id
+
+async function chapter(base, name, v, children = []) {
+  const root = name === '.', dir = path.join(base, name)
+  const projects = [], hasRaw = await isDir(path.join(dir,'原片'))
+  const self = await isDir(path.join(dir, '.v2'))
   if (self) projects.push(await project(dir, v))
-  else for (const d of await dirs(dir)) if (await stat(path.join(dir, d, '.v2'))) projects.push(await project(path.join(dir, d), v))
-  projects.sort((a, b) => b.savedAt - a.savedAt)
-  // 分类只看放在哪个文件夹（见 剪辑标准.md），不猜内容；直接丢在章节里的都算还没分类
-  const raws = self ? [] : await files(path.join(dir, '原片'), 2)
-  const mats = self ? [] : await files(path.join(dir, '素材'), 2)
-  const known = new Set(['原片', '素材', ...projects.map(p => p.name)])
-  const loose = self ? recorded(await files(dir)) : (await files(dir)).filter(f => !known.has(f.name))
+  else for (const d of await dirs(dir)) {
+    if (root && !projectName(d) || ['原片','素材'].includes(d)) continue
+    if (await isDir(path.join(dir,d,'.v2'))) projects.push(await project(path.join(dir,d),v))
+  }
+  projects.sort((a,b) => b.savedAt - a.savedAt)
+  const raws = hasRaw ? await files(path.join(dir, '原片'), 2, '', true) : []
+  const mats = await isDir(path.join(dir,'素材')) ? await files(path.join(dir,'素材'),2) : []
+  const known = new Set(['原片','素材', ...children, ...projects.map(p => p.name)])
+  const loose = (await files(dir)).filter(f => !known.has(f.name) && !projectName(f.name) &&
+    (!(self || root) || ['audio','video'].includes(f.kind)))
   const use = projects.find(p => p.path === v.picks?.[name]) || projects[0] || null
-  const behind = use?.version && !use.uploaded && (!use.online || use.pushed) // 线上有这个工程、但还没查到第几版时，先不下结论
+  const behind = use?.version && !use.uploaded && (!use.online || use.pushed)
   const state = use?.final ? (behind ? 'upload' : use.uploaded && !use.unsaved ? 'uploaded' : 'done') : use ? 'editing' : raws.length || loose.length ? 'recorded' : 'empty'
-  return { name, state, use: use?.path || null, projects, raws, mats, loose }
+  const hasBook = !!await fsp.lstat(path.join(dir, RAW_BOOK)).catch(() => null)
+  return { name, root, path:path.relative(ROOT,dir), hasRaw, hasBook, state, use:use?.path || null, projects, raws, mats, loose }
 }
 
 async function scan(v) {
   const base = v.folder && path.join(ROOT, v.folder)
-  if (!base || !(await stat(base))) return { exists: false, chapters: [], loose: [] }
+  if (!base || path.dirname(base) !== ROOT || !await isDir(base)) return { exists:false, chapters:[], loose:[] }
   const chapters = []
   for (const d of (await dirs(base)).sort(byName)) {
+    if (projectName(d) || ['原片','素材','BGM','封面'].includes(d)) continue
     const c = await chapter(base, d, v)
     if (/^\d+[-_. ]/.test(d) || c.projects.length) chapters.push(c)
   }
-  return { exists: true, chapters, loose: recorded(await files(base)), cover: await cover(base) }
+  const top = await chapter(base, '.', v, chapters.map(c => c.name))
+  if (chapters.length && top.hasBook && !top.raws.length && !top.projects.length) {
+    const book = await readBook(base).catch(() => null)
+    if (book && !book.notes.length && !book.brief) top.hasBook = false
+  }
+  const mode = !chapters.length ? 'single' : top.raws.length || top.projects.length || top.hasBook ? 'mixed' : 'chapters'
+  if (mode !== 'chapters') chapters.unshift(top)
+  return { exists:true, mode, chapters, loose:mode === 'chapters' ? recorded(top.loose) : [], cover:await cover(base) }
 }
 
 async function cover(base) {
@@ -195,159 +222,106 @@ async function cover(base) {
 
 async function free() { const s = await fsp.statfs(ROOT); return s.bavail * s.bsize }
 
-// ---------- 大纲 ----------
-const dateKey = s => s.normalize().replace(/^(\d{1,2})-(\d{1,2})(?!\d)/, (_, m, d) => +m + '-' + +d)
-const hash = text => crypto.createHash('sha256').update(text).digest('hex')
-const clash = () => { throw new Bad('大纲刚改过，请再看一眼', 409) }
-async function localDir(folder) {
-  if (!/^\d{1,2}-\d{1,2}(?!\d)/.test(folder) || /[\/\\\0]/.test(folder)) return null
-  const dir = path.join(ROOT, folder)
-  return (await fsp.lstat(dir).catch(() => null))?.isDirectory() ? dir : null
+// 原片意见只属于本次目录，和工程、分支、成片版本无关。
+async function unit(id, name, undo = false) {
+  const v = await getVideo(await load(), id), s = await scan(v)
+  let c = s.chapters.find(c => c.name === name)
+  // 原片已移走时，删除最后一条失联评论会让「原有内容」消失。撤销仍能凭令牌找到它。
+  if (undo && name === '.' && s.mode === 'chapters') c = {path:v.folder,raws:[]}
+  if (!c) throw new Bad('找不到这个目录', 404)
+  const dir = path.join(ROOT, c.path)
+  if (await inside(c.path) !== dir) throw new Bad('目录已经变了', 409)
+  return { v, c, dir, mode:s.mode }
 }
-// 用原文下标切，开头的属性、节间分隔线和末尾换行都留在输入框外面。
-function sections(text) {
-  const heads = [], start = text.match(/^\uFEFF?(?:---[ \t]*\r?\n[\s\S]*?^(?:---|\.\.\.)[ \t]*(?:\r?\n|$))?/m)?.[0].length || 0
-  let fence
-  for (const m of text.slice(start).matchAll(/^[^\r\n]+/gm)) {
-    const line = m[0]
-    if (fence) { if (fence.test(line)) fence = null; continue }
-    const f = line.match(/^ {0,3}(`{3,}|~{3,})/)
-    if (f) { fence = new RegExp('^ {0,3}' + f[1][0] + '{' + f[1].length + ',}\\s*$'); continue }
-    const h = line.match(/^(#{1,2})[ \t]+(.+)/)
-    if (h) heads.push({ at: start + m.index, level: h[1], heading: h[2].trim() })
-  }
-  const titles = heads.filter(h => h.level === '#')
-  const level = titles.length < 3 && heads.length - titles.length >= 2 ? '##' : '#'
-  const cuts = [{ at: start, heading: '' }, ...heads.filter(h => h.level === level)]
-  const parts = []
-  for (const [i, { at, heading }] of cuts.entries()) {
-    const lines = text.slice(at, cuts[i+1]?.at).split('\n')
-    while (lines.length && /^(?:---[ \t]*)?\s*$/.test(lines.at(-1))) lines.pop()
-    const raw = lines.join('\n').replace(/\r$/, '')
-    if (raw.trim()) parts.push({ at, heading, raw, name: chapterName(heading) })
-  }
-  return { parts, level, title: titles.length === 1 && !/^(intro|开场|开头|引子)$/i.test(titles[0].heading) ? titles[0].heading : '', version: hash(text), eol: text.match(/\r?\n/)?.[0] || '\n' }
+async function references(dir) {
+  return (await entries(dir)).filter(e => e.isFile() && !e.name.startsWith('.') && /\.md$/i.test(e.name) &&
+    !/^(readme|agents|skill|剪辑回报|剪辑提示词|新对话提示词|发布文案)\.md$|剪辑交接\.md$/i.test(e.name))
+    .map(e => e.name).sort(byName).map(n => path.join(dir,n))
 }
-const sameName = s => s.normalize().replace(/^(intro|开头|引子)$/i, '开场')
-function matchChapters(v, parts, chapters) {
-  for (const exact of [true, false]) for (const c of chapters) {
-    if (c.outline) continue
-    const name = sameName(c.name.replace(/^\d+[-_. ]\s*/, ''))
-    const hit = parts.find(p => !p.chapter && (exact ? p.heading === v.headings?.[c.name] : sameName(p.name) === name))
-    if (hit) { hit.chapter = c.name; c.outline = hit }
-  }
-}
-async function outline(v, chapters = []) {
-  const dir = await localDir(v.folder)
-  if (!dir) return {}
-  const files = (await entries(dir)).filter(e => e.isFile() && /\.md$/i.test(e.name)).map(e => e.name)
-  const file = files.find(n => n.normalize() === v.outlineFile?.normalize()) ||
-    files.find(n => n.normalize() === v.folder.normalize() + '.md') ||
-    files.find(n => dateKey(n.slice(0,-3)) === dateKey(v.folder))
-  if (!file) return { dir, files }
-  const handle = await fsp.open(path.join(dir, file), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW)
-  let text
-  try { text = new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(await handle.readFile()) }
-  finally { await handle.close() }
-  const doc = { file, ...sections(text) }
-  matchChapters(v, doc.parts, chapters)
-  return { dir, text, doc }
-}
-const displayTitle = (v, doc) => (!v.title || v.title === v.folder) && doc?.title || v.title || v.folder || v.id
-async function writeDoc(v, file, text, before) {
-  const dir = await localDir(v.folder)
-  if (!dir || !/^[^/\\\0]+\.md$/i.test(file)) throw new Bad('大纲位置不对')
-  const dest = path.join(dir, file), tmp = path.join(dir, '.' + crypto.randomUUID())
+async function readBook(dir) {
+  const file = path.join(dir, RAW_BOOK)
+  let h
   try {
-    await fsp.writeFile(tmp, text, { flag: 'wx', flush: true })
-    if (before === undefined) await fsp.link(tmp, dest) // 已有同名文件时绝不替换
-    else {
-      const current = await outline(v)
-      if (current.doc?.file !== file || current.text !== before) clash()
-      await fsp.rename(tmp, dest)
-    }
-  } catch (e) { if (e.code === 'EEXIST') clash(); throw e }
-  finally { await fsp.rm(tmp, { force: true }) }
+    h = await fsp.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
+    if (!(await h.stat()).isFile()) throw Error()
+    const book = JSON.parse(await h.readFile('utf8'))
+    if (book.schema !== 1 || typeof book.brief !== 'string' || !Array.isArray(book.notes) ||
+        new Set(book.notes.map(n => n.id)).size !== book.notes.length ||
+        book.notes.some(n => !n || typeof n.id !== 'string' || typeof n.file !== 'string' || typeof n.text !== 'string' ||
+          typeof n.fileId !== 'string' || !Number.isSafeInteger(n.size) || !Number.isSafeInteger(n.mtimeMs) || !Number.isSafeInteger(n.at) || n.at < 0)) throw Error()
+    return book
+  } catch (e) {
+    if (e.code === 'ENOENT') return {schema:1,brief:'',notes:[]}
+    throw new Bad('原片评论读不出来，没有改动文件', 409)
+  } finally { await h?.close() }
 }
-function checkImport(b) {
-  if (typeof b.text !== 'string' || (b.filename != null && !/^[^/\\\0]+\.md$/i.test(b.filename))) throw new Bad('请选择 Markdown 文件')
+const sameRaw = (f,n) => f.fileId === n.fileId && f.size === n.size && f.mtimeMs === n.mtimeMs
+function locateRaw(files, n) {
+  const matches = files.filter(f => sameRaw(f,n))
+  return matches.find(f => f.name === n.file) || (matches.length === 1 ? matches[0] : null)
 }
-async function createDoc(v, b) {
-  checkImport(b)
-  await writeDoc(v, v.folder + '.md', b.text)
-  delete v.outlineFile
-  if (b.filename && (!v.title || v.title === v.folder)) v.title = b.filename.slice(0,-3) // 自己起过名的不覆盖
+async function rawInfo(id, name, selected) {
+  const {v,c,dir} = await unit(id,name), files = recorded(c.raws)
+  const {brief,notes} = await readBook(dir)
+  const md = [...(!c.root ? await references(path.join(ROOT,v.folder)) : []), ...await references(dir)]
+  const p = c.projects.find(x => x.path === (selected || c.use))
+  if (selected && !p) throw new Bad('工程已经变了，请刷新',409)
+  let project = p ? path.join(ROOT,p.path) : path.join(dir,'剪辑工程')
+  if (!p) {
+    const children = new Set((await entries(dir)).map(e => e.name))
+    for (let i = 2; children.has(path.basename(project)); i++) {
+      if (await isDir(project) && !(await fsp.readdir(project)).length) break
+      project = path.join(dir,'剪辑工程-' + i)
+    }
+  }
+  return { dir, md, brief, files, project, branch:p?.branch, version:p?.version, notes:notes.map(n => {
+    const f = locateRaw(files,n)
+    return {...n, file:f?.name || n.file, missing:!f}
+  }) }
 }
-async function editOutline(list, b) {
-  const v = await getVideo(list, b.id)
-  const { dir, doc, files, text } = await outline(v)
-  if (!dir) throw new Bad('找不到日期文件夹', 403)
-  if (b.action === 'create' || b.action === 'choose') {
-    if (doc) clash()
-    if (b.action === 'create') await createDoc(v, b)
-    else {
-      const file = files.find(n => n.normalize() === b.file?.normalize?.())
-      if (!file) throw new Bad('请选择文件夹里的大纲')
-      v.outlineFile = file
-    }
-    return { ok: true }
-  }
-  if (!doc || b.file !== doc.file) clash()
-  const chapters = (await dirs(dir)).sort(byName).map(name => ({ name }))
-  matchChapters(v, doc.parts, chapters)
-  const same = b.version === doc.version
-  if (b.action === 'link') { // 标题在别处改过，和文件夹对不上了：人来指定这一节是哪一章
-    const p = doc.parts.find(p => p.at === b.at), c = chapters.find(c => c.name === b.chapter)
-    if (!same || !p || p.chapter || !c || c.outline) clash()
-    ;(v.headings ??= {})[c.name] = p.heading
-    return { ok: true }
-  }
-  if (b.action === 'build') {
-    if (!same) clash()
-    if (!Array.isArray(b.rows) || !b.rows.length) throw new Bad('留一章再建吧')
-    const used = new Set()
-    let next = Math.max(-1, ...chapters.map(c => +(c.name.match(/^(\d+)[-_. ]/)?.[1] ?? -1))) + 1
-    const rows = b.rows.map(r => {
-      const p = doc.parts.find(p => p.at === r?.at)
-      if (!p || p.chapter || used.has(p)) clash()
-      used.add(p)
-      if (typeof r.name !== 'string' || !clean(r.name) || clean(r.name) !== r.name || Buffer.byteLength(r.name) > 220) throw new Bad('请检查章节名')
-      return { name: next++ + '-' + r.name, heading: p.heading }
-    })
-    for (const r of rows) {
-      await fsp.mkdir(path.join(dir, r.name))
-      ;(v.headings ??= {})[r.name] = r.heading
-    }
-    return { ok: true }
-  }
-  let at, raw, value, chapter
-  if (b.action === 'add') {
-    at = text.length; raw = ''
-    value = (text ? doc.eol.repeat(2) : '') + doc.level + ' 新一节' + doc.eol
+const removedRaw = new Map()
+async function writeRaw(b) {
+  const {c,dir} = await unit(b.id,b.unit,b.action === 'undo'), files = recorded(c.raws)
+  const book = await readBook(dir), {notes} = book
+  const out = {ok:true}
+  if (b.action === 'brief') {
+    if (book.brief !== b.before) throw new Bad('说明已经变了，请重新打开',409)
+    book.brief = say(b.brief, 10000)
+  } else if (b.action === 'add') {
+    const f = files.find(f => f.name === b.file && sameRaw(f,b))
+    if (!f || await inside(f.path) !== path.join(ROOT,f.path)) throw new Bad('原片已变，请重新选择',409)
+    const text = say(b.text)
+    if (!text || !Number.isSafeInteger(b.at) || b.at < 0) throw new Bad('请检查时间和评论')
+    out.id = 'r-' + crypto.randomUUID()
+    notes.push({id:out.id,file:f.name,fileId:f.fileId,size:f.size,mtimeMs:f.mtimeMs,at:b.at,text})
   } else if (b.action === 'undo') {
-    if (!same || !Number.isInteger(b.at) || b.at < 0 || b.at > text.length || typeof b.raw !== 'string') clash()
-    at = b.at; raw = ''; value = b.raw
+    const item = removedRaw.get(b.token)
+    if (!item || item.dir !== dir || notes.some(n => n.id === item.note.id)) throw new Bad('没找到这条评论',404)
+    notes.splice(item.index,0,item.note)
   } else {
-    if (b.action !== 'edit' || typeof b.before !== 'string' || typeof b.text !== 'string' || !Number.isInteger(b.at) || b.at < 0) throw new Bad('请检查这一节')
-    // 连续打字时，标题可能只打了一半。文件没变就继续用上一次保存的范围。
-    const part = doc.parts.find(p => p.at === b.at)
-    if (!same && (!part || part.raw !== b.before)) clash()
-    at = b.at; raw = b.before; value = b.text
-    if (at > text.length || text.slice(at, at + raw.length) !== raw) clash()
-    chapter = part?.chapter || chapters.find(c => c.name === b.chapter)?.name
+    if (!['edit','delete'].includes(b.action)) throw new Bad('没有这个操作')
+    const index = notes.findIndex(n => n.id === b.note), n = notes[index]
+    if (!n || n.text !== b.before) throw new Bad('原片评论已经变了',409)
+    if (b.action === 'edit') {
+      if (!locateRaw(files,n)) throw new Bad('原片未找到',409)
+      n.text = say(b.text)
+      if (!n.text) throw new Bad('请写点什么')
+    } else {
+      out.token = crypto.randomUUID()
+      notes.splice(index,1)
+      removedRaw.set(out.token,{note:n,index,dir})
+      setTimeout(() => removedRaw.delete(out.token), 3600000).unref()
+    }
   }
-  const updated = text.slice(0, at) + value + text.slice(at + raw.length)
-  await writeDoc(v, doc.file, updated, text)
-  const parsed = sections(updated)
-  const hit = parsed.parts.find(p => p.at === at)
-  if (chapter && hit) (v.headings ??= {})[chapter] = hit.heading
-  return { version: parsed.version, at, raw, heading: hit?.heading }
+  for (const n of notes) n.file = locateRaw(files,n)?.name || n.file
+  await save(path.join(dir, RAW_BOOK),book)
+  if (b.action === 'undo') removedRaw.delete(b.token)
+  return out
 }
-const clean = s => s.replace(/[\/\\:*?"<>|「」『』《》“”‘’\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().replace(/^\.+/, '')
-function chapterName(h) {
-  if (!h) return '开场'
-  const s = h.replace(/^([一二三四五六七八九十]+|\d+)\s*[、.．]\s*/, '')
-  return clean(s.split(/[：:？?，,。]/)[0]).replace(/ /g, '').slice(0, 18) || '未命名'
+
+function today() {
+  const d = new Date()
+  return [d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-')
 }
 
 // ---------- v2 ----------
@@ -580,7 +554,7 @@ async function versionFrames(x) {
 async function versionsFor(rel) {
   const dir = await projectDir(rel), branch = await branchOf(dir)
   const refs = await refsOf(dir, branch)
-  const project = (await load()).find(x => x.folder && rel.startsWith(x.folder + '/'))
+  const project = (await load()).find(x => x.folder && (rel + '/').startsWith(x.folder + '/'))
   const pushed = project?.pushed?.[pushKey(rel, branch)]
   const [rows, pic, notes] = await Promise.all([records(dir, refs), picture(dir), readNotes(dir).catch(() => null)])
   if (notes) await matchUnsaved(dir, branch, notes.list, pic, rows)
@@ -985,7 +959,7 @@ const api = {
       return { ok: true }
     })
   },
-  async 'POST /api/title'(_, b) { // 留空就回到默认：大纲里的标题，没有就用文件夹名
+  async 'POST /api/title'(_, b) {
     const ids = batch({ ids: [b.id] }), title = typeof b.title === 'string' ? b.title.replace(/\s+/g, ' ').trim() : null
     if (title === null) throw new Bad('请填标题')
     if (title.length > 100) throw new Bad('标题太长了，100 字以内')
@@ -994,7 +968,7 @@ const api = {
       if (!list.includes(v)) list.push(v)
       if (title) v.title = title
       else delete v.title
-      return { title: displayTitle(v, (await outline(v)).doc), was }
+      return { title: displayTitle(v), was }
     })
   },
   async 'POST /api/remove'(_, b) { // 只从视频库拿掉卡片，文件夹和里面的东西都不碰
@@ -1036,11 +1010,11 @@ const api = {
   async 'GET /api/videos'() {
     const out = []
     for (const v of await withFolders(await load())) {
-      const s = await scan(v), { doc } = await outline(v)
+      const s = await scan(v)
       const full = s.chapters.find(c => c.name.includes('完整版'))
       const parts = s.chapters.filter(c => c !== full)
       out.push({
-        id: v.id, title: displayTitle(v, doc), date: v.date || v.folder, folder: v.folder || null, exists: s.exists, finished: !!v.finished,
+        id: v.id, title: displayTitle(v), mode:s.mode, date: v.date || v.folder, folder: v.folder || null, exists: s.exists, finished: !!v.finished,
         chapters: s.chapters.map(({ name, state, use, projects }) => {
           const p = projects.find(x => x.path === use)
           return { name, state, project: use, version: p?.version ?? null, message: p?.message ?? '', link: p?.link ?? null, final: p?.final ?? null }
@@ -1055,22 +1029,20 @@ const api = {
   async 'GET /api/video'(q) {
     const v = await getVideo(await load(), q.get('id'))
     const s = await scan(v)
-    const { doc, files } = await outline(v, s.chapters)
     const j = {}
-    for (const [k, x] of jobs) if (v.folder && k.startsWith(v.folder + '/')) j[k] = { state: x.state, version: x.version, text: x.state === 'failed' ? x.text : '' }
+    for (const [k, x] of jobs) if (v.folder && (k + '/').startsWith(v.folder + '/')) j[k] = { state: x.state, version: x.version, text: x.state === 'failed' ? x.text : '' }
     return {
-      id: v.id, title: displayTitle(v, doc), folder: v.folder || null, review: v.review || null,
-      outline: doc, candidates: files, jobs: j, free: await free(), ...s,
+      id: v.id, title: displayTitle(v), mode:s.mode, folder: v.folder || null, review: v.review || null,
+      jobs: j, free: await free(), ...s,
     }
   },
   'GET /api/music': music,
-  async 'POST /api/outline'(_, b) { return change(list => editOutline(list, b)) },
-  async 'GET /api/folder'() {
-    const now = new Date(), base = `${now.getMonth() + 1}-${now.getDate()}`
-    let folder = base
-    const used = new Set((await load()).flatMap(v => [v.id, v.folder]))
-    for (let i = 2; used.has(folder) || await stat(path.join(ROOT, folder)); i++) folder = `${base}-${i}`
-    return { folder }
+  async 'GET /api/folder'(q) {
+    if (q.has('name')) {
+      const name = validName(q.get('name'),true)
+      return {exists:await isDir(path.join(ROOT,name))}
+    }
+    return { folder:today() }
   },
   'GET /api/versions': q => versionsFor(q.get('project')),
   async 'GET /api/version'(q) {
@@ -1103,11 +1075,20 @@ const api = {
   },
   async 'POST /api/push'(_, b) { await push(b.project, b); return { ok: true } },
   async 'POST /api/reveal'(_, b) {
-    const r = await run('/usr/bin/open', ['-R', await inside(b.path)])
+    let args
+    if (b.unit != null) {
+      const {dir,c,mode} = await unit(b.id,b.unit), raw = path.join(dir,'原片')
+      // 不分章节的视频第一次点「打开文件夹」才建「原片」。新建视频时不建，分了章节就用不上它。
+      if (!c.hasRaw && mode === 'single') await fsp.mkdir(raw).catch(e => { if (e.code !== 'EEXIST') throw e })
+      const target = await isDir(raw) ? raw : dir
+      if (await inside(path.relative(ROOT,target)) !== target) throw new Bad('目录已经变了',409)
+      args = [target]
+    } else args = ['-R',await inside(b.path)]
+    const r = await run('/usr/bin/open', args)
     if (!r.ok) throw new Bad('Finder 没打开：' + r.text, 500)
     return { ok: true }
   },
-  async 'POST /api/trash'(_, b) { // 只认网页上列出来的单个素材，剪辑工程、成片、大纲都不在里面
+  async 'POST /api/trash'(_, b) { // 只认网页上列出来的单个素材，剪辑工程、成片、文稿都不在里面
     const s = await scan(await getVideo(await load(), b.id))
     const f = [...s.loose, ...s.chapters.flatMap(c => [...c.raws, ...c.mats, ...c.loose])].find(f => f.path === b.path)
     if (!f) throw new Bad('这个素材不在了，刷新一下再看', 404)
@@ -1127,32 +1108,54 @@ const api = {
     })
   },
   async 'POST /api/new'(_, b) {
-    const folder = String(b.folder || '').normalize('NFD')
-    if (clean(folder) !== folder) throw new Bad('请检查文件夹名')
-    if (b.text != null || b.filename != null) checkImport(b)
-    if (!/^\d{1,2}-\d{1,2}(?!\d)/.test(folder) || folder.includes('..') || folder.length > 60) throw new Bad('文件夹名要以日期开头，比如 12-16')
-    const base = path.join(ROOT, folder)
-    return change(async (list, after) => {
-      if (await stat(base)) {
-        const trash = await load(TRASH), at = list.some(v => plain(v.folder) === plain(folder)) ? -1 : await dropped(trash, folder)
-        if (at < 0) throw new Bad(`${folder} 已经存在，换个名字`)
-        const [x] = trash.splice(at, 1), v = x.video // 那天的卡片删过、文件夹还在：放回来接着用
-        if (list.some(o => o.id === v.id)) throw new Bad(`${folder} 已经存在，换个名字`)
-        putBack(list, x)
-        const kept = b.text != null && !!(await outline(v)).doc // 里面已经有大纲，不拿新的盖掉
-        if (b.text != null && !kept) await createDoc(v, b)
-        after(() => save(TRASH, trash))
-        return { id: v.id, back: true, kept }
-      }
-      const old = list.find(v => v.id === folder || v.folder === folder)
-      if (old) throw new Bad(`《${old.title}》的记录已经用了 ${folder}，换个文件夹名，或者先在视频库删掉那条记录`)
-      await fsp.mkdir(base)
-      const v = { id: folder, title: folder, date: folder, folder }
-      if (b.text != null) await createDoc(v, b)
-      list.push(v)
-      return { id: folder }
+    let folder = validName(b.folder, true)
+    const base = path.join(ROOT,folder)
+    if (b.text != null || b.filename != null) throw new Bad('请刷新页面后再新建')
+    return change(async (list,after) => {
+      const old = list.find(v => plain(v.folder) === plain(folder) || plain(v.id) === plain(folder))
+      const exists = await fsp.lstat(base).catch(e => { if (e.code !== 'ENOENT') throw e })
+      if (exists && !exists.isDirectory()) throw new Bad('这个名字已被占用')
+      if (exists && b.mode !== 'register') throw new Bad('这个文件夹已经有了',409)
+      if (exists) {
+        folder = path.basename(await fsp.realpath(base))
+        if (old?.folder && plain(old.folder) === plain(folder)) return {id:old.id}
+        const trash = await load(TRASH), at = await dropped(trash,folder)
+        if (at >= 0) {
+          const [x] = trash.splice(at,1)
+          if (list.some(o => o.id === x.video.id)) throw new Bad('原来的编号已被占用',409)
+          putBack(list,x)
+          after(() => save(TRASH,trash))
+          return {id:x.video.id,back:true}
+        }
+      } else if (b.mode === 'register') throw new Bad('文件夹已经移走',404)
+      if (old) throw new Bad('这个名字已有记录，请换一个')
+      if (!exists) await fsp.mkdir(base)
+      const id = dated(folder) ? folder : crypto.randomUUID()
+      list.push({id,folder,title:folder,date:dated(folder)?folder:today()})
+      return {id}
     })
   },
+  'POST /api/chapter'(_,b) {
+    const name = validName(b.name)
+    return queued(async () => {
+      const v = await getVideo(await load(),b.id)
+      if (!v.folder || !await scan(v).then(x => x.exists)) throw new Bad('找不到视频目录',404)
+      const base = path.join(ROOT,v.folder)
+      const nums = (await dirs(base)).map(n => /^(\d+)[-_. ]\s*(.*)$/.exec(n)).filter(Boolean)
+      if (nums.some(m => plain(m[2]) === plain(name))) throw new Bad('已经有同名章节',409)
+      const next = Math.max(0,...nums.map(m => +m[1]))+1
+      if (!Number.isSafeInteger(next)) throw new Bad('编号太大了')
+      const folder = next+'-'+name, dir = path.join(base,folder)
+      try { await fsp.mkdir(dir) } catch (e) {
+        if (e.code === 'EEXIST') throw new Bad('这个名字已被占用',409)
+        throw e
+      }
+      await fsp.mkdir(path.join(dir,'原片'))
+      return {name:folder,path:path.relative(ROOT,dir)}
+    })
+  },
+  'GET /api/raw': q => rawInfo(q.get('id'),q.get('unit'),q.get('project')),
+  'POST /api/raw': (_,b) => queued(() => writeRaw(b)),
 }
 
 async function body(req, max = 4_000_000) {
@@ -1181,7 +1184,7 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': pic[1], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(await fsp.readFile(path.join(HERE, pic[0])))
     }
-    if (['/kit.js', '/music.js', '/player.js', '/markdown.js', '/outline.js', '/editor.js', '/vendor/codemirror.js'].includes(url.pathname) && req.method === 'GET') {
+    if (['/kit.js', '/music.js', '/player.js', '/raw.js'].includes(url.pathname) && req.method === 'GET') {
       const code = await fsp.readFile(path.join(HERE, url.pathname))
       res.writeHead(200, { 'Content-Type': KIT['.js'], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(code)

@@ -1,0 +1,244 @@
+// 原片只用媒体自身的时钟。意见与草稿跟着文件走，不依赖剪辑工程。
+const Raw = (() => {
+  const drafts = new Map(), pending = new WeakSet()
+  let current, serial = 0
+  const typing = e => e.isComposing || e.keyCode === 229
+  const tool = (icon,title,fn) => h('button', {title,'aria-label':title,onclick:attempt(fn)},ic(icon))
+  async function remove(d,c,n) {
+    const {token} = await writeRaw(d,c,'delete',{note:n.id,before:n.text})
+    await refresh(true,true)
+    toast('已删除评论',6000,{label:'撤销',run:attempt(async () => {
+      await writeRaw(d,c,'undo',{token})
+      await refresh(true,true)
+    })})
+  }
+  function missing(d,c) {
+    const lost = c.rawInfo.notes.filter(n => n.missing)
+    if (!lost.length) return null
+    return h('details.lost',null,h('summary',null,'原片未找到 · '+lost.length),lost.map(n =>
+      h('div',null,h('div.row',null,h('small.mute.grow',null,n.file+' · '+rawTime(n.at)),
+        h('button.btn.icon',{title:'删除',onclick:attempt(()=>remove(d,c,n))},ic('trash'))),h('p',null,n.text))))
+  }
+
+  function make(d,c,f,key) {
+    const id = ++serial
+    const video = h('video.raw.big',{preload:'metadata',playsinline:true,src:src(f.path)+'&t='+encodeURIComponent(key)})
+    const btn = (icon,title,fn,cls='') => h('button.p-btn'+cls,{type:'button',title,'aria-label':title,onclick:attempt(fn)},ic(icon))
+    const toggle = () => video.paused ? play() : video.pause()
+    const playBtn = btn('play','播放',toggle)
+    const time = h('span.p-time.num'), chip = h('span.n-at.num'), marks = h('div.p-marks')
+    const range = h('input',{type:'range',min:0,max:0,step:.01,value:0,'aria-label':'进度'})
+    const line = h('div.p-line',null,h('div.p-track',null,h('i.p-done')),h('i.p-knob'),range,marks)
+    const badge = h('span.raw-pill',{title:f.name},h('span',null,'原片 · '+f.name))
+    const box = h('textarea',{'data-raw-input':true,rows:1,maxlength:4000,placeholder:'写原片评论…','aria-label':'原片评论'})
+    const go = btn('arrow-right','发送',send,'.go')
+    const say = h('div.p-say',null,chip,box,go)
+    const vol = h('input',{type:'range',min:0,max:1,step:.05,'aria-label':'音量'})
+    const mute = btn('volume-2','静音',() => { video.muted = !video.muted; if (!video.muted && !video.volume) video.volume=.5 })
+    const rates = [1,1.25,1.5,2,.5]
+    const speed = h('button.p-speed.num',{title:'倍速',onclick:() => {
+      video.playbackRate = rates[(rates.indexOf(video.playbackRate)+1)%rates.length]
+      speed.textContent = video.playbackRate+'×'
+    }},'1×')
+    const full = btn('maximize','全屏',() => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen())
+    const bar = h('div.p-bar',null,line,h('div.p-row',null,playBtn,
+      btn('back-10','退 10 秒',()=>seek(video.currentTime-10),'.skip'),btn('ahead-10','进 10 秒',()=>seek(video.currentTime+10),'.skip'),
+      h('span.p-vol',null,mute,vol),time,badge,h('div.p-mid',null,say),speed,full))
+    const stage = h('div.p-box.bars',{onclick:toggle},video,f.kind === 'audio' && ic('music'))
+    const root = h('section.player.raw-player',{'data-keep':'raw-'+id,'aria-label':'原片'},stage,bar)
+    const scroll = h('div.n-scroll',{'data-scroll':true})
+    const panel = h('div.n-list.panel',{'data-keep':'raw-notes-'+id},scroll)
+    let notes = [], signature, editing, sending = false, dragging = false, chosen
+    const duration = () => Number.isFinite(video.duration) ? video.duration : 0
+    const second = () => Math.floor(video.currentTime)
+    let draft = drafts.get(key) || {text:'',at:0}
+    box.value = draft.text
+    function play() {
+      document.querySelectorAll('video,audio').forEach(m => { if (m !== video) m.pause() })
+      video.play().catch(() => {})
+    }
+    function seek(at) {
+      if (duration()) video.currentTime = Math.max(0,Math.min(at,duration()))
+      tick()
+    }
+    function tick() {
+      const t = video.currentTime, end = duration()
+      const label = rawTime(t)+' / '+rawTime(end)
+      if (time.textContent !== label) time.replaceChildren(h('b',null,rawTime(t)),' / '+rawTime(end))
+      range.max = end
+      range.value = t
+      line.style.setProperty('--at',end ? t/end : 0)
+      const at = '原片 · '+rawTime(draft.text ? draft.at : second())
+      if (chip.textContent !== at) chip.textContent = at
+      go.disabled = sending || pending.has(draft) || box.disabled || !end || !box.value.trim()
+    }
+    function face(button,icon,title) {
+      button.title = title
+      button.setAttribute('aria-label',title)
+      button.replaceChildren(ic(icon))
+    }
+    function volume() {
+      const level = video.muted ? 0 : video.volume
+      vol.value = level
+      vol.style.setProperty('--p',level*100+'%')
+      face(mute,level?'volume-2':'volume-x',level?'静音':'打开声音')
+    }
+    vol.oninput = () => {video.volume = +vol.value; video.muted = !video.volume}
+    video.onvolumechange = volume
+    video.volume = Number(localStorage.volume ?? 1)
+    video.onpause = () => face(playBtn,'play','播放')
+    video.onplay = () => face(playBtn,'pause','暂停')
+    video.ontimeupdate = tick
+    video.ondurationchange = () => {tick(); markers()}
+    video.onloadedmetadata = () => {
+      // 只预载元数据时，WebKit 要定位一次才会解出开头的画面。
+      box.disabled = false
+      if (draft.text || video.readyState === 1) seek(draft.text ? draft.at : 0)
+      tick()
+    }
+    video.onerror = () => {
+      video.pause()
+      box.disabled = go.disabled = true
+      range.disabled = playBtn.disabled = true
+      stage.onclick = null
+      stage.replaceChildren(h('div.p-missing',null,'浏览器无法播放',h('button.btn',{onclick:reveal(f.path)},ic('folder'),'在访达显示')))
+    }
+    range.onpointerdown = e => {dragging = true; video.pause(); range.setPointerCapture(e.pointerId)}
+    range.onlostpointercapture = range.onpointercancel = range.onpointerup = range.onblur = () => {dragging=false}
+    range.oninput = () => {video.pause(); seek(+range.value)}
+    root.onfullscreenchange = () => document.fullscreenElement ? face(full,'minimize','退出全屏') : face(full,'maximize','全屏')
+    root.onmousedown = e => { if (e.target.closest('button')) e.preventDefault() }
+    box.disabled = !video.readyState
+    box.onfocus = () => video.pause()
+    box.oninput = () => {
+      video.pause()
+      draft = {at:draft.text ? draft.at : second(), text:box.value}
+      if (draft.text) drafts.set(key,draft)
+      else drafts.delete(key)
+      tick()
+    }
+    box.onkeydown = e => {
+      if (typing(e)) return
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go.click() }
+      if (e.key === 'Escape') box.blur()
+    }
+    async function send() {
+      if (go.disabled || pending.has(draft)) return
+      sending = go.disabled = true
+      box.readOnly = true
+      const sent = draft
+      pending.add(sent)
+      try {
+        const {id} = await writeRaw(d,c,'add',{file:f.name,fileId:f.fileId,size:f.size,mtimeMs:f.mtimeMs,at:draft.at,text:draft.text})
+        if (drafts.get(key) === sent) {
+          drafts.delete(key)
+          if (current?.key===key) current.clear()
+        }
+        chosen = id
+        await refresh(true,true)
+        if (root.isConnected) show(id)
+      } finally {
+        pending.delete(sent)
+        sending = box.readOnly = false
+        if (current?.key===key) current.tick()
+      }
+    }
+    function show(id) {
+      for (const el of scroll.querySelectorAll('li')) {
+        el.classList.toggle('on',el.dataset.note === id)
+        if (el.dataset.note !== id) continue
+        const a = el.getBoundingClientRect(), b = scroll.getBoundingClientRect()
+        if (a.top < b.top || a.bottom > b.bottom) scroll.scrollTop += a.top-b.top-4
+      }
+    }
+    function jump(n) {
+      video.pause()
+      seek(n.at)
+      show(chosen = n.id)
+    }
+    function markers() {
+      const groups = new Map()
+      for (const n of notes) {
+        if (!groups.has(n.at)) groups.set(n.at,[])
+        groups.get(n.at).push(n)
+      }
+      marks.replaceChildren(...(duration() ? [...groups].map(([at,group]) =>
+        h('button'+(group.length>1?'.many':''),{title:rawTime(at),'data-raw-at':at,style:'--x:'+Math.min(1,at/duration()),
+          onclick:()=>jump(group[(group.findIndex(n=>n.id===chosen)+1)%group.length])})) : []))
+    }
+    function edit(n,body) {
+      if (editing) return
+      const field = editing = h('textarea',{rows:2,maxlength:4000,'aria-label':'改文字'},n.text)
+      body.replaceWith(field)
+      field.focus({preventScroll:true})
+      function close() { field.onblur=null; editing=null; field.replaceWith(body) }
+      const save = attempt(async () => {
+        if (field.readOnly) return
+        const text = field.value.trim()
+        if (!text || text === n.text) return close()
+        field.readOnly = true
+        try {
+          await writeRaw(d,c,'edit',{note:n.id,before:n.text,text})
+          close()
+          await refresh(true,true)
+        } finally { field.readOnly = false }
+      })
+      field.onblur = save
+      field.onkeydown = e => {
+        if (typing(e) || field.readOnly) return
+        if (e.key==='Escape') close()
+        if (e.key==='Enter' && !e.shiftKey) {e.preventDefault(); save()}
+      }
+    }
+    function card(n) {
+      const body = h('p',null,n.text)
+      return h('li.here',{'data-note':n.id,onclick:e => {if (!e.target.closest('button,textarea')) jump(n)}},
+        h('div.n-top',null,h('button.n-at.num',{'data-raw-at':n.at,onclick:()=>jump(n)},rawTime(n.at)),h('span.grow'),
+          h('span.n-tools',null,tool('pencil','改文字',()=>edit(n,body)),tool('trash','删除',()=>remove(d,c,n)))),body)
+    }
+    function sync(c,p,choose) {
+      badge.querySelector('button')?.remove()
+      const latest = p?.versions?.[0]
+      if (latest) badge.append(h('button',{onclick:()=>choose(null,latest.v)},'回 '+(latest.v==='unsaved'?'未存':V(latest.v))))
+      const sig = JSON.stringify(c.rawInfo.notes)
+      if (signature !== sig && !editing) {
+        signature = sig
+        notes = c.rawInfo.notes.filter(n=>!n.missing && n.file===f.name).sort((a,b)=>a.at-b.at)
+        const y = scroll.scrollTop, lost = missing(d,c)
+        scroll.replaceChildren(notes.length ? h('ol',null,notes.map(card)) : h('p.side-empty.mute.small',null,'还没有评论'))
+        if (lost) scroll.append(lost)
+        scroll.scrollTop = y
+        markers()
+      }
+      const count = notes.length
+      return h('aside.side-col.raw-side',{'data-tab':'raw','data-ck':key},
+        h('div.side-head',null,h('h3.grow',null,'原片评论 ',h('span.raw-count.num',null,count)),
+          h('button.side-toggle',{onclick:toggleSide},ic('panel-right'))),
+        h('nav.side-mini',null,h('button',{onclick:toggleSide,title:'展开原片评论'},ic('message-circle'),h('span.num',null,count))),
+        h('div.side-body',null,h('div.side-pane',{'data-pane':'raw'},panel.isConnected ? placeholder(panel) : panel)))
+    }
+    tick(); volume()
+    const clear = () => { draft = {text:'',at:0}; box.value = ''; tick() }
+    return {root,key,play,toggle,box,video,sync,clear,tick,busy:()=>editing || sending || dragging || document.activeElement===box || document.fullscreenElement===root}
+  }
+  function placeholder(el) {return h('div',{'data-keep':el.dataset.keep,'data-same':true})}
+  document.addEventListener('keydown',e => {
+    if (!current?.root.isConnected || typing(e) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey ||
+        e.target.closest?.('input,textarea,button,select,a,summary,[contenteditable]') || $('dialog[open],#menu:popover-open') ||
+        [...document.querySelectorAll('video,audio')].some(m=>m!==current.video && !m.paused)) return
+    if (e.key===' ' || e.code==='KeyC') {
+      e.preventDefault()
+      if (!e.repeat) e.key===' ' ? current.toggle() : current.box.focus({preventScroll:true})
+    }
+  })
+  return {
+    mount(d,c,f,p,choose) {
+      const key = JSON.stringify([d.id,c.name,f.path,f.fileId,f.size,f.mtimeMs])
+      if (!current?.root.isConnected || current.key!==key) current = make(d,c,f,key)
+      return [current.root.isConnected ? placeholder(current.root) : current.root,current.sync(c,p,choose)]
+    },
+    play:()=>current?.play(),
+    busy:()=>current?.root.isConnected && current.busy(),
+    missing,
+  }
+})()
