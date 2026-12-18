@@ -1,0 +1,8 @@
+{
+  "productName": "CuTable",
+  "version": "0.1.0",
+  "identifier": "local.cutable",
+  "build": { "frontendDist": "ui" },
+  "app": { "windows": [] },
+  "bundle": { "active": false, "icon": ["../logo/cutable-icon/128x128@2x.png", "../logo/cutable-icon/icon.icns"] }
+}

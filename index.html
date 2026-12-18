@@ -338,7 +338,7 @@ main:has(>.desk.has-side){padding-bottom:20px} /* 右列正好到窗口底，下
 .wc-prompt{white-space:pre-wrap;cursor:pointer}.expanded .wc-prompt{cursor:text}.wc-prompt p+p{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
 .wc-tl,.wc-whole,.wc{grid-template-columns:minmax(0,1fr)}
 .change-time:disabled{cursor:default}.change-time:hover:enabled{border-color:var(--ink)}
-.old-pill{align-self:center;flex:none}
+.old-pill{align-self:flex-start;margin-top:5px;flex:none}
 .player:fullscreen .old-pill{background:#473d19;color:#ffe24d;border-color:#766632}
 .p-version{position:absolute;top:18px;left:18px;z-index:3;padding:4px 12px;border-radius:10px;background:rgb(0 0 0/.75);color:white}
 .p-missing{display:grid;align-content:center;justify-items:center;gap:12px;aspect-ratio:16/9;width:100%;background:var(--panel);color:var(--mute)}
@@ -588,7 +588,7 @@ input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:9px;ba
 input[type=range]::-webkit-slider-thumb{appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;border:2px solid var(--ink);background:var(--marker);transition:transform .35s var(--pop)}
 input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2)}
 /* 样子控件：默认竖着排；放它的地方够宽（.optbox ≥ 700px）就横过来 */
-.optbox{container-type:inline-size scroll-state}
+.optbox{container-type:inline-size;container-type:inline-size scroll-state}
 .opts{display:grid;gap:18px}.opts h3{margin-bottom:8px}.opts h3 small{font-family:system-ui,sans-serif}.opts .seg{width:max-content;max-width:100%}
 .opts .row,.opts .tick{font-size:14.5px}.o-bg .row{margin-top:10px;gap:6px 20px}.o-scene{display:grid;justify-items:start;gap:10px}.o-scene h3{margin:0}.o-end{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .o-side .seg{width:100%}.o-side .seg button{flex:1}.picks:not([hidden]){margin-top:12px;padding-top:12px;border-top:1px dashed var(--line2)}
@@ -694,7 +694,7 @@ dialog:has(.entry):not(:has(textarea)){width:min(400px,calc(100vw - 32px))}
 .raw-player video.raw{width:100%;height:100%;margin:0;max-height:none;border-radius:0;object-fit:contain;cursor:pointer}
 .raw-player .p-box>.ic{position:absolute;width:60px;height:60px;color:white;pointer-events:none}
 .raw-pill,.raw-side .n-at,.raw-count,:root .player.raw-player .p-say .n-at.num{background:var(--t-editing);color:var(--blue)}
-.raw-pill{display:flex;flex:none;align-self:center;max-width:min(24%,238px);border-radius:99px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 24%,transparent);margin-left:8px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap}
+.raw-pill{display:flex;flex:none;align-self:flex-start;margin-top:5px;max-width:min(24%,238px);border-radius:99px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 24%,transparent);margin-left:8px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap}
 .raw-pill span{min-width:0;overflow:hidden;text-overflow:ellipsis}.raw-pill button{flex:none;border:0;border-left:1px solid currentColor;margin-left:7px;padding:0 0 0 6px;background:none;color:inherit}
 .raw-player .p-marks button{background:var(--blue);pointer-events:auto;z-index:1}.raw-player .p-marks button:hover{scale:1.4}
 .raw-side .side-head{display:flex;align-items:center;min-height:54px;padding-inline:20px}.raw-side h3{display:inline-flex;align-items:center;gap:6px;font-size:16px;margin-left:0}
@@ -716,7 +716,7 @@ dialog:has(.entry):not(:has(textarea)){width:min(400px,calc(100vw - 32px))}
 }
 @container bar (width < 610px){
   .raw-player .p-row::after{content:"";flex:1 0 100%;height:0;order:1}
-  .raw-player .raw-pill{order:2;max-width:calc(100% - 92px);margin:2px auto 2px 4px}
+  .raw-player .raw-pill{order:2;align-self:center;max-width:calc(100% - 92px);margin:2px auto 2px 4px}
   .raw-player .p-speed{order:3;margin-left:0}
   .raw-player .p-row>.p-btn:last-child{order:4}
   .raw-player .p-say{flex-wrap:nowrap}.raw-player .p-say textarea{order:0;flex:1 1 auto}
@@ -736,6 +736,70 @@ dialog:has(.entry):not(:has(textarea)){width:min(400px,calc(100vw - 32px))}
   .ch-bar .rail-link{max-width:60px;white-space:nowrap;overflow:hidden;justify-content:flex-start}
   .raw-player .p-vol input{display:none}.raw-player .p-row{align-items:center}
 }
+/* 桌面 app 专用（网页版 /api/app 返回 404，不加 data-app，以下代码不生效） */
+:root[data-app] .bar{pointer-events:auto}
+:root[data-app]:not([data-app-fs]) .bar .title{margin-left:58px;max-width:calc(100% - 58px)}
+@media(min-width:761px) and (max-width:920px){
+  :root[data-app] .bar{gap:8px 10px}
+  :root[data-app] .tabs a{padding:6px 12px;font-size:14px}
+  :root[data-app] .tools{margin-left:4px;padding-left:4px}
+  :root[data-app] .switch,:root[data-app] .bar .title h1{font-size:20px;padding:4px 6px}
+}
+@media(max-width:760px){
+  :root[data-app]:not([data-app-fs]) .bar .title:not(:has(>h1)){margin-left:0;max-width:calc(100% + 10px)}
+  :root[data-app]:not([data-app-fs]) .bar .title:has(>h1){margin-left:70px;max-width:calc(100% - 70px)}
+}
+@media(max-height:700px){
+  :root[data-app] .wide main{margin-top:10px}
+  :root[data-app] .desk.review{--tall:calc(100vh - 252px);gap:8px}
+  :root[data-app] .desk-main.fit>:is(.player,.below-wrap){max-width:none}
+  :root[data-app] .desk .player:not(:fullscreen) .p-box{max-height:max(180px,var(--tall));grid-template-rows:minmax(0,1fr);overflow:hidden;background:#090b10}
+  :root[data-app] .desk .player:not(.raw-player,:fullscreen) .p-box{max-height:max(200px,calc(var(--tall) + 38px))}
+  :root[data-app] .raw-player:not(:fullscreen) video.raw{position:absolute;inset:0;min-width:0;min-height:0}
+  :root[data-app] .p-bar{position:relative;z-index:1}
+}
+@media(max-width:959px) and (max-height:700px){
+  :root[data-app] .ver-col:has(>p){display:none}
+  :root[data-app] .desk.review:has(.v2-list,.app-v2-miss){--tall:calc(100vh - 300px)}
+}
+:root[data-app] .app-screen{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:24px;background:radial-gradient(circle,var(--dot) 1.1px,transparent 1.6px) 0 0/24px 24px var(--bg)}
+:root[data-app] .app-drag-top{position:fixed;inset:0 0 auto;height:64px;z-index:61;pointer-events:auto}
+:root[data-app] .app-screen .blank{width:min(420px,100%);padding:44px 32px;gap:14px;background:color-mix(in srgb,var(--panel) 84%,transparent);box-shadow:var(--s1)}
+:root[data-app] .app-screen .blank.solid{border-style:solid;border-color:var(--line);background:var(--panel);box-shadow:var(--s2)}
+:root[data-app] .app-screen .blank[data-drag-over=ok]{border-color:var(--blue)}
+:root[data-app] .app-screen .blank[data-drag-over=no]{border-color:var(--bad)}
+:root[data-app] .app-logo{width:56px;height:56px;border-radius:14px;object-fit:contain}
+:root[data-app] .app-screen h2{font-size:21px;color:var(--ink)}
+:root[data-app] .app-err{min-height:22px;font-size:13.5px;color:var(--bad);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px}
+:root[data-app] .app-err:empty{display:none}
+:root[data-app] .app-screen .app-err{display:flex}
+:root[data-app] .app-acts{display:flex;align-items:center;gap:10px;margin-top:4px}
+:root[data-app] .app-settings .app-folder-row{display:flex;align-items:center;gap:8px}
+:root[data-app] .app-settings .app-folder-box{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:38px;padding:6px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);font-size:14px}
+:root[data-app] .app-settings .app-folder-box span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+:root[data-app] .app-settings .app-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+:root[data-app] .app-settings .app-tool{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+:root[data-app] .app-settings .app-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--orange)}
+:root[data-app] .app-settings .app-tool[data-ok] .app-dot{background:var(--green)}
+:root[data-app] .app-settings .app-tools .link{margin-left:auto;font-size:12.5px}
+:root[data-app] .app-settings .app-err{justify-content:flex-start;min-height:0}
+:root[data-app] .app-v2-miss{width:calc(100% - 16px);margin:auto 8px 10px;padding:24px 12px;gap:10px;border-radius:14px}
+:root[data-app] .app-v2-miss p{font-size:13.5px}
+@media(max-width:959px){:root[data-app] .app-v2-miss{width:100%;margin:0;padding:6px 12px;display:flex;align-items:center;justify-content:space-between;border:0;background:none}}
+:root[data-app] .app-drop-ring{position:fixed;inset:6px;z-index:70;border:2px solid var(--blue);border-radius:14px;pointer-events:none}
+:root[data-app] .app-drop-ring[data-reject]{border-color:var(--line2)}
+:root[data-app] .app-drop-pill{position:fixed;left:50%;bottom:26px;translate:-50% 0;z-index:71;display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:15px;background:#151922;color:#fff;font-size:14px;font-weight:500;box-shadow:var(--s3);pointer-events:none;white-space:nowrap}
+:root[data-app][data-theme=dark] .app-drop-pill{background:#2a3140;box-shadow:0 0 0 1px var(--line2),var(--s3)}
+:root[data-app] .app-drop-pill i{width:8px;height:8px;border-radius:50%;background:var(--blue);flex:none}
+:root[data-app] .app-drop-pill[data-reject] i{background:var(--faint)}
+:root[data-app] .app-copy{position:fixed;right:24px;bottom:24px;z-index:50;width:min(280px,calc(100vw - 32px));padding:12px 14px;border-radius:15px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--s3);display:grid;gap:9px;font-size:13.5px;transition:bottom .16s}
+:root[data-app] body:has(#toast:popover-open) .app-copy{bottom:84px}
+:root[data-app] .app-copy-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+:root[data-app] .app-copy-top strong{font-weight:600;color:var(--ink)}
+:root[data-app] .app-copy-top button{border:0;background:none;padding:2px 6px;border-radius:7px;color:var(--mute);font-size:12.5px}
+:root[data-app] .app-copy-top button:hover{background:var(--soft);color:var(--ink)}
+:root[data-app] .app-copy-track{height:3px;border-radius:99px;background:var(--line);overflow:hidden}
+:root[data-app] .app-copy-track i{display:block;height:100%;width:0;background:var(--blue);border-radius:99px;transition:width .18s linear}
 </style>
 </head>
 <body>
@@ -769,7 +833,8 @@ async function call(url, data) {
   try { r = await fetch(url, data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : undefined) }
   catch { throw new Error(OFFLINE) }
   const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw Object.assign(new Error(j.error || '出错了'), { code: r.status })
+  if (r.status === 503 && appState && !url.startsWith('/api/app')) syncApp(false)
+  if (!r.ok) throw Object.assign(new Error(j.error || '出错了'), { code: r.status, data: j })
   return j
 }
 const OFFLINE = '连不上工作台服务'
@@ -1261,7 +1326,9 @@ function historyCard(p, back) {
   }))
   return h('aside.ver-col.panel', null,
     h('div.ver-head', null, h('h3', null, '版本'), h('span.mute.num', null, saved.length || '')),
-    versions.length ? list : h('p.small.mute', null, '还没有版本'))
+    versions.length ? list : toolMissing('v2')
+      ? h('div.blank.app-v2-miss', { 'data-app-missing': 'v2' }, h('p', null, '找不到 v2'), h('button.btn', { type: 'button', style: 'min-height:32px;padding:4px 11px;font-size:13px', 'data-app-recheck-v2': true, onclick: attempt(() => recheckTools()) }, '再检查'))
+      : h('p.small.mute', null, '还没有版本'))
 }
 
 function operations(d, p, pick) {
@@ -1273,11 +1340,12 @@ function operations(d, p, pick) {
     : p.unsaved ? h('span.warn', null, '有成片未存版本')
     : p.uploaded ? h('span.ok-tag', null, ic('check'), vnum(p.pushed) + Number(p.pushed.endsWith('+')) > vnum(p.version) ? '线上有更新的版本' : '已上传')
     : p.online && p.pushed ? '线上 ' + V(p.pushed)
-    : p.checkFailed ? '没连上 V2 Video' : ''
+    : p.checkFailed ? '没连上 V2 Video'
+    : toolMissing('v2') ? h('span.mute', { 'data-app-missing': 'v2-act' }, '未找到 v2') : ''
   return h('div.act-row', null, pick, h('span.v2-tag', null, info), h('span.grow'),
     p.url && h('a.v2-ic', { ...out(p.url), title:'去 V2 Video', 'aria-label':'去 V2 Video' }, ic('external-link')),
     h('button.v2-ic', { type:'button', title:'在访达显示', 'aria-label':'在访达显示', onclick:reveal(p.final?.path || p.path) }, ic('folder')),
-    need && h('button.btn.hot', {disabled:running, title:'上传 ' + V(p.version) + ' 到 V2 Video', onclick:attempt(() => confirmPush(p))},
+    need && h('button.btn.hot', {disabled:running || toolMissing('v2'), title:'上传 ' + V(p.version) + ' 到 V2 Video', onclick:attempt(() => confirmPush(p))},
       ic('upload'), '上传 ' + V(p.version)))
 }
 
@@ -1375,7 +1443,7 @@ function rawList(d, list, warn, source) { // warn：删之前要提醒的话
       slot.append(...[wait, m].filter(Boolean))
     }
     return h('div', {class:active?'playing':''}, h('div.row', null,
-      h('button.name', { title:f.name, onclick:toggle, 'data-raw':playable && f.name, 'aria-current':active && 'true' }, h('span.mini', null, ic({ video: 'play', audio: 'music', image: 'image', folder: 'folder' }[f.kind] || 'file'), (f.kind === 'video' || f.kind === 'image') && bg(f.path, f.mtime)), h('span', null, f.name)),
+      h('button.name', { title:f.name, onclick:toggle, 'data-raw':playable && f.name, 'aria-current':active && 'true' }, h('span.mini', null, ic(f.kind === 'video' && toolMissing('ffmpeg') ? 'film' : ({ video: 'play', audio: 'music', image: 'image', folder: 'folder' }[f.kind] || 'file')), (f.kind === 'image' || f.kind === 'video' && !toolMissing('ffmpeg')) && bg(f.path, f.mtime)), h('span', null, f.name)),
       !!count && h('span.raw-count.num',null,count),
       h('span.mute.small.num.nowrap', null, f.kind === 'folder' ? '文件夹' : gb(f.size)),
       f.kind !== 'folder' && h('button.btn.icon.del', { title: '删除', 'aria-label': `删除 ${f.name}`, onclick: attempt(() => trash(d, f, warn, slot)) }, ic('trash')),
@@ -1650,6 +1718,7 @@ async function fetchPage() {
   return { d, put: () => list = d }
 }
 async function refresh(force, pickedProject = false) {
+  if (appState && appState.state !== 'ready') return
   if (loading && !force || route().page === 'kit') return // 上一次还没回来就不再问，免得一直互相作废
   const my = ++seq
   try {
@@ -1661,6 +1730,7 @@ async function refresh(force, pickedProject = false) {
     if (force || s !== sig || late) { sig = s; paint(pickedProject) }
   } catch (e) {
     if (my !== seq) return
+    if (e.code === 503 && appState) return
     if (e.code !== 404) return toast(e.message, e.message === OFFLINE ? 0 : 7000)
     if (busy()) return // 在别处删了，这边还在看或在写：等停下来再换
     route().page === 'desk' ? leave() : failed(e)
@@ -1679,6 +1749,7 @@ function leave() { // 这支已经不在视频库了：换到手上正在做的�
   return visit()
 }
 async function visit() {
+  if (appState && appState.state !== 'ready') return
   watching = null
   if (pendingEdits.size) { await flushEdits(); pendingEdits.clear() }
   const my = ++seq // 放在最前面：连着点几下，只认最后一下
@@ -1692,6 +1763,7 @@ async function visit() {
   }
   picking = false; picked.clear()
   document.querySelectorAll('video,audio').forEach(m => m.pause())
+  if ($('#dlg').open) $('#dlg').close()
   try {
     // 手上有数据就先换页，再悄悄更新；没有就等拿到再换，中间不闪空白
     const ready = r.page === 'kit' ? false : r.page === 'desk' && r.id ? one?.id === r.id && list : list
@@ -1709,14 +1781,376 @@ async function visit() {
     if (ready) refresh()
   } catch (e) {
     if (my !== seq) return
+    if (e.code === 503 && appState) return
     if (e.code === 404 && r.page === 'desk' && !sure) return leave()
     failed(e)
   }
 }
+// ---------- 桌面 app（CuTable）专用界面；网页版 /api/app 返回 404 时完全不启用 ----------
+let appState = null, appSyncing = false, appSyncAt = 0, appBound = false, webTimer = null, appScreen = null, appDragTop = null, mountedLib = null
+let dropRing = null, dropPill = null, copyCard = null, activeTask = null, stashedDlg = null
+const seenMissing = new Set()
+const toolMissing = k => appState?.state === 'ready' && appState.tools?.[k] === false
+
+function bindApp() {
+  if (appBound) return
+  appBound = true
+  bar.querySelector('.tools').append(
+    h('button.btn.icon', { type: 'button', 'data-app-settings': true, 'aria-label': '设置', title: '设置 (⌘,)', onclick: openSettings }, ic('settings')))
+  dropRing = h('div.app-drop-ring', { hidden: true, 'data-app-drop-ring': true })
+  dropPill = h('div.app-drop-pill', { hidden: true, 'data-app-drop-pill': true }, h('i'), h('span'))
+  copyCard = h('div.app-copy', { hidden: true, 'data-app-copy': true },
+    h('div.app-copy-top', null, h('strong.num', { 'data-app-copy-text': true }), h('button', { type: 'button', 'data-app-copy-cancel': true, onclick: attempt(cancelImport) }, '取消')),
+    h('div.app-copy-track', null, h('i', { 'data-app-copy-bar': true })))
+  document.body.append(dropRing, dropPill, copyCard)
+  document.addEventListener('mousedown', e => {
+    if (e.button !== 0 || e.ctrlKey || e.defaultPrevented || !appState || document.fullscreenElement || document.documentElement.hasAttribute('data-app-fs')) return
+    if (e.target.closest('button, a, input, select, textarea, label, summary, [popovertarget], .wc-prompt, .pill, .corner, .switch, .menu, dialog, [data-app-screen] .blank')) return
+    if (e.target.closest('.bar, [data-app-drag]') || e.clientY <= 14 && !e.target.closest('.player, .ver-col, .side-col, .ch-bar'))
+      fetch('/api/app/drag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {})
+  })
+  addEventListener('cutable:settings', () => { if (appState?.state === 'ready') openSettings() })
+  addEventListener('cutable:fullscreen', e => {
+    document.documentElement.toggleAttribute('data-app-fs', !!e.detail?.fullscreen)
+  })
+  addEventListener('cutable:drag', e => handleAppDrag(e.detail || {}))
+}
+
+function noteMissingTools(tools) {
+  if (!tools) return
+  for (const k of ['v2', 'ffmpeg']) {
+    if (tools[k] === false && !seenMissing.has(k)) {
+      seenMissing.add(k)
+      if (!$('#toast').matches(':popover-open')) toast(`找不到 ${k}`, 4000, { label: '设置', run: openSettings })
+    }
+  }
+}
+
+function renderAppScreen() {
+  const st = appState?.state, dlg = $('#dlg')
+  if (st !== 'pick' && st !== 'web') {
+    appScreen?.remove(); appScreen = null
+    appDragTop?.remove(); appDragTop = null
+    if (stashedDlg && !dlg.open) {
+      const { nodes, onclose } = stashedDlg; stashedDlg = null
+      dlg.replaceChildren(...nodes); dlg.onclose = onclose
+      try { dlg.showModal() } catch {}
+    }
+    return
+  }
+  document.querySelectorAll('video,audio').forEach(m => m.pause())
+  if (dlg.open) {
+    if (st === 'web' && !stashedDlg && !dlg.querySelector('[data-app-settings-dialog]')) {
+      stashedDlg = { nodes: [...dlg.childNodes], onclose: dlg.onclose }
+      dlg.onclose = null; dlg.close()
+    } else dlg.close()
+  }
+  if (appScreen?.dataset.appScreen === st) return
+  appScreen?.remove(); appDragTop?.remove()
+  appDragTop = h('div.app-drag-top', { 'data-app-drag': true })
+  if (st === 'pick') {
+    const err = h('div.app-err', { 'data-app-pick-error': true, role: 'alert' })
+    const btn = h('button.btn.hot.big', { type: 'button', 'data-app-pick-btn': true, onclick: () => runPick({}, btn, err) }, ic('folder-open'), '选文件夹')
+    appScreen = h('div.app-screen', { 'data-app-screen': 'pick' },
+      h('div.blank', { 'data-app-pick-card': true },
+        h('img.app-logo', { src: '/logo.png', alt: 'CuTable' }),
+        h('h2', null, '选「视频素材」文件夹'), btn, err))
+  } else {
+    const btn = h('button.btn.hot.big', { type: 'button', 'data-app-recheck': true, onclick: async () => { btn.disabled = true; try { await syncApp() } finally { btn.disabled = false } } }, '再检查')
+    const quit = h('button.btn.big', { type: 'button', 'data-app-quit': true, onclick: () => fetch('/api/app/quit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => window.close()) }, '退出')
+    appScreen = h('div.app-screen', { 'data-app-screen': 'web' },
+      h('div.blank.solid', { 'data-app-web-card': true },
+        h('img.app-logo', { src: '/logo.png', alt: 'CuTable' }),
+        h('h2', null, '网页版正开着'),
+        h('div.app-acts', null, btn, quit)))
+  }
+  document.body.append(appScreen, appDragTop)
+}
+
+function reloadLibrary(msg) {
+  try {
+    localStorage.removeItem('last')
+    if (msg) sessionStorage.setItem('cutable:toast', msg)
+  } catch {}
+  location.replace('#/lib')
+  location.reload()
+}
+
+function applyApp(data) {
+  const prev = appState?.state
+  appState = data
+  document.documentElement.dataset.app = data.state
+  bindApp()
+  renderAppScreen()
+  if (data.state === 'web') {
+    if (!webTimer) webTimer = setInterval(() => syncApp(true), 2000)
+    return
+  }
+  clearInterval(webTimer); webTimer = null
+  if (data.state === 'ready') {
+    if (mountedLib && data.libraryId && mountedLib !== data.libraryId) return reloadLibrary()
+    if (data.libraryId) mountedLib = data.libraryId
+    noteMissingTools(data.tools)
+    if (prev === 'web') { (list || one) ? refresh() : visit() }
+  }
+}
+
+async function probeApp(left = 2) {
+  try {
+    const r = await fetch('/api/app', { signal: AbortSignal.timeout(4000) })
+    if (r.status === 404) return
+    if (!r.ok) { if (left > 0) setTimeout(() => probeApp(left - 1), 1500); return }
+    const j = await r.json().catch(() => null)
+    if (j?.app) applyApp(j)
+    try {
+      const msg = sessionStorage.getItem('cutable:toast')
+      if (msg) { sessionStorage.removeItem('cutable:toast'); toast(msg) }
+    } catch {}
+  } catch { if (left > 0) setTimeout(() => probeApp(left - 1), 1500) }
+}
+
+async function syncApp(force = true) {
+  if (!appState || appSyncing) return
+  if (!force && Date.now() - appSyncAt < 1500) return
+  appSyncing = true
+  appSyncAt = Date.now()
+  try {
+    const r = await fetch('/api/app', { signal: AbortSignal.timeout(4000) })
+    if (!r.ok) return
+    const j = await r.json().catch(() => null)
+    if (j?.app) applyApp(j)
+  } catch {} finally { appSyncing = false }
+}
+
+async function runPick(payload, btn, err, onSuccess) {
+  if (btn) btn.disabled = true
+  err.replaceChildren()
+  try {
+    const r = await call('/api/app/pick', payload)
+    if (r.cancelled) return
+    if (onSuccess) return onSuccess(r)
+    applyApp(r)
+    one = list = null; await visit()
+  } catch (e) {
+    if (e.code === 409 && e.data?.confirm) {
+      err.replaceChildren(
+        h('span', null, e.message || '这里不像视频素材文件夹'),
+        h('button.link', { type: 'button', 'data-app-pick-confirm': true, onclick: () => runPick({ ...(payload.ticket ? { ticket: payload.ticket } : {}), ...(e.data.ticket ? { ticket: e.data.ticket } : {}), confirm: true }, btn, err, onSuccess) }, '仍要使用'))
+    } else {
+      err.textContent = e.message || '打不开这个文件夹'
+    }
+  } finally { if (btn) btn.disabled = false }
+}
+
+async function recheckTools(row) {
+  const tools = await call('/api/app/tools', {})
+  if (!appState) return
+  appState.tools = tools
+  if (row) renderToolRow(row)
+  if (appState.state === 'ready' && (one || list)) paint(true)
+}
+
+function renderToolRow(row) {
+  const items = ['v2', 'ffmpeg'].map(k => {
+    const ok = appState?.tools?.[k] !== false
+    return h('span.app-tool', { 'data-app-tool': k, 'data-ok': ok || null }, h('i.app-dot'), `${k} ${ok ? '可用' : '未找到'}`)
+  })
+  row.replaceChildren(...items, h('button.link', { type: 'button', 'data-app-recheck-tools': true, onclick: attempt(() => recheckTools(row)) }, '重新检测'))
+}
+
+function openSettings() {
+  if (!appState || appState.state !== 'ready') return
+  const dlg = $('#dlg')
+  if (dlg.open) return
+  const err = h('div.app-err', { 'data-app-settings-error': true, role: 'alert' })
+  const changeBtn = h('button.btn', { type: 'button', style: 'min-height:38px;padding:6px 13px;font-size:14px', 'data-app-change-root': true, disabled: !!activeTask,
+    onclick: () => runPick({}, changeBtn, err, r => {
+      dlg.close()
+      reloadLibrary(`已换到「${r.rootName}」`)
+    }) }, '更换…')
+  const toolRow = h('div.app-tools', { 'data-app-tools': true })
+  renderToolRow(toolRow)
+  const form = h('form.entry.app-settings', { 'data-app-settings-dialog': true, onsubmit: e => { e.preventDefault(); dlg.close() } },
+    h('h2', null, '设置'),
+    h('label', null, '视频素材文件夹',
+      h('div.app-folder-row', null,
+        h('div.app-folder-box', { 'data-app-root': true, title: appState.root || '' }, ic('folder'), h('span', null, appState.rootName || appState.root || '')),
+        changeBtn),
+      err),
+    toolRow,
+    h('div.row', null, h('span.grow'), h('button.btn.hot', { type: 'submit', style: 'min-height:34px;padding:4px 14px;font-size:14px', 'data-app-settings-done': true }, '完成')))
+  dlg.onclose = null
+  dlg.replaceChildren(form)
+  if (!dlg.open) dlg.showModal()
+}
+
+function hideDrop() {
+  if (dropRing) { dropRing.hidden = true; dropRing.removeAttribute('data-reject') }
+  if (dropPill) { dropPill.hidden = true; dropPill.removeAttribute('data-reject') }
+  const card = $('[data-app-pick-card]')
+  if (card) card.removeAttribute('data-drag-over')
+}
+
+function dropTarget() {
+  const r = route()
+  if (r.page !== 'desk' || !one || !one.activeChapter || r.sel === '其他素材' || r.id && one.id !== r.id || loading > 0) return null
+  const c = one.chapters.find(x => x.name === one.activeChapter)
+  if (!c) return null
+  const label = one.mode === 'single' ? one.title : c.name === '.' ? '原有内容' : part(c.name).name
+  return { id: one.id, unit: c.name, label }
+}
+
+function handleAppDrag({ phase, ticket, move, items = [] }) {
+  if (!appState) return
+  if (phase === 'leave') return hideDrop()
+  if ($('#dlg').open) return hideDrop()
+  if (appState.state === 'pick') {
+    const card = $('[data-app-pick-card]'), err = $('[data-app-pick-error]'), btn = $('[data-app-pick-btn]')
+    const ok = items.length === 1 && items[0]?.ok
+    const badMsg = items.length > 1 ? '一次只能选一个文件夹' : '这不是文件夹'
+    if (phase === 'enter' || phase === 'over') {
+      if (card) card.dataset.dragOver = ok ? 'ok' : 'no'
+      if (!ok) {
+        dropPill.hidden = false; dropPill.setAttribute('data-reject', '')
+        dropPill.lastChild.textContent = badMsg
+      } else dropPill.hidden = true
+      return
+    }
+    if (phase === 'drop') {
+      hideDrop()
+      if (!ok || !ticket) { if (err) err.textContent = badMsg; return }
+      runPick({ ticket }, btn, err)
+    }
+    return
+  }
+  if (appState.state !== 'ready') return hideDrop()
+  const target = dropTarget()
+  const okItems = items.filter(i => i.ok), hasOk = okItems.length > 0
+  if (phase === 'enter' || phase === 'over') {
+    const reject = !!activeTask || !target || !hasOk
+    dropRing.hidden = false; dropRing.toggleAttribute('data-reject', reject)
+    dropPill.hidden = false; dropPill.toggleAttribute('data-reject', reject)
+    const hasMove = okItems.some(i => i.move === true), hasCopy = okItems.some(i => i.move === false)
+    const verb = hasMove && hasCopy ? '导入到' : (move || hasMove && !hasCopy) ? '移到' : '复制到'
+    dropPill.lastChild.textContent = activeTask ? '正在导入，请稍等' : !target ? '先打开一个视频' : !hasOk ? '只收视频和音频' : `${verb}「${target.label}」的原片`
+    return
+  }
+  if (phase === 'drop') {
+    hideDrop()
+    if (activeTask || !target || !hasOk || !ticket) return
+    startImport(ticket, target.id, target.unit, okItems.length)
+  }
+}
+
+function setCopyCard(show, text = '', pct = 0) {
+  if (!copyCard) return
+  copyCard.hidden = !show
+  if (show) {
+    copyCard.querySelector('[data-app-copy-text]').textContent = text
+    copyCard.querySelector('[data-app-copy-bar]').style.width = Math.max(0, Math.min(100, pct)) + '%'
+  }
+  const changeBtn = $('[data-app-change-root]')
+  if (changeBtn) changeBtn.disabled = !!activeTask
+}
+
+function finishImport(taskId, data) {
+  if (!activeTask || activeTask.id !== taskId) return
+  clearTimeout(activeTask.timer)
+  activeTask = null
+  setCopyCard(false)
+  if (data.state === 'error') return toast(data.error || '导入失败', 7000)
+  refresh(true)
+  const rs = Array.isArray(data.results) ? data.results : []
+  const moved = rs.filter(r => r.result === 'moved').length
+  const copied = rs.filter(r => r.result === 'copied').length
+  const same = rs.filter(r => r.result === 'same-name').length
+  const skip = rs.filter(r => r.result === 'skipped').length
+  const added = moved + copied
+  const showDone = msg => data.undo ? toast(msg, 8000, { label: '撤销', run: attempt(() => undoImport(taskId)) }) : toast(msg, 4000)
+  if (data.state === 'cancelled') return showDone(added ? `已取消，已导入 ${added} 个` : '已取消')
+  if (!added) return toast(same && !skip ? '同名文件已在原片里' : '只收视频和音频', 4000)
+  const head = moved && !copied ? (moved === 1 && !same && !skip ? '已移到原片' : `已移入 ${moved} 个原片`)
+    : copied && !moved ? `已复制 ${copied} 个原片` : `已导入 ${added} 个原片`
+  const tail = [same && `${same} 个同名已跳过`, skip && `${skip} 个不是音视频已跳过`].filter(Boolean)
+  showDone([head, ...tail].join('，'))
+}
+
+async function pollImport(taskId) {
+  if (!activeTask || activeTask.id !== taskId) return
+  try {
+    const data = await call('/api/app/import?task=' + encodeURIComponent(taskId))
+    if (!activeTask || activeTask.id !== taskId) return
+    if (data.state === 'copying') {
+      const pct = data.bytesTotal > 0 ? Math.round(data.bytes / data.bytesTotal * 100) : 0
+      const label = activeTask.count > 1 ? `正在复制 ${activeTask.count} 个 · ${pct}%` : `正在复制 · ${pct}%`
+      setCopyCard(true, label, pct)
+      activeTask.timer = setTimeout(() => pollImport(taskId), 250)
+    } else if (data.state === 'done' || data.state === 'cancelled' || data.state === 'error') {
+      finishImport(taskId, data)
+    } else {
+      activeTask.timer = setTimeout(() => pollImport(taskId), 200)
+    }
+  } catch (e) {
+    if (!activeTask || activeTask.id !== taskId) return
+    if (e.code === 404) finishImport(taskId, { state: 'error', error: e.message })
+    else activeTask.timer = setTimeout(() => pollImport(taskId), e.code === 503 ? 1500 : 500)
+  }
+}
+
+async function startImport(ticket, id, unit, count) {
+  if (activeTask) return toast('正在导入，请稍等')
+  activeTask = { id: null, count: Math.max(1, count), timer: null, starting: true }
+  setCopyCard(false)
+  try {
+    const { task } = await call('/api/app/import', { ticket, id, unit })
+    if (!task) throw new Error('导入失败')
+    activeTask = { id: task, count: Math.max(1, count), timer: null, starting: false }
+    pollImport(task)
+  } catch (e) {
+    activeTask = null
+    setCopyCard(false)
+    toast(e.message || '导入失败', 7000)
+  }
+}
+
+async function cancelImport() {
+  if (!activeTask || !activeTask.id || activeTask.starting) return
+  const taskId = activeTask.id
+  clearTimeout(activeTask.timer)
+  try {
+    const data = await call('/api/app/import', { task: taskId, action: 'cancel' })
+    if (activeTask?.id !== taskId) return
+    finishImport(taskId, data)
+  } catch (e) {
+    if (activeTask?.id === taskId) pollImport(taskId)
+    throw e
+  }
+}
+
+async function undoImport(taskId) {
+  const data = await call('/api/app/import', { task: taskId, action: 'undo' })
+  refresh(true)
+  if (!Array.isArray(data?.results)) return toast(data?.error || '撤销失败', 6000)
+  const rs = data.results
+  const ok = rs.filter(r => ['moved', 'removed', 'deleted', 'undone'].includes(r.result)).length
+  const same = rs.filter(r => r.result === 'same-name').length
+  const fail = rs.length - ok - same
+  const why = rs.find(r => !['moved', 'removed', 'deleted', 'undone'].includes(r.result) && r.why)?.why
+  const msg = !rs.length ? '没有可撤销的文件'
+    : !ok ? (why || (same ? '原位置已有同名文件，未撤销' : '未能撤销'))
+    : !same && !fail ? '已撤销'
+    : [`已撤销 ${ok} 个`, same && `${same} 个同名未覆盖`, fail && `${fail} 个未撤销`, why].filter(Boolean).join('，')
+  if (data.undo) toast(msg, 8000, { label: '撤销', run: attempt(() => undoImport(taskId)) })
+  else toast(msg, ok && !same && !fail ? 3000 : 6000)
+}
+
 addEventListener('hashchange', visit)
 const icons = document.createElement('div')
 icons.hidden = true
-fetch('/icons.svg').then(r => r.text()).then(t => { icons.innerHTML = t; document.body.append(icons) }).catch(() => {}).then(visit)
+Promise.all([
+  fetch('/icons.svg').then(r => r.text()).then(t => { icons.innerHTML = t; document.body.append(icons) }).catch(() => {}),
+  probeApp(),
+]).then(visit)
 setInterval(() => { if (!document.hidden) refresh() }, 5000)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
 </script>

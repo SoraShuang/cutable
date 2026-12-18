@@ -1,0 +1,28 @@
+[package]
+name = "cutable"
+version = "0.1.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = { version = "2", default-features = false, features = ["wry", "custom-protocol"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "fs"] }
+tokio-util = { version = "0.7", features = ["io"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+libc = "0.2"
+unicode-normalization = "0.1"
+sha2 = "0.11"
+regex = "1"
+uuid = { version = "1", features = ["v4"] }
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+percent-encoding = "2"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true
+opt-level = "s"

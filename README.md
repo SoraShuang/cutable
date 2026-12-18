@@ -38,7 +38,7 @@
 ## 文件
 
 - `server.mjs` 提供本地服务。`/api/versions` 读取当前分支的版本清单，`/api/version` 取单版详情。按版本从 Git 只读查找 `.v2/commit.json` 和 `.v2/assets.json`，用该版的成片路径和哈希找到本地对象。`/version/media` 支持分段读取，`/version/frames` 提供对应的帧表。切换版本无需恢复工程或下载文件。
-- `index.html`：网页。颜色、字体、动效都在最上面的样式里，改完刷新就生效。
+- `index.html`：网页，与桌面端 CuTable 共用。启动时探测 `GET /api/app`，网页版返回 404 不启用任何桌面端界面；桌面端启用 Overlay 顶栏留位与空白处拖窗、首次选目录、网页版冲突遮罩、设置弹窗（顶栏齿轮 / `cutable:settings`）、缺 `v2` / `ffmpeg` 提示及拖入原片（`cutable:drag`）。颜色、字体、动效都在最上面的样式里，改完刷新就生效。
 - `raw.js` 负责原片播放和整秒文字评论。原片预览用 `/media` 的分段读取，不取帧表。浏览器无法解码时可在访达显示源文件。
 - `.raw-comments.json` 按需保存在 `原片/` 旁，只有工作台写。`schema` 为 1，`brief` 是选填说明，`notes` 记录相对文件名、文件标识、大小、修改时间、秒数、文字和编号。能凭文件标识、大小和修改时间唯一认出的同盘改名会接回评论。文件被替换、移走或归属不清时，原评论列在「原片未找到」，可以删除，不会带进交接文字。原片意见不走 `v2 comments` 或 `--resolves`。
 - `kit.js`、`music.js`：素材库的图形页、音乐页。
@@ -76,3 +76,94 @@ rm ~/Library/LaunchAgents/com.eric.videodesk.plist       # 以后也不自启
 用 git 管，仓库是私有的 [video-workbench](https://github.com/SoraShuang/video-workbench)。改完跟 Agent 说「提交一下」就行，不用另外留备份。仓库里只有代码，`videos.json` 和 `已删除.json` 是自己的视频记录，只留在这台电脑上。
 
 图形库以前的液态玻璃界面没有单独存过，留在这个仓库的标签 `old-graphics-ui` 里。想看的话：`git archive old-graphics-ui 图形库旧界面 | tar -x -C ~/Desktop`。
+
+## CuTable 桌面版（本机验收）
+
+`cutable/` 是 macOS 上的 Tauri 2 应用。窗口用系统 WKWebView，接口、媒体与导入由同一进程里的 Rust 提供。构建只嵌入工作台根目录的页面、四个脚本、图标和 `logo/cutable-icon/mark.png`。应用包使用同目录的 `icon.icns`。素材、个人档案、字体、素材库、Node、ffmpeg 和 v2 均不随包分发。
+
+### 构建和假数据验收
+
+在仓库根目录运行。需要 Xcode、Rust stable，测试还需要 Node、git、ffmpeg 和 ffprobe。脚本只为当前进程补充 PATH。
+
+```sh
+./cutable/build-app.sh
+"$HOME/.cargo/bin/cargo" test --manifest-path cutable/Cargo.toml --locked --release
+DESK_TEST_COMMAND="./cutable/target/release/cutable --headless" node test-server.mjs
+node cutable/tests/compare.mjs
+node cutable/tests/extra.mjs
+./cutable/tests/volume.sh
+```
+
+`test-server.mjs` 不指定命令就测网页版。路径含空格时，可用 `DESK_TEST_COMMAND='["./cutable/target/release/cutable","--headless"]'`。`compare.mjs` 对照修改前后的响应和三份记录。`extra.mjs` 对照媒体、静态文件及视频数据，另测大文件、变帧率、坏档与端口互斥。`volume.sh` 会在临时目录挂载并卸载独立的测试磁盘映像。
+
+只选下面一种启动方式。每次生成独立的五份假工程，使用 `4682` 和 `4683`，可通过 `PORT` 和 `DESK_GUARD_PORT` 覆盖。测试需把 HOME、DESK_BIN、DESK_ROOT 和 DESK_DATA 指向同一临时目录及其内部文件。测试版拒绝上传，也不会打开访达。窗口关闭或无窗口服务停止后可以删除脚本打印的临时目录。
+
+```sh
+./cutable/demo.sh
+./cutable/demo.sh --pick
+./cutable/demo.sh --headless
+```
+
+`--pick` 从选目录开始，请选打印的 `root`。演示时只允许拖入本次样例目录里的文件，可以使用里面的 `second.mp4`。无窗口模式在终端按 Ctrl+C 结束。每次改过页面或 Rust 后需重新构建。
+
+### 真窗口验收
+
+先执行 `./cutable/build-app.sh`，再执行 `node cutable/tests/window.mjs`。脚本用独立端口、假工程和临时 APFS 磁盘映像，验证互斥提示、选库、同卷移动和撤销、跨卷取消、工具检测、最小窗口、深色、原片进度和全屏。运行后窗口退出，测试卷卸载，保留打印出的快照。
+
+换页验收另用 `node cutable/tests/switch.mjs`。它短暂激活测试窗口，从单支原片依次切到视频库、分章、单支原片、成片。运行时请让测试窗口保持焦点。默认只在页面内按帧记录，检查顶栏、内容、过渡图层、目标页和重载，结果写到终端打印的临时目录。加 `--browsers` 会用同一段记录代码依次打开本机 Chrome 和 Safari 对照。加 `--shots` 会另跑一遍，每次换页连续拍 8 张。
+
+自己写脚本时先运行 `./cutable/demo.sh --pick`，等真窗口加载完成。默认地址为 `http://127.0.0.1:4682`，每次 POST 都要带完全相同的 Origin。将下例保存为 `.mjs`，把 `home` 换成本次终端打印的「临时样例」路径，在另一终端用 Node 运行。
+
+```js
+const home = '/private/tmp/desk-demo-XXXXXX'
+const origin = 'http://127.0.0.1:4682'
+async function drive(action) {
+  const response = await fetch(origin + '/api/app/test', {
+    method: 'POST', headers: {origin, 'content-type': 'application/json'},
+    body: JSON.stringify(action)
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
+const waitFor = condition => drive({eval: `
+  for (let i=0; i<100; i++) {
+    if (${condition}) return true
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  throw Error('等待窗口超时')`})
+console.log(await drive({eval: 'document.documentElement.dataset.app'}))
+await waitFor('document.querySelector("[data-app-pick-card]")')
+await drive({drag: 'enter', paths: [home + '/root'], x: 390, y: 280})
+await drive({drag: 'drop', paths: [home + '/root'], x: 390, y: 280})
+await waitFor('document.querySelector(".raw-player video")?.readyState >= 2')
+console.log(await drive({size: [780, 560]}))
+await drive({menu: 'settings'})
+await waitFor('document.querySelector("#dlg[open] [data-app-recheck-tools]")')
+await drive({eval: 'await new Promise(resolve => setTimeout(resolve, 250))'})
+console.log(await drive({shot: '设置'}))
+```
+
+| 请求字段 | 返回和约定 |
+| --- | --- |
+| `eval` | `{result}`。表达式直接取值，多条语句用 `return`。等待 Promise 最多 15 秒，`undefined` 返回 `null`。脚本异常返回 `400 {error}`。 |
+| `front` | `true` 激活测试窗口，确认 `{visibilityState:"visible",hasFocus:true}` 后返回，3 秒未获得焦点返回 504。 |
+| `trace` | `start` 开始，`read` 读取，`stop` 结束并取回记录。最多 30 秒或 2400 帧。每帧给出时间、hash、页型、焦点、顶栏和内容可见性、过渡动画数量和最长时长、图层透明度。另有动画事件和页面事件。 |
+| `shot` | 只传文件名，`.png` 可省略。返回 `{path,frame,waitedMs}`，同名替换。文件在本次临时 HOME 的 `shots/` 内。默认在前台等换页结束并连续稳定两帧再拍，最多等 3 秒。`settle:false` 立即拍，可能漏掉合成中的过渡图层。默认叠加本窗口的三个原生按钮，`frame` 表示是否取到。传 `frame:false` 只拍页面。全屏转场后等尺寸稳定再拍。 |
+| `size` | `[宽,高]` 使用逻辑像素，最小 780×560，返回实际 `{width,height}`。 |
+| `drag` | `enter / over / leave / drop`，坐标为窗口内的逻辑像素。`enter` 和 `drop` 都要带 `paths` 数组，只收临时 HOME 内的绝对路径。返回与 `cutable:drag` 相同的事件数据，只有 `drop` 有一次性 `ticket`，由页面消费。 |
+| `menu` | `settings` 走原生菜单的事件处理，返回 `{ok:true}`。 |
+
+本机 WebKit 27.2 在换页期间调用 `document.getAnimations()` 可能导致页面进程退出。驱动拒绝直接调用并返回 400。请先检查 HTTP 状态，再读取 `result`。用 `trace` 查看过渡，它通过 CSS 动画事件和计算样式记录，不需要截屏权限，也不采集屏幕像素。
+
+`POST /api/app/test` 只供测试窗口。正式模式返回 404，无窗口测试进程无法执行驱动命令。快照不读取桌面、其他窗口或系统菜单。拖放从原生事件处理开始，选库走拖入文件夹的方式。
+
+### 正式切换时
+
+包在 `cutable/target/release/bundle/macos/cutable.app`。当前只做本机测试，没有安装、分发签名或公证。正式启动先占 `127.0.0.1:4400`，旧标签页只收到 503，工作台使用 `127.0.0.1:4410`。若网页版还在运行，应用停在等待页，每次查询状态时重试。切换前应先停用网页版自启，验收阶段保持原服务不动。
+
+首次选素材根，之后在「CuTable → 设置…」更换。`~/Library/Application Support/cutable/settings.json` 记录当前库，每个库在 `libraries/<库编号>/` 各有一份档案。首次读取所选目录下 `工作台/videos.json` 和 `工作台/已删除.json`，校验后复制，原件留在原处。若迁移中断，再选同一个目录即可重试。切回已有库沿用新档案。评论保留在原工程或单元目录，原有未存评论索引兼容读取。可重建缓存位于 `~/Library/Caches/cutable/`。手动恢复网页版时须先退出应用，并将 `DESK_ROOT` 和 `DESK_DATA` 指向当前库及迁移后的 `videos.json`。
+
+拖入的音视频按文件分别处理。同卷移到当前目录的 `原片/`，异卷分块复制，取消时保留已完成的文件。文件夹、同名文件和其他不适用的项目会跳过。移动的撤销凭据在内存中保留一小时，退出即失效。撤销前检查文件身份、大小、修改时间和原位置，冲突时保留文件。
+
+桌面专用 `GET /api/app` 返回 `web`、`pick` 或 `ready`、库编号、路径和工具状态。`POST /api/app/pick` 支持系统选择器及一次性拖入凭据，确认时带回 409 返回的 `ticket` 和 `confirm:true`。`POST /api/app/tools` 重查本机工具。`cutable:drag` 事件只给文件名、大小、可用性、移动方式、坐标和拖入凭据。`POST /api/app/import` 发起、取消或撤销，`GET /api/app/import?task=…` 查询进度和逐项结果。`cutable:settings` 打开设置，`POST /api/app/drag` 拖窗，`POST /api/app/quit` 退出。桌面页没有通用文件或命令权限。以后再评估会话和媒体令牌、图形库独立来源及可信清单。

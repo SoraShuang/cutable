@@ -1,0 +1,48 @@
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import fs from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import net from 'node:net'
+import path from 'node:path'
+const dir=await fs.mkdtemp('/private/tmp/cutable-compare-'),root=dir+'/root',data=dir+'/videos.json',trash=dir+'/已删除.json',rdir=root+'/样例/原片',raw=rdir+'/a.mp4',book=root+'/样例/.raw-comments.json'
+const addr=net.createServer().listen(0,'127.0.0.1')
+await once(addr,'listening');const port=addr.address().port;assert.ok(port>4500);await new Promise(r=>addr.close(r))
+const base='http://127.0.0.1:'+port
+await fs.mkdir(rdir,{recursive:true});await fs.writeFile(raw,'fake');await fs.writeFile(dir+'/v2','#!/bin/sh\nexit 1\n',{mode:0o755})
+const env={...process.env,DESK_ROOT:root,DESK_DATA:data,HOME:dir,TMPDIR:dir,PORT:String(port),DESK_BIN:dir}
+const old=[{id:'a',folder:'样例',title:'L',outline:'留着',future:{x:2}}]
+const snapshot=async file=>{try{return JSON.parse(await fs.readFile(file))}catch(e){if(e.code==='ENOENT')return 'ABSENT';throw e}}
+async function run(cmd){
+ await fs.writeFile(data,JSON.stringify(old))
+ for(const f of [trash,book])await fs.rm(f,{force:true})
+ const child=spawn(cmd[0],cmd.slice(1),{env,stdio:['ignore','pipe','inherit']})
+ const results=[],dyn=new Map()
+ function stable(v){if(Array.isArray(v))return v.map(stable);if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,k==='free'?(assert.equal(typeof x,'number'),'space'):k==='deletedAt'?'timestamp':stable(x)]));return dyn.get(v)??v}
+ try{
+ await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)})
+ const call=async (p,obj)=>{
+  let r=await fetch(base+'/api/'+p,obj?{method:'POST',headers:{origin:base},body:JSON.stringify(obj)}:{})
+  let x=await r.json()
+  if(p==='raw'&&obj?.action==='add'&&x.id)dyn.set(x.id,'r-first')
+  if(x.token)dyn.set(x.token,'token')
+  results.push(stable([p,r.status,x,await snapshot(data),await snapshot(trash),await snapshot(book)]))
+  return x
+ }
+ await call('videos');await call('folder?name=样例');await call('video?id=a')
+ await call('title',{id:'a',title:'    测试  中文  '});await call('finish',{ids:['a'],finished:true})
+ const u={id:'a',unit:'.'},notes=(action,p)=>call('raw',{...u,action,...p})
+ const [f]=(await call('raw?id=a&unit=.')).files
+ const {id}=await notes('add',{file:f.name,fileId:f.fileId,size:f.size,mtimeMs:f.mtimeMs,at:13,text:'原文'});assert.ok(id)
+ await notes('edit',{note:id,before:'过期',text:'拒绝'})
+ await notes('edit',{note:id,before:'原文',text:'改了'})
+ const {token}=await notes('delete',{note:id,before:'改了'});assert.ok(token)
+ await notes('undo',{token});await notes('brief',{before:'',brief:'要点'})
+ await call('raw?id=a&unit=.');await call('remove',{ids:['a']});await call('restore',{ids:['a']});await call('video?id=a')
+ return results
+ } finally{if(child.exitCode==null){child.kill();await once(child,'exit')}}
+}
+const a=await run([process.execPath,path.resolve(import.meta.dirname,'../../server.mjs')])
+const b=await run(process.argv.length>2?process.argv.slice(2):[path.resolve(import.meta.dirname,'../target/release/cutable'),'--headless'])
+for (let i=0;i<a.length;i++) {assert.deepEqual(b[i],a[i],a[i][0]);console.log('PASS',...a[i].slice(0,2))}
+console.log('matched',a.length,'responses and three disk snapshots each')
+await fs.rm(dir,{recursive:true,force:true})

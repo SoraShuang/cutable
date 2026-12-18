@@ -355,7 +355,15 @@ function make(d, c, p) {
   // ---------- 列表 ----------
   let notes = [], chosen = null, editing = null, raw = '', asked = 0
   const picUrl = (n, small) => `/drawing?project=${encodeURIComponent(p.path)}&name=${encodeURIComponent(n.drawing)}&t=${encodeURIComponent(n.created_at)}${small ? '&small=1' : ''}`
-  const count = h('span.mute.num'), copyBtn = h('button.btn', { type: 'button', onclick: attempt(async () => { await editing?.(); await pull(); if (notes.length) await copy(prompt()) }) }, ic('copy'), '复制给 Agent')
+  const count = h('span.mute.num'), copyBtn = h('button.btn', { type: 'button', onclick: attempt(async () => {
+    const load = async () => { await editing?.(); await pull(); return notes.length ? prompt() : '' }
+    if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+      let fail, done = false, has = false
+      const blob = load().then(t => { done = true; has = !!t; return has ? new Blob([t], { type: 'text/plain' }) : Promise.reject() }, e => { fail = e; return Promise.reject(e) })
+      try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]); toast('复制好了，粘贴给 Agent 就行') }
+      catch (e) { if (fail) throw fail; if (!done || has) throw e }
+    } else { const t = await load(); if (t) await copy(t) }
+  }) }, ic('copy'), '复制给 Agent')
   const live = h('ol')
   const scroll = h('div.n-scroll', { 'data-scroll': true }, live)
   const panel = h('section.n-list.panel', { hidden: true, 'data-keep': `notes-${id}` }, h('div.n-lhead', null, h('h3', null, '评论'), count, h('span.grow'), copyBtn), scroll)

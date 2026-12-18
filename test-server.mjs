@@ -11,6 +11,10 @@ const tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'desk-test
 const root = path.join(tmp, 'root'), data = path.join(tmp, 'videos.json'), trash = path.join(tmp, '已删除.json')
 const read = async (file = data) => JSON.parse(await fs.readFile(file))
 const file = name => path.join(root, name)
+// 直接传命令和参数，路径含空格时可传 JSON 数组，始终不用 shell。
+const spec = process.env.DESK_TEST_COMMAND?.trim()
+const command = !spec ? [process.execPath, 'server.mjs'] : spec.startsWith('[') ? JSON.parse(spec) : spec.split(/\s+/)
+assert.ok(Array.isArray(command) && command.length > 0 && command.every(v => typeof v === 'string'))
 let child
 try {
   for (const d of ['12-01/1-开头','12-01/完整版/.v2','12-01/完整版/out','12-02','.private','Graphics_library/js/graphics','Graphics_library/fonts','Graphics_library/dev','Music_rep/tracks','Music_rep/data/waves']) await fs.mkdir(file(d), {recursive:true})
@@ -36,7 +40,7 @@ try {
   const port = sock.address().port
   await new Promise(resolve => sock.close(resolve))
   const base = 'http://127.0.0.1:'+port
-  child = spawn(process.execPath,['server.mjs'],{cwd:import.meta.dirname,stdio:['ignore','pipe','inherit'],env:{
+  child = spawn(command[0], command.slice(1), {cwd:import.meta.dirname,stdio:['ignore','pipe','inherit'],env:{
     ...process.env,HOME:tmp,TMPDIR:tmp,DESK_ROOT:root,DESK_DATA:data,DESK_BIN:tmp,PORT:String(port)
   }})
   await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)})
@@ -140,7 +144,7 @@ try {
   assert.equal((await get('video?id=12-05')).title,'先起名')
   // 从视频库拿掉卡片：文件夹还在也能删，文件不动，重新扫描和重启都不再出现
   const start = async () => {
-    child = spawn(process.execPath,['server.mjs'],{cwd:import.meta.dirname,stdio:['ignore','pipe','inherit'],env:{...process.env,HOME:tmp,TMPDIR:tmp,DESK_ROOT:root,DESK_DATA:data,DESK_BIN:tmp,PORT:String(port)}})
+    child = spawn(command[0], command.slice(1), {cwd:import.meta.dirname,stdio:['ignore','pipe','inherit'],env:{...process.env,HOME:tmp,TMPDIR:tmp,DESK_ROOT:root,DESK_DATA:data,DESK_BIN:tmp,PORT:String(port)}})
     await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)})
   }
   const restart = async () => { child.kill(); await once(child,'exit'); await start() }

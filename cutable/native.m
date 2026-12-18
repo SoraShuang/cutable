@@ -1,0 +1,137 @@
+#import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
+#import <JavaScriptCore/JavaScriptCore.h>
+
+void enable_fullscreen(void *webview) {
+    WKWebView *view = (__bridge WKWebView *)webview;
+    if (@available(macOS 12.3, *)) view.configuration.preferences.elementFullscreenEnabled = YES;
+}
+
+char *pick_folder(void) {
+    @autoreleasepool {
+        NSOpenPanel *panel = [NSOpenPanel openPanel];
+        panel.canChooseDirectories = YES;
+        panel.canChooseFiles = NO;
+        panel.canCreateDirectories = YES;
+        panel.allowsMultipleSelection = NO;
+        panel.prompt = @"选择";
+        return [panel runModal] == NSModalResponseOK ? strdup(panel.URL.fileSystemRepresentation) : NULL;
+    }
+}
+
+int compare_names(const char *left, const char *right) {
+    @autoreleasepool {
+        NSString *a = [NSString stringWithUTF8String:left];
+        NSString *b = [NSString stringWithUTF8String:right];
+        return (int)[a compare:b options:NSNumericSearch range:NSMakeRange(0, a.length)
+                         locale:[NSLocale localeWithLocaleIdentifier:@"zh_Hans_CN"]];
+    }
+}
+
+char *volume_uuid(const char *path) {
+    @autoreleasepool {
+        NSString *uuid = nil;
+        NSURL *url = [NSURL fileURLWithFileSystemRepresentation:path isDirectory:YES relativeToURL:nil];
+        [url getResourceValue:&uuid forKey:NSURLVolumeUUIDStringKey error:nil];
+        return uuid ? strdup(uuid.UTF8String) : NULL;
+    }
+}
+
+// 仅在用户请求退出且仍有上传、导入在进行时显示。默认继续任务。
+bool confirm_stop(void) {
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = @"上传或导入还在进行";
+    alert.informativeText = @"停止后会保留已完成的文件，退出后无法撤销移动。";
+    [alert addButtonWithTitle:@"继续任务"];
+    [alert addButtonWithTitle:@"停止并退出"];
+    return [alert runModal] == NSAlertSecondButtonReturn;
+}
+
+// 仅测试窗口使用。切到主线程由 Tauri 负责，回调只借用 NSData 的字节。
+typedef void (*DriverReply)(void *, const void *, size_t, const char *, bool);
+
+// 仅由测试驱动在主线程调用，无需辅助功能或系统事件权限。
+void driver_front(void *webview) {
+    NSWindow *window = ((__bridge WKWebView *)webview).window;
+    if (window.miniaturized) [window deminiaturize:nil];
+    [window makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+}
+
+// 只检查语法，不执行。表达式自动取值，多条语句可显式 return。避免出错重试时点击两次。
+bool driver_is_expression(const char *code) {
+    JSGlobalContextRef context = JSGlobalContextCreate(NULL);
+    JSStringRef source = JSStringCreateWithUTF8CString(code);
+    bool valid = JSCheckScriptSyntax(context, source, NULL, 1, NULL);
+    JSStringRelease(source);
+    JSGlobalContextRelease(context);
+    return valid;
+}
+
+void driver_eval(void *webview, const char *script, void *ctx, DriverReply reply) {
+    WKWebView *view = (__bridge WKWebView *)webview;
+    if (@available(macOS 11.0, *)) {
+        [view callAsyncJavaScript:[NSString stringWithUTF8String:script]
+                        arguments:@{} inFrame:nil inContentWorld:WKContentWorld.pageWorld
+                completionHandler:^(id value, NSError *error) {
+            if (error || ![value isKindOfClass:NSString.class]) {
+                NSString *reason = error ? [NSString stringWithFormat:@"%@ (%@ %ld)",
+                    error.localizedDescription, error.domain, (long)error.code] : @"脚本没有返回 JSON";
+                reply(ctx, NULL, 0, reason.description.UTF8String, false);
+                return;
+            }
+            NSData *data = [value dataUsingEncoding:NSUTF8StringEncoding];
+            reply(ctx, data.bytes, data.length, NULL, false);
+        }];
+    } else {
+        reply(ctx, NULL, 0, "需要 macOS 11 或更新版本", false);
+    }
+}
+
+// Overlay 的标题栏和页面重合，红绿灯属于 AppKit。只取自己窗口的三个按钮视图。
+static bool addWindowButtons(NSImage *image, WKWebView *view) {
+    NSWindow *window = view.window;
+    if (!window || (window.styleMask & NSWindowStyleMaskFullScreen)) return false;
+    NSArray *types = @[@(NSWindowCloseButton), @(NSWindowMiniaturizeButton), @(NSWindowZoomButton)];
+    bool drawn = true;
+    [image lockFocus];
+    for (NSNumber *type in types) {
+        NSButton *button = [window standardWindowButton:type.unsignedIntegerValue];
+        if (!button || button.hiddenOrHasHiddenAncestor) { drawn = false; continue; }
+        NSRect rect = [button convertRect:button.bounds toView:view];
+        if (view.isFlipped) rect.origin.y = image.size.height - NSMaxY(rect);
+        NSBitmapImageRep *rep = [button bitmapImageRepForCachingDisplayInRect:button.bounds];
+        if (!rep) { drawn = false; continue; }
+        [button cacheDisplayInRect:button.bounds toBitmapImageRep:rep];
+        [rep drawInRect:rect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
+                fraction:1.0 respectFlipped:NO hints:nil];
+    }
+    [image unlockFocus];
+    return drawn;
+}
+
+void driver_snapshot(void *webview, bool frame, void *ctx, DriverReply reply) {
+    WKWebView *view = (__bridge WKWebView *)webview;
+    [view takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *error) {
+        if (!image || error) {
+            reply(ctx, NULL, 0, (error.localizedDescription ?: @"窗口快照失败").UTF8String, false);
+            return;
+        }
+        bool buttons = frame && addWindowButtons(image, view);
+        // 只在主线程取图。连续截 Retina 大图时，TIFF 往返和 PNG 编码会挡住窗口重绘。
+        CGImageRef pixels = CGImageRetain([image CGImageForProposedRect:NULL context:nil hints:nil]);
+        if (!pixels) {
+            reply(ctx, NULL, 0, "读取快照失败", false);
+            return;
+        }
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            @autoreleasepool {
+                NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithCGImage:pixels];
+                CGImageRelease(pixels);
+                NSData *data = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+                if (!data.length) reply(ctx, NULL, 0, "PNG 编码失败", false);
+                else reply(ctx, data.bytes, data.length, NULL, buttons);
+            }
+        });
+    }];
+}

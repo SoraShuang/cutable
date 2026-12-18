@@ -40,7 +40,7 @@ const Raw = (() => {
       video.playbackRate = rates[(rates.indexOf(video.playbackRate)+1)%rates.length]
       speed.textContent = video.playbackRate+'×'
     }},'1×')
-    const full = btn('maximize','全屏',() => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen())
+    const full = btn('maximize','全屏',() => document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : root.requestFullscreen?.().catch(() => {}))
     const bar = h('div.p-bar',null,line,h('div.p-row',null,playBtn,
       btn('back-10','退 10 秒',()=>seek(video.currentTime-10),'.skip'),btn('ahead-10','进 10 秒',()=>seek(video.currentTime+10),'.skip'),
       h('span.p-vol',null,mute,vol),time,badge,h('div.p-mid',null,say),speed,full))
@@ -103,8 +103,23 @@ const Raw = (() => {
       stage.onclick = null
       stage.replaceChildren(h('div.p-missing',null,'浏览器无法播放',h('button.btn',{onclick:reveal(f.path)},ic('folder'),'在访达显示')))
     }
-    range.onpointerdown = e => {dragging = true; video.pause(); range.setPointerCapture(e.pointerId)}
-    range.onlostpointercapture = range.onpointercancel = range.onpointerup = range.onblur = () => {dragging=false}
+    let dragX = null, dragId = null
+    range.onpointerdown = e => {
+      if (e.button !== 0 || !e.isPrimary) return
+      dragging = true; dragX = e.clientX; dragId = e.pointerId; video.pause()
+      try { range.setPointerCapture(e.pointerId) } catch {}
+    }
+    range.onpointerup = e => {
+      if (e.pointerId !== dragId) return
+      const start = dragX; dragX = null; dragId = null; dragging = false
+      if (start == null || Math.abs(e.clientX - start) < 3) return
+      const end = duration(), rect = line.getBoundingClientRect()
+      if (!end || !rect.width) return
+      const dest = Math.min(end, Math.max(0, (e.clientX - rect.left) / rect.width * end))
+      if (Math.abs(+range.value - dest) > .08) seek(dest)
+    }
+    range.onlostpointercapture = range.onpointercancel = e => { if (e.pointerId === dragId) { dragging = false; dragX = null; dragId = null } }
+    range.onblur = () => { dragging = false; dragX = null; dragId = null }
     range.oninput = () => {video.pause(); seek(+range.value)}
     root.onfullscreenchange = () => document.fullscreenElement ? face(full,'minimize','退出全屏') : face(full,'maximize','全屏')
     root.onmousedown = e => { if (e.target.closest('button')) e.preventDefault() }
