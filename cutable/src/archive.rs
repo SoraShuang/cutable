@@ -209,7 +209,7 @@ fn today() -> String {
     }
 }
 
-fn project_name(name: &str) -> bool {
+pub(crate) fn project_name(name: &str) -> bool {
     match name.strip_prefix("剪辑工程") {
         Some("") => true,
         Some(rest) => rest
@@ -246,7 +246,7 @@ fn reserved_names() -> &'static HashSet<String> {
     })
 }
 
-fn valid_name(v: Option<&V>, video: bool) -> Res<String> {
+pub(crate) fn valid_name(v: Option<&V>, video: bool) -> Res<String> {
     let Some(name) = v.and_then(V::as_str) else {
         return Err(bad(400, "请检查名字"));
     };
@@ -477,7 +477,7 @@ fn select_indices(d: &Desk, items: &mut Vec<V>, ids: &[String]) -> Res<Vec<usize
     Ok(indices)
 }
 
-fn get_video(d: &Desk, items: &mut Vec<V>, id: Option<&str>) -> Res<V> {
+pub(crate) fn get_video(d: &Desk, items: &mut Vec<V>, id: Option<&str>) -> Res<V> {
     with_folders(d, items)?;
     let Some(id) = id else {
         return Err(bad(404, "没有这支视频"));
@@ -825,7 +825,7 @@ fn cover(root: &Path, base: &Path) -> Option<String> {
     look(root, &base.join("封面"), true, re)
 }
 
-fn single_folder(s: &str) -> bool {
+pub(crate) fn single_folder(s: &str) -> bool {
     !s.is_empty() && !matches!(s, "." | "..") && !s.contains(['/', '\0'])
 }
 fn scan(d: &Arc<Desk>, v: &V) -> Res<V> {
@@ -1160,7 +1160,7 @@ struct RemovedRaw {
     instance: Uuid,
     note: V,
     index: usize,
-    dir: PathBuf,
+    identity: String,
     at: u64,
 }
 
@@ -1248,7 +1248,7 @@ fn write_raw(d: &Arc<Desk>, b: &V) -> Res<V> {
                 .and_then(V::as_array_mut)
                 .ok_or_else(|| bad(409, "原片评论读不出来，没有改动文件"))?;
             if item.instance != d.instance
-                || item.dir != u.dir
+                || item.identity != chapters::identity(&u.dir)?
                 || notes.iter().any(|n| strv(n, "id") == item_id)
             {
                 return Err(bad(404, "没找到这条评论"));
@@ -1294,7 +1294,7 @@ fn write_raw(d: &Arc<Desk>, b: &V) -> Res<V> {
                         instance: d.instance,
                         note: removed,
                         index,
-                        dir: u.dir.clone(),
+                        identity: chapters::identity(&u.dir)?,
                         at: now(),
                     },
                 );
@@ -1577,6 +1577,7 @@ fn get_video_api(d: &Arc<Desk>, query: &Q) -> Res<V> {
         out.insert("id".to_string(), id.clone());
     }
     out.insert("title".to_string(), json!(display_title(&v)));
+    out.insert("chapterRev".into(), chapters::revision(d, folder, &s)?);
     if let Some(mode) = s.get("mode") {
         out.insert("mode".to_string(), mode.clone());
     }
@@ -1894,4 +1895,8 @@ fn post_chapter(d: &Arc<Desk>, b: &V) -> Res<V> {
         fs::create_dir(dir.join("原片"))?;
         Ok(json!({ "name": folder, "path": rel(&d.root, &dir) }))
     })
+}
+
+pub(crate) fn is_dropped(d: &Desk, folder: &str) -> Res<bool> {
+    Ok(dropped(&d.root, &load_array(&trash_path(d))?, folder).is_some())
 }

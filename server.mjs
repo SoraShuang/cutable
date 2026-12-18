@@ -296,7 +296,7 @@ async function writeRaw(b) {
     notes.push({id:out.id,file:f.name,fileId:f.fileId,size:f.size,mtimeMs:f.mtimeMs,at:b.at,text})
   } else if (b.action === 'undo') {
     const item = removedRaw.get(b.token)
-    if (!item || item.dir !== dir || notes.some(n => n.id === item.note.id)) throw new Bad('没找到这条评论',404)
+    if (!item || item.identity !== await chapterIdentity(dir) || notes.some(n => n.id === item.note.id)) throw new Bad('没找到这条评论',404)
     notes.splice(item.index,0,item.note)
   } else {
     if (!['edit','delete'].includes(b.action)) throw new Bad('没有这个操作')
@@ -309,7 +309,7 @@ async function writeRaw(b) {
     } else {
       out.token = crypto.randomUUID()
       notes.splice(index,1)
-      removedRaw.set(out.token,{note:n,index,dir})
+      removedRaw.set(out.token,{note:n,index,identity:await chapterIdentity(dir)})
       setTimeout(() => removedRaw.delete(out.token), 3600000).unref()
     }
   }
@@ -327,7 +327,7 @@ function today() {
 // ---------- v2 ----------
 function run(cmd, args, cwd, ms = 60_000) {
   return new Promise(res => execFile(cmd, args, { cwd, env: ENV, timeout: ms, maxBuffer: 8e6 }, (err, out, errout) =>
-    res({ ok: !err, text: (out + (errout ? '\n' + errout : '')).trim() })))
+    res({ ok: !err, code: err?.code, missing: err?.code === 'ENOENT', text: (out + (errout ? '\n' + errout : '')).trim() })))
 }
 const LINK = /https:\/\/v2\.video\/[\w-]+\/[\w-]+/
 async function query(args, dir) { // 连 v2.video 偶尔会断，只读的查询多试两次
@@ -727,7 +727,7 @@ const noteActions = {
         verifyNote(list[i], b, branch)
         gone = list.splice(i, 1)[0]
         await fsp.mkdir(bin, { recursive: true })
-        await fsp.writeFile(path.join(bin, 'note.json'), JSON.stringify({ dir, note: gone, next: list[i]?.id }))
+        await fsp.writeFile(path.join(bin, 'note.json'), JSON.stringify({ dir, chapterIdentity: await chapterIdentity(dir), note: gone, next: list[i]?.id }))
         if (PNG.test(gone.drawing)) await fsp.copyFile(path.join(notesDir(dir), gone.drawing), path.join(bin, 'drawing.png')).catch(() => {})
       }
       return { out: { token }, kept: now => !now.some(x => x.id === b.id) }
@@ -739,8 +739,8 @@ const noteActions = {
   async undo(dir, b) {
     if (!/^[\da-f-]{36}$/.test(b.token)) throw new Bad('撤销不了了', 404)
     const bin = path.join(BIN, b.token)
-    const { dir: from, note, next } = await fsp.readFile(path.join(bin, 'note.json'), 'utf8').then(JSON.parse).catch(() => ({}))
-    if (from !== dir) throw new Bad('撤销不了了', 404)
+    const { dir: from, chapterIdentity: fromId, note, next } = await fsp.readFile(path.join(bin, 'note.json'), 'utf8').then(JSON.parse).catch(() => ({}))
+    if (fromId ? fromId !== await chapterIdentity(dir) : from !== dir) throw new Bad('撤销不了了', 404)
     const out = await editNotes(dir, async (list, _, branch) => {
       if (!on(branch)(note)) throw new Bad('请回到原来的分支再撤销', 409)
       const back = { ...note }
@@ -853,13 +853,33 @@ async function thumbnail(rel, big) { // big：给播放器当封面的大图
   if (!s.isFile()) throw new Bad('请选择文件')
   return shrink(file, s, big)
 }
-async function shrink(file, s, big) {
-  const kind = kindOf(file), out = path.join(CACHE, crypto.createHash('sha1').update(`${file}|${s.size}|${s.mtimeMs}`).digest('hex') + (big ? '.big.jpg' : '.jpg'))
+// 历史对象没有后缀。只解码一帧，避免创建帧表或重封装整个文件。
+async function versionThumbnail(q) {
+  let file, render
+  if (q.get('v') === 'unsaved') {
+    const x = await picture(await projectDir(q.get('project')))
+    if (!x) throw new Bad('本地找不到这一版成片',404)
+    if (x.version !== 'unsaved' || x.branch !== q.get('branch') || !q.has('mtime') || x.mtime !== Number(q.get('mtime')))
+      throw new Bad('成片已经变化',409)
+    render = x.path
+    file = path.join(ROOT,x.path)
+  } else {
+    if (!q.get('branch') || !q.get('oid')) throw new Bad('请指定分支和版本')
+    ;({file,render} = await versionQuery(q,true))
+  }
+  if (!isVideo(render)) throw new Bad('不是视频',403)
+  const s = await fsp.lstat(file).catch(() => null)
+  if (!s?.isFile()) throw new Bad('本地找不到这一版成片',404)
+  return shrink(file,s,false,true)
+}
+async function shrink(file, s, big, small = false) {
+  const kind = small ? 'video' : kindOf(file), out = path.join(CACHE, crypto.createHash('sha1').update(`${file}|${s.size}|${s.mtimeMs}`).digest('hex') + (small ? '.'+s.ctimeMs+'.vthumb.jpg' : big ? '.big.jpg' : '.jpg'))
+  if (small && (await stat(out))?.size) return out
   if (!converting.has(out)) converting.set(out, limited(async () => {
     if ((await stat(out))?.size) return
     await fsp.mkdir(CACHE, { recursive: true })
     const tmp = out + '.' + crypto.randomUUID() + '.part.jpg'
-    const input = ['-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', 'mov,matroska,webm,image2,png_pipe,jpeg_pipe,webp_pipe,gif']
+    const input = ['-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', small ? 'mov,matroska,webm' : 'mov,matroska,webm,image2,png_pipe,jpeg_pipe,webp_pipe,gif']
     const times = [0]
     if (kind === 'video') {
       const r = await run('ffprobe', [...input, '-show_entries', 'format=duration', '-of', 'csv=p=0', file], CACHE, 10000)
@@ -868,7 +888,8 @@ async function shrink(file, s, big) {
     for (const t of times) {
       try {
         const seek = t ? ['-ss', String(t)] : []
-        const r = await run('ffmpeg', [...input, '-nostdin', ...seek, '-i', file, '-frames:v', '1', '-vf', `scale=${big ? 1600 : 640}:-2`, '-q:v', '3', tmp], CACHE, 30000)
+        const r = await run('ffmpeg', [...input, '-nostdin', ...seek, '-i', file, '-frames:v', '1', '-vf', small ? "scale='min(320,iw)':'min(180,ih)':force_original_aspect_ratio=decrease" : `scale=${big ? 1600 : 640}:-2`, '-q:v', '3', tmp], CACHE, 30000)
+        if (small && r.missing) throw new Bad('找不到 ffmpeg',503)
         if (r.ok && (await stat(tmp))?.size) return await fsp.rename(tmp, out)
       } finally { await fsp.rm(tmp, { force: true }) }
     }
@@ -946,7 +967,469 @@ async function music() {
 }
 
 // ---------- 接口 ----------
+// ---------- 章节编辑（调用方持有写入权） ----------
+const chapterJournal = path.join(path.dirname(DATA), '.chapter-edit.json')
+const deletedChapters = new Map()
+const chapterHash = text => crypto.createHash('sha256').update(text).digest('hex')
+const chapterConflict = (msg = '章节目录已变化，请刷新后再试') => { throw new Bad(msg, 409) }
+const chapterStat = file => fsp.lstat(file, {bigint:true}).catch(e => {
+  if (e.code === 'ENOENT') return null
+  throw e
+})
+async function chapterIdentity(dir) {
+  const st = await chapterStat(dir)
+  if (!st) chapterConflict()
+  if (!st.isDirectory()) throw new Bad('只允许操作真实目录', 403)
+  return [st.dev, st.ino].join(':')
+}
+function chapterSegment(name) {
+  if (typeof name !== 'string' || !name || name.startsWith('.') || /[\/\0]/.test(name) ||
+      Buffer.from(name).toString() !== name) throw new Bad('目录位置不对',403)
+  return name
+}
+const chapterSpecial = name => projectName(name) || ['原片','素材','BGM','封面'].includes(name)
+const chapterFull = name => name.includes('完整版')
+const chapterNumber = name => /^(\d+)([-_. ]\s*)(.*)$/s.exec(name)
+const chapterTitle = name => chapterNumber(name)?.[3] ?? name
+
+// 所有路径由已核验的父目录与单段名拼出。排他移动即使目标是空目录也不能替换它。
+const chapterScript = "ObjC.import('Foundation'); ObjC.bindFunction('renamex_np',['int',['char *','char *','unsigned int']]); function run(a){return $.renamex_np(a[0],a[1],4)}"
+async function moveChapterDir(from, to, identity) {
+  if (await chapterStat(to) || await chapterIdentity(from) !== identity) chapterConflict()
+  const r = await run('/usr/bin/osascript', ['-l','JavaScript','-e',chapterScript,from,to])
+  if (!r.ok || r.text !== '0' || await chapterIdentity(to) !== identity)
+    chapterConflict('目录移动失败，请检查占用和权限')
+}
+
+async function chapterText(file) {
+  const st = await chapterStat(file)
+  if (!st) return null
+  if (!st.isFile()) throw new Bad('档案路径不安全',403)
+  const fd = await fsp.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW)
+  try { return await fd.readFile('utf8') } finally { await fd.close() }
+}
+
+async function chapterRev(v, s) {
+  if (!s.exists) return null
+  const base = path.join(ROOT, chapterSegment(v.folder))
+  const rows = [v.folder, await chapterIdentity(base)]
+  for (const c of s.chapters) if (!c.root) rows.push([c.name, await chapterIdentity(path.join(base,c.name))])
+  return chapterHash(JSON.stringify(rows))
+}
+
+// 与 scan 的章节判定一致，但严格读目录，不启动线上查询。
+async function chapterSnapshot(v) {
+  const base = path.join(ROOT,chapterSegment(v.folder)), baseId = await chapterIdentity(base)
+  const entries = await fsp.readdir(base,{withFileTypes:true}), chapters = []
+  for (const d of entries.filter(e => e.isDirectory() && !e.name.startsWith('.') && !chapterSpecial(e.name)).sort((a,b) => byName(a.name,b.name))) {
+    const name = d.name, dir = path.join(base,name), identity = await chapterIdentity(dir)
+    const projects = []
+    if ((await chapterStat(path.join(dir,'.v2')))?.isDirectory()) projects.push(dir)
+    else for (const child of await fsp.readdir(dir,{withFileTypes:true})) {
+      if (!child.isDirectory() || child.name.startsWith('.') || ['原片','素材'].includes(child.name)) continue
+      const p = path.join(dir,child.name)
+      if ((await chapterStat(path.join(p,'.v2')))?.isDirectory()) projects.push(p)
+    }
+    if (chapterNumber(name) || projects.length) chapters.push({name,identity,projects})
+  }
+  const rev = chapterHash(JSON.stringify([v.folder,baseId,...chapters.map(c => [c.name,c.identity])]))
+  return {base,baseId,entries,chapters,rev}
+}
+
+function planChapters(b, {entries,chapters}) {
+  const names = chapters.map(c => c.name).filter(n => !chapterFull(n))
+  const renamed = [], titles = new Set()
+  let deleted = null
+  const add = (from,to) => {
+    if (from.normalize() === to.normalize()) return
+    validName(to)
+    if (Buffer.from(to).toString() !== to || chapterSpecial(to)) throw new Bad('请检查章节名')
+    renamed.push({from,to})
+  }
+  if (b.action === 'reorder') {
+    if (!Array.isArray(b.order) || b.order.length !== names.length || new Set(b.order).size !== names.length ||
+        b.order.some(n => !names.includes(n))) throw new Bad('请传入全部普通章节的顺序')
+    const fixed = new Set(chapters.filter(c => chapterFull(c.name)).map(c => +chapterNumber(c.name)?.[1]))
+    const slots = new Set()
+    for (const name of names) {
+      const title = plain(chapterTitle(name)), num = +chapterNumber(name)?.[1]
+      if (titles.has(title)) chapterConflict('请先把重名章节改成不同的名字')
+      titles.add(title)
+      if (Number.isSafeInteger(num) && !fixed.has(num)) slots.add(num)
+    }
+    let next = Math.max(0,...slots)
+    while (slots.size < names.length) {
+      if (!Number.isSafeInteger(++next)) throw new Bad('编号太大了')
+      if (!fixed.has(next)) slots.add(next)
+    }
+    const sorted = [...slots].sort((a,b) => a-b)
+    b.order.forEach((from,i) => {
+      const m = chapterNumber(from)
+      if (Number(m?.[1]) !== sorted[i]) add(from,sorted[i]+(m?.[2] ?? '-')+chapterTitle(from))
+    })
+  } else {
+    const from = b.unit
+    if (from === '.' || typeof from === 'string' && chapterFull(from)) throw new Bad('原有内容和完整版不能编辑',403)
+    if (!names.includes(from)) throw new Bad('请指定普通章节')
+    if (b.action === 'delete') deleted = from
+    else {
+      const title = validName(b.newName), m = chapterNumber(from)
+      if (chapterFull(title)) throw new Bad('普通章节不能改成完整版',400)
+      if (!m && (chapterNumber(title) || title === "记录")) throw new Bad('旧章节名称不能添加编号')
+      if (names.some(n => n !== from && plain(chapterTitle(n)) === plain(title))) chapterConflict('已经有同名章节')
+      add(from,(m ? m[1]+m[2] : '')+title)
+    }
+  }
+  const occupied = new Set(entries.filter(e => !renamed.some(r => r.from === e.name)).map(e => plain(e.name)))
+  for (const {to} of renamed) {
+    if (occupied.has(plain(to))) chapterConflict('目标名字已被占用')
+    occupied.add(plain(to))
+  }
+  return {renamed,deleted}
+}
+
+async function chapterPreflight(s, changed, preview) {
+  let count = 256, left = 2_000_000
+  const refs = [], outputs = []
+  async function inspect(file, from, config = false) {
+    if (count <= 0 || left <= 0) return
+    const st = await chapterStat(file)
+    if (!st?.isFile() || st.size > left) return
+    count--
+    left -= Number(st.size)
+    const text = await chapterText(file)
+    if (!text) return
+    if (config && changed.includes(from)) {
+      let render
+      try { render = JSON.parse(text)?.render } catch {}
+      if (typeof render === 'string' && path.isAbsolute(render)) chapterConflict('请先将工程成片路径改为相对路径')
+    }
+    // 必须在路径里命中完整的一段，不能把注释中的同名标题算作引用。
+    const source = plain(text)
+    for (const to of changed) {
+      if (to === from || refs.some(r => r.from === from && r.to === to)) continue
+      const target = plain(to)
+      let i = source.indexOf(target)
+      while (i !== -1) {
+        const a = source[i-1] || '', b = source[i+target.length] || ''
+        const edge = ch => !ch || /[/\\\s"'`]/.test(ch)
+        if (edge(a) && edge(b) && /[/\\]/.test(a+b)) { refs.push({from,to}); break }
+        i = source.indexOf(target,i+1)
+      }
+    }
+  }
+  async function walk(dir, from, depth = 0) {
+    if (depth > 8 || count <= 0 || left <= 0 || !(await chapterStat(dir))?.isDirectory()) return
+    for (const f of await fsp.readdir(dir,{withFileTypes:true})) {
+      if (f.name.startsWith('.') || f.name === 'node_modules') continue
+      const file = path.join(dir,f.name)
+      if (f.isDirectory() && (depth || f.name === 'src' || f.name === 'scripts')) await walk(file,from,depth+1)
+      else if (f.isFile() && /\.(py|[cm]?js|tsx?|sh|swift|rb|jsx)$/i.test(f.name)) await inspect(file,from)
+    }
+  }
+  for (const {name,projects} of s.chapters) {
+    for (const project of projects) {
+      const output = path.join(project,'out')
+      if (changed.includes(name) && (await chapterStat(output))?.isDirectory()) outputs.push('+d',output)
+      const git = path.join(project,'.git')
+      if (changed.includes(name) && (await chapterStat(git))?.isDirectory() && await chapterStat(path.join(git,'index.lock')))
+        chapterConflict('工程正在写入，请稍后再试')
+      await inspect(path.join(project,'.v2','config.json'),name,true)
+      await walk(project,name)
+    }
+  }
+  // 预览只查脚本。确认后、移动前再查一次系统的写入者。lsof 无匹配时返回 1。
+  if (!preview && outputs.length) {
+    const result = await run('/usr/sbin/lsof',['-nP','-Ffa',...outputs],undefined,2000)
+    if (!result.ok && result.code !== 1) chapterConflict('暂时无法检查工程占用，请稍后再试')
+    if (/^a[wu]$/m.test(result.text)) chapterConflict('有程序正在写入章节，请稍后再试')
+  }
+  return refs
+}
+
+// 一次性按旧键映射，删除时只收走受影响的字段，撤销不覆盖后续编辑。
+function chapterFields(v, moves, restore) {
+  const removed = {}
+  const remap = rel => {
+    if (typeof rel !== 'string') return rel
+    const [folder,name,...rest] = rel.split('/')
+    const m = folder === v.folder && moves.find(r => r.from === name)
+    return !m ? rel : m.to === null ? null : [folder,m.to,...rest].join('/')
+  }
+  for (const field of ['picks','links','pushed']) {
+    if (!v[field] && !restore?.[field]) continue
+    if (v[field] != null && (Array.isArray(v[field]) || typeof v[field] !== 'object')) chapterConflict('档案格式不对')
+    const result = new Map()
+    for (const [key,value] of Object.entries(v[field] ?? {})) {
+      let k = key, val = value
+      if (field === 'picks') {
+        const m = moves.find(r => r.from === key)
+        if (m) k = m.to
+        val = remap(value)
+      } else {
+        let pair
+        if (key.startsWith('[')) try { pair = JSON.parse(key) } catch {}
+        if (Array.isArray(pair) && pair.length === 2) {
+          const p = remap(pair[0])
+          if (p !== pair[0]) k = p === null ? null : JSON.stringify([p,pair[1]])
+        } else k = remap(key)
+      }
+      if (k === null || val === null && value !== null) (removed[field] ??= []).push([key,value])
+      else {
+        if (result.has(k)) chapterConflict('档案已有目标章节记录')
+        result.set(k,val)
+      }
+    }
+    for (const [k,val] of restore?.[field] ?? []) {
+      if (result.has(k)) chapterConflict('原章节记录已被占用')
+      result.set(k,val)
+    }
+    v[field] = Object.fromEntries(result)
+  }
+  return removed
+}
+
+async function copyChapterKeys(s, renamed) {
+  for (const {from,to} of renamed) {
+    for (const dir of s.chapters.find(c => c.name === from).projects) {
+      const target = path.join(s.base,to,path.relative(path.join(s.base,from),dir))
+      for (const n of (await readNotes(dir)).list) if (n.version === 'unsaved') {
+        const src = unsavedKey(dir,n), dst = unsavedKey(target,n)
+        const text = await chapterText(src)
+        if (text === null) continue
+        const old = await chapterText(dst)
+        if (old === text) continue
+        if (old !== null) chapterConflict('目标工程已有不同的评论记录')
+        await fsp.copyFile(src,dst,fs.constants.COPYFILE_EXCL)
+      }
+    }
+  }
+}
+function migrateChapterMemory(base, moves) {
+  function replace(dir) {
+    for (const {from,to} of moves) {
+      const prefix = path.join(base,from)
+      if (prefix === dir || dir.startsWith(prefix+'/')) return to ? path.join(base,to)+dir.slice(prefix.length) : null
+    }
+    return dir
+  }
+  for (const [dir,max] of [...highest]) {
+    const target = replace(dir)
+    if (target === dir) continue
+    if (target) highest.set(target,Math.max(highest.get(target) ?? 0,max))
+    highest.delete(dir)
+  }
+  for (const k of checks.keys()) if (replace(path.join(ROOT,k)) !== path.join(ROOT,k)) checks.delete(k)
+  timing.clear()
+  commits.clear()
+  sums.clear()
+  for (const key of jobs.keys()) if (replace(path.join(ROOT,key)) !== path.join(ROOT,key)) jobs.delete(key)
+}
+
+const chapterDigest = text => text === null ? null : chapterHash(text)
+const archiveText = list => JSON.stringify(list,null,2)+'\n'
+async function writeChapterArchive(before, text) {
+  if (chapterDigest(await chapterText(DATA)) !== before) chapterConflict('档案已被其他程序修改')
+  if (chapterDigest(text) !== before) {
+    const tmp = DATA+'.'+crypto.randomUUID()+'.tmp'
+    await fsp.writeFile(tmp,text,{flag:'wx',flush:true})
+    try {
+      if (chapterDigest(await chapterText(DATA)) !== before) chapterConflict('档案已变化')
+      await fsp.rename(tmp,DATA)
+    } finally { await fsp.rm(tmp,{force:true}) }
+  }
+}
+async function checkChapterBase(j) {
+  if (j.version !== 1 || j.root !== ROOT || !Array.isArray(j.moves) || !j.moves.length) chapterConflict('章节日志与当前库不符')
+  const base = path.join(ROOT,chapterSegment(j.folder))
+  if (await chapterIdentity(base) !== j.baseId) chapterConflict()
+  for (const m of j.moves) {
+    for (const name of [m.from,m.to]) {
+      chapterSegment(name)
+      if (chapterFull(name) || chapterSpecial(name)) chapterConflict()
+    }
+    if (!m.identity.startsWith(j.baseId.split(':')[0]+':')) chapterConflict('不能移动其他卷的目录')
+  }
+  return base
+}
+
+// 识别磁盘实际大小写。先把落在目标的目录收回各自暂名，再回原位。
+async function recoverChapters() {
+  const log = await chapterText(chapterJournal)
+  if (log === null) return
+  const j = JSON.parse(log), base = await checkChapterBase(j)
+  const hash = chapterDigest(await chapterText(DATA))
+  if (hash !== j.before && hash !== j.after || j.committed && hash !== j.after) chapterConflict('档案与章节日志不符')
+  const entries = await fsp.readdir(base)
+  if (['delete','undo'].includes(j.action)) {
+    const [m] = j.moves
+    if (j.moves.length !== 1 || m.from !== m.to || m.tmp !== '') chapterConflict()
+    const dir = path.join(base,m.from), exists = !!await chapterStat(dir)
+    if (exists && await chapterIdentity(dir) !== m.identity) chapterConflict('原路径已被占用')
+    const moved = j.action === 'delete' ? !exists : exists
+    if (moved && hash !== j.after) {
+      if (typeof j.archive !== 'string' || chapterHash(j.archive) !== j.after || !Array.isArray(JSON.parse(j.archive))) chapterConflict()
+      await writeChapterArchive(j.before,j.archive)
+    } else if (!moved && (hash !== j.before || j.committed)) chapterConflict()
+  } else {
+    if (!['rename','reorder'].includes(j.action)) chapterConflict()
+    const commit = j.committed || hash !== j.before
+    const locations = []
+    for (const m of j.moves) {
+      if (!/^\.chapter-[a-f0-9-]{36}$/.test(m.tmp)) chapterConflict()
+      const found = []
+      for (const name of new Set([m.from,m.tmp,m.to])) if (entries.includes(name)) {
+        if (await isDir(path.join(base,name)) && await chapterIdentity(path.join(base,name)) === m.identity) found.push(name)
+      }
+      if (found.length !== 1 || commit && found[0] !== m.to) chapterConflict('章节身份与日志不符')
+      locations.push({...m,at:found[0]})
+    }
+    if (!commit) {
+      for (const m of locations) if (m.at === m.to) {
+        await checkChapterBase(j)
+        await moveChapterDir(path.join(base,m.to),path.join(base,m.tmp),m.identity)
+      }
+      for (const m of locations) if (m.at !== m.from) {
+        await checkChapterBase(j)
+        await moveChapterDir(path.join(base,m.tmp),path.join(base,m.from),m.identity)
+      }
+    }
+  }
+  await fsp.unlink(chapterJournal)
+}
+
+async function trashChapter(dir, identity) {
+  if (process.env.DESK_ROOT && !process.env.DESK_BIN) chapterConflict('测试需要临时废纸篓')
+  const bin = process.env.DESK_BIN ? path.resolve(process.env.DESK_BIN,'trash') : '/usr/bin/trash'
+  if (await chapterIdentity(dir) !== identity) chapterConflict()
+  const r = await run(bin,['-v','-s',dir])
+  if (await chapterStat(dir)) chapterConflict('没能移到废纸篓，请检查权限')
+  if (!r.ok) return null
+  try {
+    const prefix = '# Moved "'+dir+'" to "'
+    const dest = r.text.startsWith(prefix) && r.text.endsWith('"') ? r.text.slice(prefix.length,-1) : JSON.parse(r.text).path
+    if (!path.isAbsolute(dest) || path.normalize(dest) !== dest || await fsp.realpath(dest) !== dest ||
+        await chapterIdentity(dest) !== identity) return null
+    const parent = path.dirname(dest)
+    if (!process.env.DESK_BIN && parent !== path.join(os.homedir(),'.Trash') &&
+        !parent.endsWith('/.Trashes/'+process.getuid())) return null
+    return {dest,parentId:await chapterIdentity(parent)}
+  } catch { return null }
+}
+
+async function editChapter(b) {
+  if (!['rename','reorder','delete','undo'].includes(b?.action) || typeof b.id !== 'string' ||
+      b.preview !== undefined && typeof b.preview !== 'boolean') throw new Bad('请检查章节操作')
+  await recoverChapters()
+  const raw = await chapterText(DATA), list = JSON.parse(raw ?? '[]')
+  const v = await getVideo([...list],b.id)
+  if (!v.folder || await dropped(await load(TRASH),v.folder) >= 0) throw new Bad('没有这支视频',404)
+  const inVideo = rel => (rel+'/').startsWith(v.folder+'/')
+  if ([...jobs].some(([key,x]) => inVideo(key) && x.state === 'running') ||
+      [...checks].some(([key,x]) => inVideo(key) && x.busy)) chapterConflict('正在处理工程，请稍后再试')
+  const s = await chapterSnapshot(v)
+  const undo = b.action === 'undo'
+  const info = undo && deletedChapters.get(b.token)
+  if (undo) {
+    if (b.preview || !info || info.id !== b.id || info.folder !== v.folder || info.baseId !== s.baseId)
+      chapterConflict('撤销凭据无效或已过期')
+    if (s.entries.some(e => plain(e.name) === plain(info.name)) ||
+        await fsp.realpath(info.dest).catch(() => null) !== info.dest ||
+        await chapterIdentity(path.dirname(info.dest)) !== info.parentId || await chapterIdentity(info.dest) !== info.identity)
+      chapterConflict('原位置已占用或废纸篓内容已变')
+  } else {
+    if (b.rev !== s.rev) chapterConflict()
+    if (b.action !== 'reorder' && s.entries.some(e => e.name === b.unit && e.isSymbolicLink()))
+      throw new Bad('不能编辑软链',403)
+  }
+  const {renamed,deleted} = undo ? {renamed:[],deleted:null} : planChapters(b,s)
+  const changes = deleted ? [{from:deleted,to:null}] : renamed
+  const moves = undo ? [{from:info.name,to:info.name,tmp:'',identity:info.identity}] :
+    changes.map(({from,to}) => ({from,to:to ?? from,tmp:to ? '.chapter-'+crypto.randomUUID() : '',
+      identity:s.chapters.find(c => c.name === from).identity}))
+  const out = {ok:true,renamed,deleted,references:[]}
+  if (!moves.length) return out
+  const j = {version:1,folder:v.folder,root:ROOT,baseId:s.baseId,action:b.action,moves,committed:false}
+  const base = await checkChapterBase(j)
+  if (!undo) out.references = await chapterPreflight(s,changes.map(r => r.from),b.preview)
+  const oldFields = JSON.stringify(v)
+  const removed = chapterFields(v,changes,info?.removed)
+  if (b.preview) return out
+  if ((deleted || out.references.length) && b.confirm !== true) chapterConflict('请先确认章节操作')
+  const text = oldFields === JSON.stringify(v) ? raw : archiveText(list)
+  j.before = chapterDigest(raw)
+  j.after = chapterDigest(text)
+  if (deleted || undo) j.archive = j.before === j.after ? null : text
+  if ((await chapterSnapshot(v)).rev !== s.rev || await chapterText(DATA) !== raw) chapterConflict()
+  await copyChapterKeys(s,renamed)
+  let trash, step = 0
+  const move = async (from,to,identity) => {
+    await checkChapterBase(j)
+    await moveChapterDir(path.join(base,from),path.join(base,to),identity)
+    if (process.env.DESK_BIN && process.env.HOME === process.env.DESK_BIN &&
+        Number(await chapterText(path.join(process.env.DESK_BIN,'.chapter-fail'))) === ++step)
+      throw new Bad('测试章节回滚',500)
+  }
+  await save(chapterJournal,j)
+  try {
+    await checkChapterBase(j)
+    if (undo) await moveChapterDir(info.dest,path.join(base,info.name),info.identity)
+    else if (deleted) trash = await trashChapter(path.join(base,deleted),moves[0].identity)
+    else {
+      for (const m of moves) await move(m.from,m.tmp,m.identity)
+      for (const m of moves) await move(m.tmp,m.to,m.identity)
+    }
+    await checkChapterBase(j)
+    const after = await chapterSnapshot(v)
+    for (const m of moves) {
+      if (deleted ? await chapterStat(path.join(base,deleted)) : !after.chapters.some(c => c.name === m.to && c.identity === m.identity))
+        chapterConflict()
+    }
+    if (b.action === 'reorder') {
+      const actual = after.chapters.filter(c => !chapterFull(c.name)).map(c => c.name)
+      const expected = b.order.map(n => renamed.find(m => m.from === n)?.to ?? n)
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) chapterConflict('重排结果不符')
+    }
+    await writeChapterArchive(j.before,text)
+    await save(chapterJournal,{...j,committed:true})
+    await fsp.unlink(chapterJournal)
+  } catch (error) {
+    await recoverChapters()
+    throw error
+  }
+  migrateChapterMemory(base,changes)
+  if (undo) deletedChapters.delete(b.token)
+  if (trash) {
+    const token = out.undoToken = crypto.randomUUID()
+    deletedChapters.set(token,{...trash,id:b.id,folder:v.folder,baseId:s.baseId,name:deleted,identity:moves[0].identity,removed})
+    setTimeout(() => deletedChapters.delete(token),3600000).unref()
+  }
+  return out
+}
+
+
+// 注释、导入和档案各有自己的写队列。改路径时也要挡住在这些队列外访问目录的请求。
+let editing = null, apiReaders = 0
+async function callApi(fn, query, data) {
+  const edit = fn === editChapter
+  while (editing) {
+    if (edit) chapterConflict('正在编辑章节，请稍后再试')
+    await editing.catch(() => {})
+  }
+  if (edit || fs.existsSync(chapterJournal)) {
+    if (apiReaders) chapterConflict('正在处理工程，请稍后再试')
+    editing = edit ? editChapter(data) : recoverChapters()
+    try {
+      const result = await editing
+      if (edit) return result
+    } finally { editing = null }
+  }
+  apiReaders++
+  try { return await fn(query,data) } finally { apiReaders-- }
+}
+
 const api = {
+  'POST /api/chapter/edit': editChapter,
   async 'POST /api/finish'(_, b) {
     const ids = batch(b)
     if (typeof b.finished !== 'boolean') throw new Bad('请指定是否完成')
@@ -1033,7 +1516,7 @@ const api = {
     for (const [k, x] of jobs) if (v.folder && (k + '/').startsWith(v.folder + '/')) j[k] = { state: x.state, version: x.version, text: x.state === 'failed' ? x.text : '' }
     return {
       id: v.id, title: displayTitle(v), mode:s.mode, folder: v.folder || null, review: v.review || null,
-      jobs: j, free: await free(), ...s,
+      chapterRev: await chapterRev(v,s), jobs: j, free: await free(), ...s,
     }
   },
   'GET /api/music': music,
@@ -1179,7 +1662,8 @@ http.createServer(async (req, res) => {
         'Content-Security-Policy': CSP })
       return res.end(await fsp.readFile(path.join(HERE, 'index.html')))
     }
-    const pic = { '/icons.svg': ['icons.svg', 'image/svg+xml'], '/logo.png': ['logo/mark.png', 'image/png'] }[url.pathname]
+    const model = /^\/logo\/models\/(?:gpt|claude|gemini)\.svg$/.test(url.pathname)
+    const pic = model ? [url.pathname.slice(1),'image/svg+xml'] : { '/icons.svg': ['icons.svg', 'image/svg+xml'], '/logo.png': ['logo/mark.png', 'image/png'] }[url.pathname]
     if (pic && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': pic[1], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(await fsp.readFile(path.join(HERE, pic[0])))
@@ -1190,6 +1674,11 @@ http.createServer(async (req, res) => {
       return res.end(code)
     }
     if (url.pathname.startsWith('/gl/') && req.method === 'GET') return await sendKit(req, res, decodeURIComponent(url.pathname.slice(4)))
+    if (url.pathname === '/version/thumb' && req.method === 'GET') {
+      const data = await fsp.readFile(await versionThumbnail(url.searchParams))
+      res.writeHead(200, { 'Content-Type':'image/jpeg','Cache-Control':'private, no-cache','X-Content-Type-Options':'nosniff' })
+      return res.end(data)
+    }
     if (url.pathname === '/thumb' && req.method === 'GET') {
       const data = await fsp.readFile(await thumbnail(url.searchParams.get('path'), url.searchParams.get('big') === '1'))
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' })
@@ -1210,7 +1699,7 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/media' && ['GET', 'HEAD'].includes(req.method)) return await sendFile(req, res, url.searchParams.get('path'), url.searchParams.get('player') === '1')
     const fn = api[`${req.method} ${url.pathname}`]
     if (!fn) throw new Bad('没有这个页面', 404)
-    json(200, await fn(url.searchParams, req.method === 'POST' ? await body(req, url.pathname === '/api/comments' ? 24_000_000 : undefined) : null))
+    json(200, await callApi(fn, url.searchParams, req.method === 'POST' ? await body(req, url.pathname === '/api/comments' ? 24_000_000 : undefined) : null))
   } catch (e) {
     if (!(e instanceof Bad)) console.error(e)
     if (res.headersSent) res.destroy()

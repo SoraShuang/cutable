@@ -1,3 +1,4 @@
+mod chapters;
 mod common;
 use common::*;
 mod app;
@@ -52,6 +53,15 @@ fn asset(p: &str) -> Option<Response> {
         "/player.js" => (include_bytes!("../../player.js"), JS),
         "/raw.js" => (include_bytes!("../../raw.js"), JS),
         "/icons.svg" => (include_bytes!("../../icons.svg"), "image/svg+xml"),
+        "/logo/models/gpt.svg" => (include_bytes!("../../logo/models/gpt.svg"), "image/svg+xml"),
+        "/logo/models/claude.svg" => (
+            include_bytes!("../../logo/models/claude.svg"),
+            "image/svg+xml",
+        ),
+        "/logo/models/gemini.svg" => (
+            include_bytes!("../../logo/models/gemini.svg"),
+            "image/svg+xml",
+        ),
         "/logo.png" => (
             include_bytes!("../../logo/cutable-icon/mark.png"),
             "image/png",
@@ -164,7 +174,13 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
         d.verify()?;
         if matches!(
             path.as_str(),
-            "/api/frames" | "/version/frames" | "/thumb" | "/drawing" | "/media" | "/version/media"
+            "/api/frames"
+                | "/version/frames"
+                | "/version/thumb"
+                | "/thumb"
+                | "/drawing"
+                | "/media"
+                | "/version/media"
         ) {
             app.readers.fetch_add(1, Ordering::AcqRel);
             let _reader = Reader(&app);
@@ -172,6 +188,10 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
             drop(guard);
             return dispatch(&owned, &method, &path, &query, &b, &headers);
         }
+        if method == "POST" && path == "/api/chapter/edit" {
+            return chapters::edit(d, &b).map(json_response);
+        }
+        let _view = chapters::view(d)?;
         dispatch(d, &method, &path, &query, &b, &headers)
     })
     .await
@@ -190,7 +210,11 @@ fn dispatch(
             versions::api(d, m, p, query, b)?
         }
         ("GET", "/api/review") | ("POST", "/api/push") => online::api(d, m, p, query, b)?,
-        ("GET", "/api/frames" | "/api/music" | "/version/frames" | "/drawing" | "/thumb")
+        (
+            "GET",
+            "/api/frames" | "/api/music" | "/version/frames" | "/version/thumb" | "/drawing"
+            | "/thumb",
+        )
         | ("GET" | "HEAD", "/media" | "/version/media") => {
             return media::api(d, m, p, query, headers)
         }

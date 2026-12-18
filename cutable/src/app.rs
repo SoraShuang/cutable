@@ -273,6 +273,7 @@ impl App {
                     .as_ref()
                     .ok_or_else(|| bad(503, "请先选择视频素材文件夹"))?;
                 d.verify()?;
+                let _view = chapters::view(d)?;
                 match (m, p) {
                     ("GET", "/api/app/import") => imports::status(d, q(query, "task"), "")?,
                     ("POST", "/api/app/import") => match strv(b, "action") {

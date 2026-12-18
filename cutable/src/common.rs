@@ -99,6 +99,7 @@ pub struct Desk {
     pub data: PathBuf,
     pub cache: PathBuf,
     pub writes: Mutex<()>,
+    pub chapters: std::sync::RwLock<()>,
     pub online: crate::online::Online,
 }
 impl Desk {
@@ -135,6 +136,7 @@ impl Desk {
             data,
             cache,
             writes: Mutex::new(()),
+            chapters: Default::default(),
             online: Default::default(),
         }
     }
@@ -180,6 +182,11 @@ pub fn read_json(file: &Path) -> Res<V> {
     Ok(serde_json::from_reader(io::BufReader::new(regular(file)?))?)
 }
 pub fn save(file: &Path, v: &V) -> Res<()> {
+    let mut bytes = serde_json::to_vec_pretty(v)?;
+    bytes.push(b'\n');
+    save_bytes(file, &bytes)
+}
+pub fn save_bytes(file: &Path, bytes: &[u8]) -> Res<()> {
     let tmp = file.with_file_name(format!(".{}.tmp", Uuid::new_v4()));
     let mut f = fs::OpenOptions::new()
         .write(true)
@@ -187,9 +194,7 @@ pub fn save(file: &Path, v: &V) -> Res<()> {
         .mode(0o600)
         .open(&tmp)?;
     let result = (|| {
-        let mut bytes = serde_json::to_vec_pretty(v)?;
-        bytes.push(b'\n');
-        f.write_all(&bytes)?;
+        f.write_all(bytes)?;
         f.sync_all()?;
         fs::rename(&tmp, file)?;
         Ok(())
@@ -249,7 +254,7 @@ pub fn find_tool(tool: &str) -> Option<PathBuf> {
         })
 }
 pub fn command(tool: &str) -> Command {
-    let bin = if is_test() {
+    let bin = if is_test() && tool != "/usr/sbin/lsof" {
         find_tool(tool).unwrap_or_else(|| PathBuf::from("/dev/null/missing"))
     } else {
         PathBuf::from(tool)
@@ -352,7 +357,8 @@ fn execute(
     if output.len() as u64 > max {
         return Err(bad(500, "命令输出太大"));
     }
-    if !status.success() {
+    // lsof 对任一目录无匹配会报 1，其他目录仍可能返回写入者。
+    if !status.success() && !(tool == "/usr/sbin/lsof" && status.code() == Some(1)) {
         let msg = String::from_utf8_lossy(&error);
         return Err(bad(
             500,

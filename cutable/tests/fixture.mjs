@@ -32,7 +32,7 @@ function versions(unit){
     const sha=createHash('sha256').update(raw).digest('hex')
     write(cwd+'/'+render,raw)
     write(cwd+'/.v2/objects/'+sha.slice(0,2)+'/'+sha.slice(2),raw)
-    const files={'commit.json':{version,render,message:title,saved_at:new Date().toISOString(),changes:[{from:0,to:4,text:'调整开头'},{from:9,to:12,text:'切掉停顿'}]},'assets.json':{[render]:{sha256:sha,size:raw.length,source:'derived'}}}
+    const files={'commit.json':{version,render,message:title,model:['gpt-6.3-astra','claude-opus-5','gemini-4-neon'][i],prompts:['按要求调整开头'],saved_at:new Date().toISOString(),changes:[{from:0,to:4,text:'调整开头'},{from:9,to:12,text:'切掉停顿'}]},'assets.json':{[render]:{sha256:sha,size:raw.length,source:'derived'}}}
     const lines=Object.entries(files).map(([name,value])=>{
       write(cwd+'/.v2/'+name,value)
       return '100644 blob '+git(['hash-object','-w','--stdin'],JSON.stringify(value))+'\t'+name+'\n'

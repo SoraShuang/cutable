@@ -667,3 +667,17 @@ mod tests {
         assert!(allow_push().is_err());
     }
 }
+
+pub fn folder_busy(d: &Desk, folder: &str) -> bool {
+    let s = d.online.lock().unwrap();
+    s.checks.iter().any(|(k, x)| x.busy && under(k, folder))
+        || s.jobs
+            .iter()
+            .any(|(k, x)| matches!(x, Job::Running) && under(k, folder))
+}
+
+pub fn forget(d: &Desk, folder: &str) {
+    let mut s = d.online.lock().unwrap();
+    s.checks.retain(|k, _| !under(k, folder));
+    s.jobs.retain(|k, _| !under(k, folder));
+}

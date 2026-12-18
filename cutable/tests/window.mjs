@@ -32,7 +32,8 @@ async function until(probe, label, interval = 40) {
     if (value) return value
     await sleep(interval)
   } while (Date.now() < end)
-  throw Error('等待超时 ' + label)
+  const page = await js('[location.hash,document.querySelector("#toast")?.innerText,document.querySelector("#dlg[open]")?.innerText,document.visibilityState,document.hasFocus(),toastEnd?.playState,toastEnd?.currentTime]').catch(()=>[])
+  throw Error('等待超时 ' + label + JSON.stringify(page))
 }
 async function api(path, data, status = 200) {
   const opts = data ? {method:'POST', headers:{origin, 'content-type':'application/json'}, body:JSON.stringify(data)} : {}
@@ -144,11 +145,14 @@ try {
   fs.copyFileSync(src,big)
   fs.truncateSync(big, 2 * 1024 ** 3)
   const before = fs.statSync(big), files = fs.readdirSync(raw)
+  const {chapterRev:rev} = await api('/api/video?id=chapters')
   assert.notEqual(before.dev,fs.statSync(raw).dev)
   assert.equal((await drag('enter',big)).items[0].move,false)
   await wait('document.querySelector("[data-app-drop-pill]").innerText.includes("复制到")')
   await drag('drop',big)
   const task = await wait('activeTask?.id')
+  const busy = await api('/api/chapter/edit',{id:'chapters',rev,unit:'1-开场',action:'rename',newName:'测试',preview:true},409)
+  assert.match(busy.error,/正在处理|导入/)
   const status = () => api('/api/app/import?task=' + task)
   await wait('!document.querySelector("[data-app-copy]").hidden')
   await until(async () => {
@@ -166,7 +170,13 @@ try {
   for (const key of ['ino','size','mtimeMs']) assert.equal(after[key],before[key])
   console.log('跨卷已取消', done.bytes, '/', done.bytesTotal,'源文件没动，目标无残留')
   await shot('04-跨卷取消')
-  await wait('!document.querySelector("#toast").matches(":popover-open")')
+  // 后台 WKWebView 会暂停动画，鼠标停在提示上也会暂停它的倒计时。
+  await drive({front:true})
+  await wait(`(() => {
+    const t=document.querySelector('#toast')
+    if (toastEnd?.playState==='paused') t.dispatchEvent(new PointerEvent('pointerleave'))
+    return !t.matches(':popover-open')
+  })()`)
 
   await drive({menu:'settings'})
   await wait('document.querySelector("#dlg[open] [data-app-settings-dialog]")!=null')
@@ -221,6 +231,68 @@ try {
   await shot('11-窄窗口')
   await checkPlayer(1000)
   console.log('设置重新检测、最小窗口、深色、原片拖动、全屏通过')
+
+  // 走实际的菜单、拖动、预检和撤销路径。废纸篓替身只接受这一份假工程。
+  await drive({size:[1280,820]})
+  await wait('innerWidth===1280')
+  const folder = root+'/分章', first = folder+'/1-开场'
+  const stamp = fs.statSync(first).ino
+  const original = fs.readFileSync(first+'/.raw-comments.json')
+  const fixture = folder+'/2-展示/剪辑工程'
+  fs.mkdirSync(fixture+'/.v2',{recursive:true})
+  fs.mkdirSync(fixture+'/scripts')
+  const script = fixture+'/scripts/edit.py'
+  fs.writeFileSync(script,'asset = "../../1-开场/原片/a.mp4"')
+  await js('location.hash="#/chapters"')
+  await wait('!loading && !moving && one?.id==="chapters" && !!document.querySelector(".side-head [data-tab=changes]")')
+  await wait('document.querySelectorAll(".v-thumb img").length===3 && [...document.querySelectorAll(".v-thumb img")].every(i=>i.naturalWidth>0 && i.naturalWidth<=320 && i.naturalHeight<=180)')
+  await click('.side-head [data-tab=changes]')
+  for (const [v,model] of [['v3','gemini'],['v2','claude'],['v1','gpt']]) {
+    await click('[data-version='+v+']')
+    await wait(`[...document.querySelectorAll(".wc-logo")].some(i=>i.naturalWidth>0 && i.src.endsWith("/${model}.svg"))`)
+  }
+  await shot('12-模型和版本')
+  const action = async (name, act) => {
+    await click('[data-chapter-more="'+name+'"]')
+    await click('[data-ch-action='+act+']')
+  }
+  await action('1-开场','rename')
+  await js('document.querySelector("#dlg input").value="新开场"')
+  await click('#dlg button.hot')
+  await wait('document.querySelector("#dlg[open] .tip")?.textContent.includes("2-展示")')
+  assert.equal(fs.statSync(first).ino, stamp)
+  await click('#dlg [value=yes]')
+  await wait('!chapterEditBusy && document.querySelector("[data-chapter=\\"1-新开场\\"]") && !loading && !moving')
+  assert.equal(fs.statSync(folder+'/1-新开场').ino,stamp)
+  assert.equal(fs.readFileSync(script,'utf8'),'asset = "../../1-开场/原片/a.mp4"')
+  assert.ok(await js('location.hash.includes("v=v1")'))
+  await js(`(() => {
+    const [a,b]=document.querySelectorAll('a.clip.ch')
+    const fire=(type,x)=>a.dispatchEvent(new PointerEvent(type,{pointerId:8,isPrimary:true,button:0,clientX:x,clientY:a.getBoundingClientRect().top+10,bubbles:true}))
+    fire('pointerdown',a.getBoundingClientRect().left+5)
+    fire('pointermove',b.getBoundingClientRect().right-1)
+    fire('pointerup',b.getBoundingClientRect().right-1)
+  })()`)
+  await wait('!chapterEditBusy && document.querySelector("[data-chapter=\\"2-新开场\\"]") && !loading && !moving')
+  const moved=folder+'/2-新开场'
+  assert.equal(fs.statSync(moved).ino,stamp)
+  assert.deepEqual(fs.readFileSync(moved+'/.raw-comments.json'),original)
+  await sleep(200)
+  fs.writeFileSync(home+'/trash',`#!/bin/sh
+set -eu
+[ "$3" = "$HOME/root/分章/2-新开场" ]
+mv "$3" "$HOME/recycled"
+printf '{"path":"%s/recycled"}\\n' "$HOME"
+`,{mode:0o755})
+  await action('2-新开场','delete')
+  await wait('document.querySelector("#dlg[open] .danger")!=null')
+  await click('#dlg [value=yes]')
+  await wait('document.querySelector("#toast button")?.textContent==="撤销" && !chapterEditBusy')
+  assert.equal(fs.statSync(home+'/recycled').ino,stamp)
+  await click('#toast button')
+  await wait('document.querySelector("#toast").textContent.includes("已撤销")')
+  assert.equal(fs.statSync(moved).ino,stamp)
+  console.log('通过：三个模型图标、历史版小图、改名确认、保留旧版、拖动重排、删除和撤销')
 } finally {
   if (b.listening) b.close()
   if (home && proc.exitCode == null) {

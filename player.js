@@ -49,12 +49,36 @@ function changePanel(id, jump) {
     const a = best.node.getBoundingClientRect(), b = sc.getBoundingClientRect()
     if (a.top < b.top || a.bottom > b.bottom) sc.scrollTop += a.top - b.top - (b.height - a.height) / 2
   }
+  function modelLogo(raw) {
+    let s = (raw || '').trim().toLowerCase()
+    if (!s) return null
+    while (/^(openai|anthropic|google|models)\//.test(s)) s = s.replace(/^(openai|anthropic|google|models)\//, '')
+    const hits = [
+      [/^(?:chat)?gpt(?:$|[\s._/-]|\d)/, 'gpt'],
+      [/^claude(?:$|[\s._/-]|\d)/, 'claude'],
+      [/^gemini(?:$|[\s._/-]|\d)/, 'gemini'],
+    ].filter(([re]) => re.test(s))
+    if (hits.length !== 1) return null
+    const sep = '[\\s._/+,（）()、：:；;&|·，-]'
+    const fams = new Set(['gpt', 'chatgpt', 'claude', 'gemini']
+      .filter(k => new RegExp(`(?:^|${sep})${k}(?:$|${sep}|\\d)`).test(s))
+      .map(k => k === 'chatgpt' ? 'gpt' : k))
+    return fams.size === 1 ? hits[0][1] : null
+  }
+  function modelBadge(raw) {
+    const label = (raw || '').trim()
+    if (!label) return null
+    const key = modelLogo(label)
+    if (!key) return ['✦ ', label]
+    return h('img.wc-logo', { src: `/logo/models/${key}.svg`, alt: raw, title: raw, width: 16, height: 16, decoding: 'async',
+      onerror: e => e.currentTarget.replaceWith(document.createTextNode('✦ ' + label)) })
+  }
   function display(x, playable, duration) {
     items = []; active = null
     const whole = [], timed = [], {prompts, changes, at, model} = x
     let request
     if (prompts.length) {
-      const meta = h('div.wc-meta', null, model && ['✦ ',model], at ? h('span', null, new Date(at).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'})) : null)
+      const meta = h('div.wc-meta', null, modelBadge(model), at ? h('span', null, new Date(at).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'})) : null)
       const toggle = h('button.wc-label', {type:'button', 'aria-expanded':'false'}, '当时提的要求',
         h('span', null, prompts.length > 1 ? '共 ' + prompts.length + ' 条 ' : '', '⌄'))
       const words = h('div.wc-prompt', null, prompts.at(-1))
@@ -333,7 +357,7 @@ function make(d, c, p) {
   on(root, 'pointermove pointerdown', wake)
   on(root, 'pointerleave', rest)
   on(document, 'keydown', e => {
-    const el = e.target, shut = document.querySelector('dialog[open],.menu:popover-open')
+    const el = e.target, shut = document.querySelector('dialog[open],.menu:popover-open,#ch-menu:popover-open')
     if (pen && (e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey && draft.strokes.length) { e.preventDefault(); return undo() } // 拿着笔时退的是笔迹，光标在输入框里也一样
     if (e.defaultPrevented || typing(e) || shut || el.matches?.('textarea,select,input:not([type=range]),video,audio') || el.isContentEditable) return
     if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -747,6 +771,10 @@ function make(d, c, p) {
     highlight:() => changes.highlight(displayedAt(),true),
     count:name => raw ? name ? notes.filter(n => n.version === name).length : notes.length : name ? p.versions.find(x => x.v === name)?.notes : p.notes,
     busy:() => dragging || !!stroke || pen || sending || !!editing || opened || document.fullscreenElement === root || document.activeElement === box,
+    async flush() {
+      if (editing) await editing()
+      if (sending) throw new Error('正在发送评论，请稍后再试')
+    },
   }
   noise(); sync(p); look()
   return self
@@ -768,5 +796,18 @@ return {
   highlight:() => current?.highlight(),
   catalog:p => current?.root.isConnected && current.catalog(p),
   busy:() => !!current?.root.isConnected && current.busy(),
+  flush:() => current?.root.isConnected ? current.flush() : Promise.resolve(),
+  remap(pairs) {
+    if (!pairs?.length || !drafts.size) return
+    const next = []
+    for (const [k, v] of drafts) {
+      const parts = k.split('\0'), p = parts[0]
+      const hit = pairs.find(x => x.oldDir && (p === x.oldDir || p.startsWith(x.oldDir + '/')))
+      if (hit) { if (hit.newDir) next.push([[hit.newDir + p.slice(hit.oldDir.length), ...parts.slice(1)].join('\0'), v]) }
+      else next.push([k, v])
+    }
+    drafts.clear()
+    for (const [k, v] of next) drafts.set(k, v)
+  },
 }
 })()

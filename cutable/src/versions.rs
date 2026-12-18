@@ -194,7 +194,7 @@ fn on(br: &str, n: &V) -> bool {
         _ => br == "main",
     }
 }
-fn read_notes(dir: &Path) -> Res<(Vec<u8>, Vec<V>)> {
+pub(crate) fn read_notes(dir: &Path) -> Res<(Vec<u8>, Vec<V>)> {
     let at = notes_dir(dir);
     let file = at.join(NOTES);
     let d = lkind(&at)?;
@@ -602,6 +602,17 @@ impl Pic {
         json!({"version": self.version, "branch": self.branch, "path": self.path, "size": self.size, "mtime": num(self.mtime)})
     }
 }
+pub fn unsaved_media(d: &Arc<Desk>, query: &Q) -> Res<(PathBuf, String)> {
+    let dir = project_dir(d, q(query, "project"))?;
+    let pic = picture(d, &dir)?.ok_or_else(|| bad(404, "本地找不到这一版成片"))?;
+    if !pic.unsaved()
+        || pic.branch != q(query, "branch")
+        || q(query, "mtime").parse().ok() != Some(pic.mtime)
+    {
+        return Err(bad(409, "成片已经变化"));
+    }
+    Ok((d.root.join(&pic.path), pic.path))
+}
 fn picture(d: &Arc<Desk>, dir: &Path) -> Res<Option<Pic>> {
     let read = |f: &str| -> V { read_json(&dir.join(".v2").join(f)).unwrap_or_else(|_| json!({})) };
     let (commit, config, assets) = (
@@ -672,7 +683,7 @@ fn picture(d: &Arc<Desk>, dir: &Path) -> Res<Option<Pic>> {
 // 未存的评论由 v2 原样保留。若同一成片连存两版，单看 mtime 会把评论从第一版移到第二版。
 // 只为新写的未存评论缓存成片哈希和当时最新的版本号，不改 v2 的字段。旧评论继续按渲染时间判断。
 // 缓存文件名要和 Node 版算得一模一样，旧缓存才接得上。
-fn unsaved_key(d: &Arc<Desk>, dir: &Path, n: &V) -> PathBuf {
+pub(crate) fn unsaved_key(d: &Arc<Desk>, dir: &Path, n: &V) -> PathBuf {
     let br = n
         .get("branch")
         .filter(|b| truthy(b))
@@ -1273,6 +1284,7 @@ fn delete(d: &Arc<Desk>, dir: &Path, b: &V) -> Res<V> {
                 fs::create_dir_all(&bin)?;
                 let mut o = Obj::new();
                 o.insert("dir".into(), json!(text_of(dir)));
+                o.insert("chapterIdentity".into(), json!(chapters::identity(dir)?));
                 o.insert("note".into(), note.clone());
                 if let Some(next) = l.get(i).and_then(|x| x.get("id")) {
                     o.insert("next".into(), next.clone());
@@ -1335,7 +1347,10 @@ fn undo(d: &Arc<Desk>, dir: &Path, b: &V) -> Res<V> {
         return Err(gone());
     }
     let kept = read_json(&bin.join("note.json")).map_err(|_| gone())?;
-    if kept.get("dir").and_then(V::as_str) != Some(text_of(dir).as_str()) {
+    if match kept.get("chapterIdentity") {
+        Some(id) => id != &chapters::identity(dir)?,
+        None => strv(&kept, "dir") != text_of(dir),
+    } {
         return Err(gone());
     }
     let note = kept
@@ -1431,4 +1446,13 @@ pub fn api(d: &Arc<Desk>, method: &str, path: &str, query: &Q, b: &V) -> Res<V> 
 }
 pub fn check_notes(dir: &Path) -> Res<()> {
     read_notes(dir).map(|_| ())
+}
+
+pub fn relocate(changes: &[(PathBuf, PathBuf)]) {
+    let mut seen = lock(highest());
+    for (dir, n) in std::mem::take(&mut *seen) {
+        let key = chapters::relocated(&dir, changes);
+        let cur = seen.entry(key).or_default();
+        *cur = cur.max(n);
+    }
 }

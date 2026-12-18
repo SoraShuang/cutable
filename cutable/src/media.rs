@@ -50,6 +50,7 @@ pub fn api(
             };
             stream_media(&file, src.mime, head, headers)
         }
+        ("GET", "/version/thumb") => version_thumb(d, query),
         ("GET", "/version/frames") | ("GET" | "HEAD", "/version/media") => {
             let (file, render) = versions::media(d, query)?;
             let ext = extension(Path::new(&render));
@@ -290,6 +291,9 @@ fn cached(d: &Desk, key: &str, suffix: &str, make: impl FnOnce(&Path) -> Res<()>
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     while active.len() >= 2 || active.contains(&output) {
+        if !active.contains(&output) && nonempty(&output) {
+            return Ok(output);
+        }
         active = READY
             .wait(active)
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -311,9 +315,41 @@ fn cached(d: &Desk, key: &str, suffix: &str, make: impl FnOnce(&Path) -> Res<()>
     Ok(output)
 }
 
+const MEDIA_FORMATS: &str = "mov,matroska,webm,image2,png_pipe,jpeg_pipe,webp_pipe,gif";
+const VIDEO_FORMATS: &str = "mov,matroska,webm";
+const VERSION_THUMB_SCALE: &str =
+    "scale='min(320,iw)':'min(180,ih)':force_original_aspect_ratio=decrease";
+
+struct Thumb<'a> {
+    key: &'a str,
+    suffix: &'a str,
+    formats: &'a str,
+    scale: &'a str,
+    video: bool,
+    missing_is_503: bool,
+}
+
 fn shrink(d: &Desk, file: &Path, stat: &fs::Metadata, big: bool) -> Res<PathBuf> {
-    let suffix = if big { "big.jpg" } else { "jpg" };
-    cached(d, &file_key(file, stat), suffix, |temp| {
+    let key = file_key(file, stat);
+    shrink_with(
+        d,
+        file,
+        &Thumb {
+            key: &key,
+            suffix: if big { "big.jpg" } else { "jpg" },
+            formats: MEDIA_FORMATS,
+            scale: if big { "scale=1600:-2" } else { "scale=640:-2" },
+            video: media_type(&extension(file)).is_some_and(|mime| mime.starts_with("video/")),
+            missing_is_503: false,
+        },
+    )
+}
+
+fn shrink_with(d: &Desk, file: &Path, spec: &Thumb<'_>) -> Res<PathBuf> {
+    cached(d, spec.key, spec.suffix, |temp| {
+        if spec.missing_is_503 && find_tool("ffmpeg").is_none() {
+            return Err(bad(503, "缺少 ffmpeg，无法生成缩略图"));
+        }
         let src = file.to_string_lossy();
         let dst = temp.to_string_lossy();
         let input = [
@@ -322,10 +358,10 @@ fn shrink(d: &Desk, file: &Path, stat: &fs::Metadata, big: bool) -> Res<PathBuf>
             "-protocol_whitelist",
             "file",
             "-format_whitelist",
-            "mov,matroska,webm,image2,png_pipe,jpeg_pipe,webp_pipe,gif",
+            spec.formats,
         ];
         let mut times = vec![0.0];
-        if media_type(&extension(file)).is_some_and(|mime| mime.starts_with("video/")) {
+        if spec.video {
             let mut args = input.to_vec();
             args.extend([
                 "-show_entries",
@@ -341,7 +377,6 @@ fn shrink(d: &Desk, file: &Path, stat: &fs::Metadata, big: bool) -> Res<PathBuf>
                 .map_or(1.0, |s| s * 0.12);
             times.insert(0, seek);
         }
-        let scale = if big { "scale=1600:-2" } else { "scale=640:-2" };
         for time in times {
             let mut args = input.to_vec();
             args.push("-nostdin");
@@ -355,19 +390,68 @@ fn shrink(d: &Desk, file: &Path, stat: &fs::Metadata, big: bool) -> Res<PathBuf>
                 "-frames:v",
                 "1",
                 "-vf",
-                scale,
+                spec.scale,
                 "-q:v",
                 "3",
                 dst.as_ref(),
             ]);
-            if run("ffmpeg", &args, &d.cache, 30).is_ok() && nonempty(temp) {
-                return Ok(());
+            match run("ffmpeg", &args, &d.cache, 30) {
+                Ok(_) if nonempty(temp) => return Ok(()),
+                Err(err) if spec.missing_is_503 && err.status == 503 => return Err(err),
+                Err(err) if spec.missing_is_503 && err.msg.starts_with("无法运行 ffmpeg") => {
+                    return Err(bad(503, "缺少 ffmpeg，无法生成缩略图"));
+                }
+                _ => {}
             }
             // 极短的视频可能在首次定位时已读完，再试第一帧。
             let _ = fs::remove_file(temp);
         }
         Err(bad(422, "读不到画面，无法生成缩略图"))
     })
+}
+
+fn version_thumb(d: &Arc<Desk>, query: &Q) -> Res<Response> {
+    let (file, render) = if q(query, "v") == "unsaved" {
+        versions::unsaved_media(d, query)?
+    } else {
+        if q(query, "branch").is_empty() || q(query, "oid").is_empty() {
+            return Err(bad(400, "缺少分支或版本标识"));
+        }
+        versions::media(d, query)?
+    };
+    let ext = extension(Path::new(&render));
+    if !media_type(&ext).is_some_and(|mime| mime.starts_with("video/")) {
+        return Err(bad(403, "不能为这个文件生成缩略图"));
+    }
+    let stat = fs::symlink_metadata(&file)
+        .ok()
+        .filter(fs::Metadata::is_file)
+        .ok_or_else(|| bad(404, "本地找不到这一版成片"))?;
+    // file 包含工程路径；已存对象无后缀，按 render 扩展名校验后显式按视频定位。
+    let key = format!(
+        "version-thumb|{}|{}:{}|.{ext}|320x180|12",
+        file_key(&file, &stat),
+        stat.ctime(),
+        stat.ctime_nsec()
+    );
+    let jpeg = shrink_with(
+        d,
+        &file,
+        &Thumb {
+            key: &key,
+            suffix: "vthumb.jpg",
+            formats: VIDEO_FORMATS,
+            scale: VERSION_THUMB_SCALE,
+            video: true,
+            missing_is_503: true,
+        },
+    )?;
+    let mut response = image(&jpeg, "image/jpeg")?;
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("private, no-cache"),
+    );
+    Ok(response)
 }
 
 fn playable(d: &Desk, file: &Path, stat: &fs::Metadata) -> Res<PathBuf> {
@@ -555,5 +639,32 @@ mod tests {
             assert_eq!(kit_type(name), None);
         }
         assert_eq!(kit_type("fonts/set/a.woff2"), Some("font/woff2"));
+    }
+
+    #[test]
+    fn version_thumb_requires_branch_and_oid_for_saved() {
+        let d = Arc::new(Desk::new(PathBuf::new(), PathBuf::new(), PathBuf::new()));
+        for pairs in [
+            &[("project", "p"), ("v", "v1"), ("oid", "deadbeef")][..],
+            &[("project", "p"), ("branch", "main"), ("v", "v1")][..],
+            &[
+                ("project", "p"),
+                ("branch", ""),
+                ("v", "v1"),
+                ("oid", "deadbeef"),
+            ][..],
+            &[
+                ("project", "p"),
+                ("branch", "main"),
+                ("v", "v1"),
+                ("oid", ""),
+            ][..],
+        ] {
+            let query: Q = pairs
+                .iter()
+                .map(|(k, v)| ((*k).into(), (*v).into()))
+                .collect();
+            assert_eq!(version_thumb(&d, &query).err().map(|e| e.status), Some(400));
+        }
     }
 }

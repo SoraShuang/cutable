@@ -127,7 +127,7 @@ pub fn describe(files: &[PathBuf], root: Option<&Path>) -> (V, bool) {
 
 // Bind both ends of rename to open directories. Never follow a replaced 原片
 // symlink, and never emulate a no-clobber rename with check-then-rename.
-struct Dir {
+pub(crate) struct Dir {
     path: PathBuf,
     id: Id,
     fd: File,
@@ -146,7 +146,7 @@ fn check(rc: i32) -> io::Result<()> {
 }
 
 impl Dir {
-    fn open(path: &Path) -> io::Result<Self> {
+    pub(crate) fn open(path: &Path) -> io::Result<Self> {
         let fd = File::options()
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
@@ -203,7 +203,7 @@ impl Dir {
         }
     }
 
-    fn rename(&self, from: &str, target: &Dir, to: &str) -> io::Result<()> {
+    pub(crate) fn rename(&self, from: &str, target: &Dir, to: &str) -> io::Result<()> {
         let (from, to) = (cstr(from)?, cstr(to)?);
         let rc = unsafe {
             libc::renameatx_np(
@@ -909,5 +909,16 @@ mod tests {
         cleanup(&dst);
         assert!(!dst.path.join(&part.base).exists());
         assert_eq!(fs::read(other).unwrap(), b"keep");
+    }
+}
+
+pub fn relocate(d: &Desk, changes: &[(PathBuf, PathBuf)]) {
+    for (instance, shared) in jobs().values() {
+        if *instance == d.instance {
+            for item in &mut shared.lock().unwrap().undo {
+                item.moved.path = chapters::relocated(&item.moved.path, changes);
+                item.original = chapters::relocated(&item.original, changes);
+            }
+        }
     }
 }

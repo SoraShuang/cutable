@@ -229,7 +229,7 @@ const Raw = (() => {
       return h('aside.side-col.raw-side',{'data-tab':'raw','data-ck':key},
         h('div.side-head',null,h('h3.grow',null,'原片评论 ',h('span.raw-count.num',null,count)),
           h('button.side-toggle',{onclick:toggleSide},ic('panel-right'))),
-        h('nav.side-mini',null,h('button',{onclick:toggleSide,title:'展开原片评论'},ic('message-circle'),h('span.num',null,count))),
+        h('div.side-mini',{'aria-label':'原片评论数'},h('span.side-stat',{title:'原片评论'},ic('message-circle'),h('span.num',null,count))),
         h('div.side-body',null,h('div.side-pane',{'data-pane':'raw'},panel.isConnected ? placeholder(panel) : panel)))
     }
     tick(); volume()
@@ -239,7 +239,7 @@ const Raw = (() => {
   function placeholder(el) {return h('div',{'data-keep':el.dataset.keep,'data-same':true})}
   document.addEventListener('keydown',e => {
     if (!current?.root.isConnected || typing(e) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey ||
-        e.target.closest?.('input,textarea,button,select,a,summary,[contenteditable]') || $('dialog[open],#menu:popover-open') ||
+        e.target.closest?.('input,textarea,button,select,a,summary,[contenteditable]') || $('dialog[open],#menu:popover-open,#ch-menu:popover-open') ||
         [...document.querySelectorAll('video,audio')].some(m=>m!==current.video && !m.paused)) return
     if (e.key===' ' || e.code==='KeyC') {
       e.preventDefault()
@@ -255,5 +255,25 @@ const Raw = (() => {
     play:()=>current?.play(),
     busy:()=>current?.root.isConnected && current.busy(),
     missing,
+    remap(id, pairs) {
+      if (!pairs?.length || !drafts.size) return
+      const next = []
+      for (const [k, v] of drafts) {
+        try {
+          const a = JSON.parse(k)
+          if (a[0] === id) {
+            const byName = pairs.find(x => x.from === a[1])
+            const byPath = typeof a[2] === 'string' && pairs.find(x => x.oldDir && (a[2] === x.oldDir || a[2].startsWith(x.oldDir + '/')))
+            if ((byName && !byName.to) || (byPath && !byPath.newDir)) continue
+            if (byName) a[1] = byName.to
+            if (byPath) a[2] = byPath.newDir + a[2].slice(byPath.oldDir.length)
+            next.push([JSON.stringify(a), v]); continue
+          }
+        } catch {}
+        next.push([k, v])
+      }
+      drafts.clear()
+      for (const [k, v] of next) drafts.set(k, v)
+    },
   }
 })()

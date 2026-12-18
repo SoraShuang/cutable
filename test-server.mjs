@@ -508,6 +508,188 @@ try {
     assert.equal((await versions()).find(x=>x.v==='v13').notes,0)
     assert.equal((await read(commentFile)).find(n=>n.id===id).version,'unsaved') // 读评论不回写
     console.log('通过：版本排序、独立分支、旧版评论、空表、改动与切口、历史媒体 Range、帧表、同成片跨版本和跨工程、未存后连存两版、软链接和缺片')
+    { // 备用工程的 v1 对象仍在，原工程的同一对象已换成软链。工作成片另用竖版。
+      const thumb = async (query,status=200) => {
+        const res = await fetch(base+'/version/thumb?'+query)
+        assert.equal(res.status,status,String(query))
+        if (status!==200) return
+        assert.match(res.headers.get('content-type'),/^image\/jpeg/)
+        const jpg = Buffer.from(await res.arrayBuffer())
+        assert.equal(jpg.readUInt16BE(),0xffd8)
+        return jpg
+      }
+      const old = second.searchParams
+      await thumb(qs('v1'),400)
+      const wide = await thumb(old)
+      assert.deepEqual(await thumb(old),wide)
+      await thumb(qs('v1',a.oid),404)
+      await thumb(qs('v2',a.oid),409)
+      await thumb(qs('v10',(await versions()).find(x=>x.v==='v10').oid),404)
+      await fs.mkdir(file(other+'/out'))
+      await fs.copyFile(file('tall.mp4'),file(other+'/out/final.mp4'))
+      const work = new URLSearchParams({project:other,branch:'main'})
+      const pic = (await get('comments?'+work)).final
+      assert.equal(pic.version,'unsaved')
+      const live = work+'&v=unsaved&mtime='
+      assert.notDeepEqual(await thumb(live+pic.mtime),wide)
+      await thumb(live+(pic.mtime+1000),409)
+      await fs.rm(path.join(file(other),path.relative(dir,a.obj)))
+      await thumb(old,404) // 缓存命中也重验对象
+
+      // 路径迁移不改评论原文。连续两版同一画面，旧指纹仍须识别到第一版。
+      const before = await fs.readFile(commentFile)
+      const video = await get('video?id=12-10')
+      const body = {id:'12-10',action:'rename',unit:'1-甲',newName:'新甲',rev:video.chapterRev}
+      await send(body,200,'chapter/edit')
+      const updated = project.replace('1-甲','1-新甲')
+      const after = file(updated+'/.v2/comments/comments.json')
+      assert.deepEqual(await fs.readFile(after),before)
+      const renewed = new URLSearchParams({project:updated,branch:'main'})
+      const movedNotes = await get('comments?'+renewed)
+      assert.equal(movedNotes.notes.find(n=>n.id===id).version,'v12')
+      await thumb(renewed+'&v=v2&oid='+b.oid)
+      // 写评论时会把已匹配的未存条目正式记作 v12。撤销凭据也得跟着改名走。
+      const deleted = await send({project:updated,action:'delete',id:doc[1].id},200,'comments')
+      await send({...body,unit:'1-新甲',newName:'甲',rev:(await get('video?id=12-10')).chapterRev},200,'chapter/edit')
+      await send({project,action:'undo',token:deleted.token},200,'comments')
+      assert.deepEqual(await read(commentFile),JSON.parse(before).map(n=>n.id===id?{...n,version:'v12'}:n))
+    }
+  }
+  {
+    for (const icon of ['gpt','claude','gemini']) {
+      const url = '/logo/models/'+icon+'.svg', res = await fetch(base+url)
+      assert.equal(res.status,200)
+      assert.match(res.headers.get('content-type'),/^image\/svg\+xml/)
+      assert.deepEqual(Buffer.from(await res.arrayBuffer()),await fs.readFile(path.join(import.meta.dirname,url)))
+    }
+    for (const p of ['preview.png','other.svg','gpt.svg.bak']) assert.equal((await fetch(base+'/logo/models/'+p)).status,404)
+
+    const id = '12-19', at = p => file(id+'/'+p), first = '1-Intro', next = '4-Café', full = '7-完整版'
+    for (const p of ['原片',first+'/工程/.v2',first+'/工程/.git',next+'/工程/.v2',next+'/工程/scripts',full])
+      await fs.mkdir(at(p),{recursive:true})
+    await fs.copyFile(file('wide.mp4'),at('原片/a.mp4'))
+    const inode = async unit => (await fs.stat(at(unit))).ino
+    const identity = await inode(first), fixed = await inode(full), secondId = await inode(next)
+    const archive = unit => {
+      const rel = id+'/'+unit+'/工程', key = JSON.stringify([rel,'edit/a'])
+      return {id,folder:id,finished:true,extra:first,picks:unit?{[unit]:rel}:{},
+        links:{[id+'/'+first+'2/工程']:'keep',...unit && {[rel]:'review',[key]:'branch'}},
+        pushed:unit?{[rel]:'v2',[key]:'v8'}:{}}
+    }
+    await fs.writeFile(data,JSON.stringify([...(await read()),archive(first)]))
+    const check = async unit => {
+      const saved = (await read()).find(x=>x.id===id)
+      if (!unit) { saved.picks ??= {}; saved.pushed ??= {} }
+      assert.deepEqual(saved,archive(unit))
+      if (unit) assert.equal(await inode(unit),identity)
+      assert.equal(await inode(full),fixed)
+    }
+    const view = () => get('video?id='+id)
+    const edit = async (body,status=200) => send({id,...body.action!=='undo' && {rev:(await view()).chapterRev},...body},status,'chapter/edit')
+    const rename = (newName,status,unit=first) => edit({action:'rename',unit,newName},status)
+    const rev = (await view()).chapterRev
+    assert.ok(rev)
+    for (const unit of ['.',full]) {
+      await rename('禁止',403,unit)
+      await edit({action:'delete',unit,confirm:true},403)
+    }
+    await rename('../非法',400)
+    await rename('新完整版',400)
+    await rename('CAFÉ'.normalize('NFD'),409)
+    await rename('Café'.normalize('NFD'),200,next)
+    assert.ok((await fs.readdir(at(''))).includes(next))
+    for (const order of [[first],[first,first]]) await edit({action:'reorder',order},400)
+    await fs.symlink(at(full),at('1-Link'))
+    await rename('Link',409)
+    await rename('Other',403,'1-Link')
+    assert.ok((await fs.lstat(at('1-Link'))).isSymbolicLink())
+    await fs.unlink(at('1-Link'))
+    const busy = at(first+'/工程/.git/index.lock')
+    await fs.writeFile(busy,'')
+    await rename('Busy',409)
+    await fs.unlink(busy)
+    await fs.mkdir(at(first+'/工程/out'))
+    const writer = await fs.open(at(first+'/工程/out/render.mp4'),'w')
+    try { await rename('Busy',409) } finally { await writer.close() }
+    await check(first)
+    const script = at(next+'/工程/scripts/edit.py'), ref = 'clip = "../../1-Intro/out/a.mp4"'
+    await fs.writeFile(script,'title = "1-Intro" # ../../1-Intro2/ 不属于它')
+    assert.deepEqual((await edit({action:'rename',unit:first,newName:'INTRO',preview:true})).references,[])
+    await fs.writeFile(script,ref)
+    assert.deepEqual((await edit({action:'delete',unit:first,preview:true})).references,[{from:next,to:first}])
+
+    const change = {action:'rename',unit:first,newName:'INTRO'}
+    const preview = await edit({...change,preview:true})
+    assert.deepEqual(preview.references,[{from:next,to:first}])
+    assert.deepEqual(preview.renamed,[{from:first,to:'1-INTRO'}])
+    await edit(change,409)
+    await check(first)
+    await edit({...change,confirm:true})
+    assert.equal(await fs.readFile(script,'utf8'),ref)
+    await check('1-INTRO')
+    await edit({...change,rev,confirm:true},409)
+    await fs.unlink(script)
+    const reorder = {action:'reorder',order:[next,'1-INTRO']}
+    const fail = path.join(tmp,'.chapter-fail'), before = await fs.readdir(at(''))
+    for (const step of [1,2,3,4]) {
+      await fs.writeFile(fail,String(step))
+      try { await edit(reorder,500) } finally { await fs.rm(fail,{force:true}) }
+      assert.deepEqual(await fs.readdir(at('')),before)
+      await check('1-INTRO')
+    }
+    // 模拟断电后，一个目录已经落在新位置，另一个还在暂名。第一次扫描必须先回滚。
+    const log = path.join(tmp,'.chapter-edit.json')
+    const key = async f => { const s=await fs.stat(f,{bigint:true}); return s.dev+':'+s.ino }
+    const journalMoves = await Promise.all([[next,'1-Café'],['1-INTRO','4-INTRO']].map(async ([from,to]) =>
+      ({from,to,tmp:'.chapter-'+crypto.randomUUID(),identity:await key(at(from))})))
+    const digest = createHash('sha256').update(await fs.readFile(data)).digest('hex')
+    const record = {version:1,root,folder:id,baseId:await key(at('')),moves:journalMoves,
+      action:'reorder',before:digest,after:digest,committed:false}
+    await fs.writeFile(log,JSON.stringify(record))
+    await fs.rename(at(next),at(journalMoves[0].to))
+    await fs.rename(at('1-INTRO'),at(journalMoves[1].tmp))
+    assert.equal((await view()).chapters.length,4)
+    await assert.rejects(fs.stat(log),{code:'ENOENT'})
+    assert.deepEqual(await fs.readdir(at('')),before)
+    assert.equal(await inode(next),secondId)
+    await check('1-INTRO')
+    await edit(reorder)
+    const unit = '4-INTRO'
+    assert.deepEqual((await view()).chapters.map(c=>c.name),['.','1-Café',unit,full])
+    assert.equal(await inode('1-Café'),secondId)
+    await check(unit)
+
+    await fs.mkdir(path.join(tmp,'mock/trash'),{recursive:true})
+    await fs.writeFile(path.join(tmp,'trash'),`#!/bin/sh
+set -eu
+[ "$#" = 3 ] && [ "$1" = -v ] && [ "$2" = -s ] && [ "$3" = "$DESK_ROOT/12-19/4-INTRO" ] || exit 2
+dest="$HOME/mock/trash/recycled"
+mv "$3" "$dest"
+printf '{"path":"%s"}\\n' "$dest"
+`,{mode:0o755})
+    await edit({action:'delete',unit},409)
+    await edit({action:'delete',unit:next,confirm:true},400)
+    const {undoToken} = await edit({action:'delete',unit,confirm:true})
+    assert.ok(undoToken)
+    assert.equal((await fs.stat(path.join(tmp,'mock/trash/recycled'))).ino,identity)
+    await check(null)
+    const undo = {action:'undo',token:undoToken}
+    await fs.mkdir(at(unit))
+    const blocker = await inode(unit)
+    await edit(undo,409)
+    assert.equal(await inode(unit),blocker)
+    await fs.rmdir(at(unit))
+    await edit(undo)
+    await edit(undo,409)
+    await check(unit)
+    await fs.mkdir(at('旧工程/.v2'),{recursive:true})
+    await rename('原片',400,'旧工程')
+    await rename('老工程',200,'旧工程')
+    await edit({action:'reorder',order:['老工程','1-Café',unit]})
+    assert.deepEqual((await view()).chapters.map(c=>c.name),['.','1-老工程','4-Café','5-INTRO',full])
+    await check('5-INTRO')
+    console.log('通过：版本小图、模型图标、章节保护、改名、跨章引用、重排回滚、档案迁移、删除撤销冲突')
+
   }
   assert.ok(!(await fs.readdir(tmp)).includes('v2-called'))
   console.log('通过：批量校验、跨站拒绝、完成与取消、并发写入、删除与恢复、章节、缩略图、素材库、素材目录不变')

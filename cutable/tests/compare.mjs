@@ -9,6 +9,8 @@ const addr=net.createServer().listen(0,'127.0.0.1')
 await once(addr,'listening');const port=addr.address().port;assert.ok(port>4500);await new Promise(r=>addr.close(r))
 const base='http://127.0.0.1:'+port
 await fs.mkdir(rdir,{recursive:true});await fs.writeFile(raw,'fake');await fs.writeFile(dir+'/v2','#!/bin/sh\nexit 1\n',{mode:0o755})
+// 两次运行沿用同一批目录，连目录身份和 chapterRev 也应相同。
+for(const name of ['1-Intro','3-中段','4-完整版'])await fs.mkdir(root+'/样例/'+name+'/原片',{recursive:true})
 const env={...process.env,DESK_ROOT:root,DESK_DATA:data,HOME:dir,TMPDIR:dir,PORT:String(port),DESK_BIN:dir}
 const old=[{id:'a',folder:'样例',title:'L',outline:'留着',future:{x:2}}]
 const snapshot=async file=>{try{return JSON.parse(await fs.readFile(file))}catch(e){if(e.code==='ENOENT')return 'ABSENT';throw e}}
@@ -38,6 +40,17 @@ async function run(cmd){
  const {token}=await notes('delete',{note:id,before:'改了'});assert.ok(token)
  await notes('undo',{token});await notes('brief',{before:'',brief:'要点'})
  await call('raw?id=a&unit=.');await call('remove',{ids:['a']});await call('restore',{ids:['a']});await call('video?id=a')
+ const edit=async payload=>{
+   const {chapterRev:rev}=await call('video?id=a')
+   const x=await call('chapter/edit',{id:'a',rev,...payload})
+   assert.equal(x.ok,true,JSON.stringify(x))
+ }
+ const rename={action:'rename',unit:'1-Intro',newName:'开头'}
+ await edit({...rename,preview:true})
+ await edit(rename)
+ await edit({action:'reorder',order:['3-中段','1-开头']})
+ await edit({action:'reorder',order:['3-开头','1-中段']})
+ await edit({action:'rename',unit:'1-开头',newName:'Intro'})
  return results
  } finally{if(child.exitCode==null){child.kill();await once(child,'exit')}}
 }

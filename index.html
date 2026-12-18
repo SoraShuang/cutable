@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="/logo.png">
 <script>
 if (localStorage.theme === 'dark') document.documentElement.dataset.theme = 'dark'
-if (localStorage.sideW) document.documentElement.style.setProperty('--side-w', Math.max(280, +localStorage.sideW || 360) + 'px')
+if (localStorage.verShut === '1') document.documentElement.dataset.verShut = '1'
 if (localStorage.sideShut === '1') document.documentElement.dataset.sideShut = '1'
 </script>
 <style>
@@ -179,7 +179,7 @@ section>h2{margin-bottom:14px}
 .page>*{min-width:0}
 .page.solo{max-width:1000px;margin-inline:auto}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:20px;box-shadow:var(--s1);padding:22px 24px}
-/* 工作台单支视频：宽屏左列竖排版本｜中间视频｜右边可调宽侧栏；中屏左列 + 右侧上下排；窄屏全列回到上下排 */
+/* 工作台单支视频：宽屏左列竖排版本｜中间视频｜右边固定宽侧栏；中屏左列 + 右侧上下排；窄屏全列回到上下排 */
 .desk{display:grid;gap:16px;min-width:0}
 .rail{display:grid;gap:10px;min-width:0}
 .rail-link{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:5px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--s1);font-size:14px;font-weight:500;color:var(--mute);white-space:nowrap;transition:border-color .15s,color .15s}
@@ -187,11 +187,13 @@ section>h2{margin-bottom:14px}
 .desk-main{display:grid;gap:20px;align-content:start;min-width:0}
 .desk-main .page{margin-top:0;width:100%}
 .below-wrap{display:grid;gap:18px;min-width:0;width:100%}
-/* 右侧栏：窄屏也保留两个标签，只有三列时允许收放和拖动 */
-.split,.side-toggle,.side-empty,.side-mini{display:none}
+/* 右侧栏：窄屏也保留两个标签，只有三列时允许右上角按钮收放 */
+.side-toggle,.side-empty,.side-mini{display:none}
 .side-col{min-width:0}
 @media(min-width:960px){
 .desk{--tall:calc(100vh - 168px);grid-template-columns:172px minmax(0,1fr);gap:20px;align-items:start}
+:root[data-ver-shut] .desk.review{grid-template-columns:72px minmax(0,1fr)}
+.desk.review[data-slide]{transition:grid-template-columns .24s cubic-bezier(.22,.7,.28,1)}
 .rail{position:sticky;top:84px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 104px)}
 .rail .track{order:2;flex:0 1 auto;min-height:0;flex-direction:column;gap:6px;overflow-y:auto;overflow-x:hidden;padding:4px;margin:-4px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;mask-image:none;animation:none}
 .rail .clip{flex:none;width:100%;min-width:0;max-width:none;column-gap:8px;padding:6px 8px 6px 6px;border-radius:13px}
@@ -204,20 +206,17 @@ section>h2{margin-bottom:14px}
 body:has(.player) #toast{inset:auto 24px 24px auto;translate:none} /* 提示挪到右下角，不压着输入框 */
 }
 @media(min-width:1180px){
-.desk.has-side{grid-template-columns:172px minmax(0,1fr) 20px var(--side-w,360px);column-gap:0;transition-property:none}
+.desk.has-side{grid-template-columns:172px minmax(0,1fr) 360px;column-gap:20px;transition-property:none}
+:root[data-ver-shut] .desk.has-side{grid-template-columns:72px minmax(0,1fr) 360px}
+:root[data-side-shut] .desk.has-side{grid-template-columns:172px minmax(0,1fr) 52px}
+:root[data-ver-shut][data-side-shut] .desk.has-side{grid-template-columns:72px minmax(0,1fr) 52px}
 main:has(>.desk.has-side){padding-bottom:20px} /* 右列正好到窗口底，下面没东西时整页不多滚 */
-.desk.has-side>.desk-main{padding-left:20px}
-.desk.has-side>.split{position:sticky;top:84px;display:grid;place-items:center;height:calc(100vh - 104px);cursor:col-resize;touch-action:none;outline-offset:-3px;border-radius:8px}
-.desk.has-side>.split::before{content:"";width:2px;height:100%;border-radius:99px;background:var(--line);opacity:.85;transition:width .14s,background .14s,opacity .14s,height .14s}
-.desk.has-side>.split:is(:hover,:focus-visible)::before,:root[data-resizing] .desk.has-side>.split::before{width:4px;background:var(--line2);opacity:1}
-:root[data-resizing] .desk.has-side>.split::before{background:var(--ink)}
-:root[data-theme=dark][data-resizing] .desk.has-side>.split::before{background:var(--marker)}
 .desk.has-side>.side-col{position:sticky;top:84px;display:flex;flex-direction:column;gap:0;height:calc(100vh - 104px);background:var(--panel);border:1px solid var(--line);border-radius:20px;box-shadow:var(--s1);overflow:hidden}
 .side-head{display:flex;align-items:center;gap:6px;flex:none;height:60px;padding:0 7px 0 12px;border-bottom:1px solid var(--line)}
-.side-toggle,.side-mini button{position:relative;display:flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:none;color:var(--mute);transition:background .15s,color .15s}
-.side-toggle{flex:none;width:36px;height:36px;padding:0}
+.side-toggle,.side-mini .side-stat{position:relative;display:flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:none;color:var(--mute)}
+.side-toggle{flex:none;width:36px;height:36px;padding:0;transition:background .15s,color .15s}
 .side-toggle .ic,.side-mini .ic{width:21px;height:21px}
-.side-toggle:hover,.side-mini button:hover{background:var(--soft);color:var(--ink)}
+.side-toggle:hover{background:var(--soft);color:var(--ink)}
 .side-head .seg{flex:1;min-width:0;padding:3px;border-radius:12px}
 .side-head .seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:4px 8px;border-radius:9px;font-size:13.5px}
 .side-head .seg::before{inset-block:3px;border-radius:9px}
@@ -235,48 +234,68 @@ main:has(>.desk.has-side){padding-bottom:20px} /* 右列正好到窗口底，下
 .side-pane .n-list.panel[data-empty] .n-scroll{display:none}
 .side-pane[data-pane=notes]:not(:has(.n-list:not([hidden],[data-empty]))) .side-empty{display:block;margin:28px 16px;text-align:center}
 /* 同一个按钮始终留在右上角，收起时只藏正文，保留列表宽度、滚动位置和编辑框。 */
-:root[data-side-shut] .desk.has-side{grid-template-columns:172px minmax(0,1fr) 20px 52px}
 .side-mini{position:absolute;top:66px;right:5px;width:40px;display:grid;gap:4px;opacity:0;visibility:hidden;pointer-events:none}
-:root[data-side-shut] .side-mini{opacity:1;visibility:visible;pointer-events:auto}
+:root[data-side-shut] .side-mini{opacity:1;visibility:visible}
+:root[data-side-shut] .side-mini .side-stat{pointer-events:auto;cursor:default;user-select:none;-webkit-user-select:none}
 :root[data-side-shut] :is(.side-head .seg,.side-body){opacity:0;visibility:hidden;pointer-events:none}
 /* 只有点按才过渡。收放时把正文靠右固定在展开宽度，避免逐帧换行。 */
 .desk.has-side[data-slide]{transition:grid-template-columns .24s cubic-bezier(.22,.7,.28,1)}
-:root[data-side-shut] :is(.side-head,.side-body),.desk[data-slide=fold] :is(.side-head,.side-body){width:calc(var(--side-w,360px) - 2px);align-self:flex-end}
-.desk[data-slide=fold] :is(.side-head .seg,.side-body,.side-mini){transition:opacity 90ms ease,visibility 90ms}
-:root[data-side-shut] .desk[data-slide=fold] .side-mini,:root:not([data-side-shut]) .desk[data-slide=fold] :is(.side-head .seg,.side-body){transition-delay:105ms,0s}
-.side-mini button{flex-direction:column;gap:3px;padding:7px 0;min-width:0}
+:root[data-side-shut] :is(.side-head,.side-body),.desk[data-slide~=fold] :is(.side-head,.side-body){width:358px;align-self:flex-end}
+.desk[data-slide~=fold] :is(.side-head .seg,.side-body,.side-mini){transition:opacity 90ms ease,visibility 90ms}
+:root[data-side-shut] .desk[data-slide~=fold] .side-mini,:root:not([data-side-shut]) .desk[data-slide~=fold] :is(.side-head .seg,.side-body){transition-delay:105ms,0s}
+.side-mini .side-stat{flex-direction:column;gap:3px;padding:7px 0;min-width:0}
 .side-mini .num{font-size:12px;font-weight:600;line-height:15px;color:var(--ink)}
-
-:root[data-resizing],:root[data-resizing] *{cursor:col-resize!important;user-select:none!important}
-:root[data-resizing] .p-pic{pointer-events:none}
 }
 /* 版本和工程操作 */
 .v2-tag{font-size:12.5px;color:var(--mute)}
 .v2-ic{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:9px;background:none;color:var(--mute);transition:background .15s,color .15s}
 .v2-ic:hover{background:var(--soft);color:var(--ink)}.v2-ic .ic{width:16px;height:16px}
 .ch-bar{display:flex;align-items:center;gap:8px;min-width:0}
-.clip.ch{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:11px;background:var(--panel);box-shadow:var(--s1);font-size:13.5px;font-weight:500;white-space:nowrap;flex:none}
+.clip.ch{position:relative;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:11px;background:var(--panel);box-shadow:var(--s1);font-size:13.5px;font-weight:500;white-space:nowrap;flex:none}
+.clip.ch:not(.locked){cursor:grab;user-select:none;-webkit-user-select:none}
+.clip.ch:not(.locked):active{cursor:grabbing}
+.ch-more{position:absolute;right:4px;top:50%;translate:0 -50%;z-index:2;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:7px;background:var(--panel);color:var(--mute);opacity:0;pointer-events:none;box-shadow:-8px 0 10px var(--panel);transition:opacity .12s,background .12s,color .12s}
+.ch-more:hover{background:var(--soft);color:var(--ink)}
+.ch-more .ic{width:15px;height:15px}
+.clip.ch:not(.locked):is(:hover,:focus-within) .ch-more{opacity:1;pointer-events:auto}
+.clip.ch.drag-src{opacity:.38;border-style:dashed;border-color:var(--line2);background:var(--soft);box-shadow:none}
+.clip.ch.drag-src .ch-more{opacity:0!important;pointer-events:none!important}
+.clip.ch.ch-ghost{position:fixed;z-index:80;pointer-events:none;margin:0;box-shadow:var(--s3);opacity:.96;transform:scale(1.03);border-color:var(--ink)}
+:root[data-theme=dark] .clip.ch.ch-ghost{border-color:var(--marker)}
+.ch-ins{position:fixed;z-index:79;width:2.5px;border-radius:99px;background:var(--blue);pointer-events:none;box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 22%,transparent)}
+.ctx-menu{position:fixed;inset:auto;margin:0;min-width:132px;padding:5px;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--ink);box-shadow:var(--s3)}
+.ctx-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:0;border-radius:8px;background:none;font-size:13.5px;text-align:left;white-space:nowrap;transition:background .12s}
+.ctx-menu button:hover{background:var(--soft)}
+.ctx-menu button.bad{color:var(--bad)}
+.ctx-menu button.bad:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.ctx-menu .ic{width:15px;height:15px}
 .ch-dot{width:7px;height:7px;border-radius:50%;flex:none}
 .ch .n{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--marker);color:var(--on-marker);font-size:11px;font-weight:700}
-/* 左侧版本列：纯版本列表，扁平行放在一张白卡里 */
+/* 左侧版本列：展开带缩略图和时间，收起只留版本号和评论数 */
 .ver-col{display:flex;flex-direction:column;min-width:0;overflow:hidden}
-.ver-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 8px;flex:none}
-.ver-head h3{font-size:15.5px}
-.v2-list{display:flex;flex-direction:column;gap:3px;padding:0 8px 10px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;min-height:0}
-.vrow{display:flex;flex-direction:column;gap:2px;width:100%;padding:8px 10px;border:0;border-radius:12px;background:none;text-align:left;transition:background .12s;flex:none}
+.ver-head{display:flex;align-items:center;gap:6px;padding:10px 8px 8px 14px;flex:none}
+.ver-head h3{font-size:15.5px;white-space:nowrap}
+.ver-toggle{display:none;flex:none;align-items:center;justify-content:center;width:32px;height:32px;margin-left:auto;padding:0;border:0;border-radius:9px;background:none;color:var(--mute);transition:background .15s,color .15s}
+.ver-toggle:hover{background:var(--soft);color:var(--ink)}
+.ver-toggle .ic{width:19px;height:19px}
+.v2-list{display:flex;flex-direction:column;gap:4px;padding:0 8px 10px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;min-height:0}
+.vrow{display:flex;flex-direction:column;gap:2px;width:100%;padding:7px 8px;border:0;border-radius:12px;background:none;text-align:left;transition:background .12s;flex:none}
 .vrow:hover{background:var(--soft)}
 .vrow[aria-current]{background:var(--t-recorded);box-shadow:inset 3px 0 0 var(--marker)}
 :root[data-theme=dark] .vrow[aria-current]{background:var(--t-recorded);box-shadow:inset 3px 0 0 var(--marker)}
 .vrow-top{display:flex;align-items:center;gap:5px;min-width:0}
-.vrow strong{font-size:14px;font-weight:700}
-.v-new{font-size:10.5px;font-weight:600;padding:1px 5px;border-radius:6px;background:var(--soft);color:var(--mute);border:1px solid var(--line)}
+.vrow strong{font-size:14px;font-weight:700;white-space:nowrap}
+.v-new{font-size:10.5px;font-weight:600;padding:1px 5px;border-radius:6px;background:var(--soft);color:var(--mute);border:1px solid var(--line);white-space:nowrap}
 .vrow[aria-current] .v-new{background:var(--panel);border-color:var(--line2);color:var(--ink)}
 .v-up{color:var(--mute);font-size:12px;display:inline-flex}
-.v-cnt{margin-left:auto;display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--ink);color:var(--on-btn);font-size:11px;font-weight:700}
+.v-cnt{margin-left:auto;display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--ink);color:var(--on-btn);font-size:11px;font-weight:700;flex:none}
 :root[data-theme=dark] .v-cnt{background:var(--marker);color:var(--on-marker)}
-.vrow-msg{font-size:12.5px;line-height:1.38;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.vrow[aria-current] .vrow-msg{color:var(--ink)}
-.vrow-at{font-size:11px;color:var(--faint);opacity:.8}
+.v-thumb{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:16/9;margin-top:4px;border-radius:8px;overflow:hidden;background:var(--soft);color:var(--faint)}
+.v-thumb .ic{width:20px;height:20px;opacity:.65}
+.v-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.v-thumb.dash{border:1.5px dashed var(--line2);background:color-mix(in srgb,var(--soft) 50%,transparent)}
+.vrow[aria-current] .v-thumb{background:color-mix(in srgb,var(--panel) 65%,var(--soft))}
+.vrow-at{font-size:11px;color:var(--faint);opacity:.85;margin-top:2px;white-space:nowrap}
 
 .old-pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;margin-left:8px;border:1px solid color-mix(in srgb,var(--gold) 35%,var(--line));border-radius:99px;background:var(--t-recorded);color:var(--gold);font-size:12.5px;font-weight:600;white-space:nowrap}
 .old-pill span{text-decoration:underline;text-underline-offset:2px}
@@ -290,6 +309,7 @@ main:has(>.desk.has-side){padding-bottom:20px} /* 右列正好到窗口底，下
 .wc-label{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--faint);margin-bottom:6px;font-weight:600}
 .wc-meta{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;margin-bottom:4px}
 .wc-meta span{color:var(--faint);font-weight:400}
+.wc-logo{width:16px;height:16px;flex:none;display:block;object-fit:contain}
 .wc-prompt{font-size:13.5px;line-height:1.55;color:var(--ink);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .wc-ver{padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 .wc-ver small{display:block;font:600 12px/1.2 ui-monospace,Menlo,monospace;color:var(--faint);margin-bottom:4px}
@@ -347,11 +367,19 @@ main:has(>.desk.has-side){padding-bottom:20px} /* 右列正好到窗口底，下
   .ch-bar{grid-column:2;grid-row:1}
   .ver-col{grid-column:1;grid-row:1/3;position:sticky;top:84px;height:calc(100vh - 104px)}
   .review .desk-main{grid-column:2;grid-row:2}
+  .ver-toggle{display:inline-flex}
+  :root[data-ver-shut] .ver-head{justify-content:center;padding:10px 0 8px}
+  :root[data-ver-shut] .ver-head :is(h3,.num){display:none}
+  :root[data-ver-shut] .ver-toggle{margin-left:0}
+  :root[data-ver-shut] .v2-list{padding:0 6px 10px;gap:4px}
+  :root[data-ver-shut] .vrow{align-items:center;justify-content:center;min-height:40px;padding:4px;border-radius:10px}
+  :root[data-ver-shut] .vrow-top{justify-content:center;gap:3px}
+  :root[data-ver-shut] .vrow strong{font-size:13px}
+  :root[data-ver-shut] .v-cnt{margin-left:0;min-width:16px;height:16px;padding:0 4px;font-size:10.5px}
+  :root[data-ver-shut] :is(.v-new,.v-up,.v-thumb,.vrow-at,.ver-col>p,.app-v2-miss){display:none}
 }
 @media(min-width:1180px){
-  .has-side .ch-bar{padding-left:20px}
-  .review>.split{grid-column:3;grid-row:1/3}
-  .review>.side-col{grid-column:4;grid-row:1/3}
+  .review>.side-col{grid-column:3;grid-row:1/3}
 }
 @media(max-width:1179px){
   .desk.review .desk-main{display:contents}
@@ -370,6 +398,7 @@ main:has(>.desk.has-side){padding-bottom:20px} /* 右列正好到窗口底，下
 }
 @media(min-width:960px) and (max-width:1179px){
   .desk.review{grid-template-columns:160px minmax(0,1fr);column-gap:16px}
+  :root[data-ver-shut] .desk.review{grid-template-columns:72px minmax(0,1fr)}
   .ver-col{grid-row:1/6;max-height:calc(100vh - 104px)}
   .review .desk-main>*,.review>.side-col{grid-column:2}
 }
@@ -380,7 +409,7 @@ main:has(>.desk.has-side){padding-bottom:20px} /* 右列正好到窗口底，下
   .v2-list{flex-direction:row;overflow-x:auto;padding:6px;gap:6px;scrollbar-width:none;mask-image:linear-gradient(90deg,#000 calc(100% - var(--fade)),transparent);animation:fade linear;animation-timeline:scroll(self inline)}
   .v2-list li{min-width:max-content}
   .vrow{width:auto;flex-direction:row;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:10px}
-  .vrow-msg,.vrow-at{display:none}
+  .v-thumb,.vrow-at,.ver-toggle{display:none}
 }
 @media(max-width:760px){
   .ch-bar .btn span{display:none}.ch-bar .rail-link{font-size:12px;padding:4px 6px}
@@ -435,7 +464,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-ra
 @media(hover:none){.player:not(.idle) .p-cap{opacity:1;pointer-events:auto}}
 .player:has(.p-line:hover,.p-line.held) .p-cap:not(:focus-visible){opacity:0;pointer-events:none;transition:none}
 @media(prefers-reduced-motion:reduce){
-.desk.has-side,.side-head,.side-head .seg,.side-body,.side-mini{transition:none!important}
+.desk.review,.desk.has-side,.side-head,.side-head .seg,.side-body,.side-mini,.ver-col,.ver-head,.v2-list{transition:none!important}
 .player .p-cap:not(.near,:focus-visible)::after{width:100%;height:100%}
 .player .p-cap,.player .p-cap>*,.player .p-cap::before,.player .p-cap::after{transition:opacity 75ms!important}
 }
@@ -751,7 +780,7 @@ dialog:has(.entry):not(:has(textarea)){width:min(400px,calc(100vw - 32px))}
 }
 @media(max-height:700px){
   :root[data-app] .wide main{margin-top:10px}
-  :root[data-app] .desk.review{--tall:calc(100vh - 252px);gap:8px}
+  :root[data-app] .desk.review{--tall:calc(100vh - 252px);row-gap:8px}
   :root[data-app] .desk-main.fit>:is(.player,.below-wrap){max-width:none}
   :root[data-app] .desk .player:not(:fullscreen) .p-box{max-height:max(180px,var(--tall));grid-template-rows:minmax(0,1fr);overflow:hidden;background:#090b10}
   :root[data-app] .desk .player:not(.raw-player,:fullscreen) .p-box{max-height:max(200px,calc(var(--tall) + 38px))}
@@ -806,6 +835,7 @@ dialog:has(.entry):not(:has(textarea)){width:min(400px,calc(100vw - 32px))}
 <div id="app"></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" popover="manual"></div>
+<div id="ch-menu" class="ctx-menu" popover="auto" role="menu"></div>
 <script src="/raw.js"></script>
 <script src="/player.js"></script>
 <script>
@@ -961,21 +991,50 @@ function counted(id, name, path, n, visible, counts) { // 播放器那边条数�
   if (fresh) sig = sign(one)
 }
 // 章节轨道：像剪辑时间线，一格一章。
+const lockedChapter = c => !!(c.root || isFull(c))
 function track(v, sel, compact = false) {
   const nav = h('nav.track', { 'aria-label': '章节', 'data-video': v.id + (compact ? '/chapters' : '') })
   function update(row) { // 按章名复用，状态变了也不重载同一张图
     const old = new Map([...row.children].map(a => [a.title, a]))
     v.chapters.forEach((c, i) => {
       const f = c.final || c.projects?.find(x => x.path === c.use)?.final
+      const locked = lockedChapter(c)
       let a = old.get(c.name)
       if (!a) {
         const p = c.root ? {name:'原有内容'} : part(c.name)
-        a = compact ? h('a.clip.ch', {href:go(v.id,c.name),title:c.name}, h('i.ch-dot'), h('span',null,p.name)) : h('a.clip', { href: go(v.id, c.name), title: c.name },
-          h('div.pic', null, isFull(c) ? ic('sparkles') : p.no || ic('film')), h('b', null, p.name), h('span.st'))
+        if (compact) {
+          a = h('a.clip.ch', {href:go(v.id,c.name),title:c.name,'data-chapter':c.name,draggable:'false',
+            ondragstart:e => e.preventDefault(),
+            oncontextmenu:e => {
+              if (a.classList.contains('locked')) return
+              e.preventDefault()
+              const cur = one?.chapters.find(x => x.name === a.dataset.chapter)
+              if (cur) openChapterMenu(one, cur, e.clientX, e.clientY)
+            },
+            onpointerdown:e => startChapterDrag(e, a)},
+            h('i.ch-dot'), h('span',null,p.name))
+        } else {
+          a = h('a.clip', { href: go(v.id, c.name), title: c.name },
+            h('div.pic', null, isFull(c) ? ic('sparkles') : p.no || ic('film')), h('b', null, p.name), h('span.st'))
+        }
       }
       old.delete(c.name)
-      if (compact) a.className = 'clip ch ' + c.state + (isFull(c) ? ' full' : '')
-      else if (!a.classList.contains(c.state)) {
+      if (compact) {
+        a.className = 'clip ch ' + c.state + (isFull(c) ? ' full' : '') + (locked ? ' locked' : '')
+        let more = a.querySelector('.ch-more')
+        if (!locked && !more) {
+          more = h('button.ch-more', { type:'button', 'data-chapter-more':c.name, title:'章节操作', 'aria-label':'章节操作',
+            onpointerdown:e => { e.stopPropagation(); e.preventDefault() },
+            onclick:e => {
+              e.preventDefault(); e.stopPropagation()
+              const cur = one?.chapters.find(x => x.name === a.dataset.chapter)
+              if (!cur) return
+              const r = e.currentTarget.getBoundingClientRect()
+              openChapterMenu(one, cur, r.left, r.bottom + 4, !e.detail ? e.currentTarget : null)
+            } }, ic('ellipsis'))
+          a.append(more)
+        } else if (locked && more) more.remove()
+      } else if (!a.classList.contains(c.state)) {
         const [label, icon] = STATE[c.state]
         a.className = 'clip ' + c.state
         a.querySelector('.st').replaceChildren(ic(icon), label)
@@ -1109,21 +1168,27 @@ async function remove(vs) {
 
 // ---------- 工作台：单支视频 ----------
 const remote = {}, opened = new Map(), sideTab = new Map()
-const SIDE_DEF = 360, SIDE_MIN = 280, SIDE_SHUT = 240
-let sideW = Math.max(SIDE_MIN, +localStorage.sideW || SIDE_DEF), sideShut = localStorage.sideShut === '1', resizing = false
-function sideMax() {
-  const desk = $('.desk.has-side')
-  const w = desk ? desk.clientWidth : Math.min(2560, innerWidth - 48)
-  return Math.max(SIDE_MIN, w - 172 - 20 - 20 - 480)
+let sideShut = localStorage.sideShut === '1', verShut = localStorage.verShut === '1'
+let chapterDrag = null, chapterEditBusy = false
+function slideDesk(desk, token) {
+  if (!desk) return
+  const cur = new Set((desk.dataset.slide || '').split(/\s+/).filter(Boolean))
+  cur.add(token)
+  desk.dataset.slide = [...cur].join(' ')
+  const sliding = () => desk.getAnimations().find(a => a.transitionProperty === 'grid-template-columns')
+  const slide = sliding()
+  if (!slide) delete desk.dataset.slide
+  else slide.finished.catch(() => {}).then(() => {
+    if (!desk.isConnected || sliding()) return
+    delete desk.dataset.slide
+    if (late) paint()
+  })
 }
 function applySide(save, animate = false) {
-  const max = sideMax(), w = Math.round(Math.min(max, Math.max(SIDE_MIN, sideW)))
   const r = document.documentElement, desk = $('.desk.has-side')
-  if (desk) {
-    if (animate && !calm.matches) desk.dataset.slide = sideShut !== r.hasAttribute('data-side-shut') ? 'fold' : 'reset'
-    else delete desk.dataset.slide
-  }
-  r.style.setProperty('--side-w', w + 'px')
+  const willSlide = desk && animate && !calm.matches && sideShut !== r.hasAttribute('data-side-shut')
+  if (desk && willSlide) desk.dataset.slide = [...new Set([...(desk.dataset.slide || '').split(/\s+/).filter(Boolean), 'fold'])].join(' ')
+  else if (desk && !animate && !desk.dataset.slide) delete desk.dataset.slide
   if (sideShut) r.dataset.sideShut = '1'
   else delete r.dataset.sideShut
   const toggle = $('.side-toggle')
@@ -1131,40 +1196,38 @@ function applySide(save, animate = false) {
     toggle.title = toggle.ariaLabel = sideShut ? '展开右侧栏' : '收起右侧栏'
     toggle.setAttribute('aria-expanded', String(!sideShut))
   }
-  const sep = $('.split')
-  if (sep) {
-    sep.setAttribute('aria-valuemin', sideShut ? 0 : SIDE_MIN)
-    sep.setAttribute('aria-valuemax', max)
-    sep.setAttribute('aria-valuenow', sideShut ? 0 : w)
-    sep.title = sideShut ? '展开侧栏' : '拖动调节宽度，双击恢复默认'
-    sep.setAttribute('aria-label', sideShut ? '展开右侧栏' : '调节右侧栏宽度')
-  }
-  if (desk?.dataset.slide) {
-    // 连点时让 CSS 从当前宽度折返，只有最后一次过渡负责收尾。
-    const sliding = () => desk.getAnimations().find(a => a.transitionProperty === 'grid-template-columns')
-    const slide = sliding()
-    if (!slide) delete desk.dataset.slide
-    else slide.finished.catch(() => {}).then(() => {
-      if (!desk.isConnected || sliding()) return
-      delete desk.dataset.slide
-      if (late) paint()
-    })
-  }
+  if (willSlide) slideDesk(desk, 'fold')
   if (save) {
-    localStorage.sideW = String(Math.round(sideW))
     if (sideShut) localStorage.sideShut = '1'
     else localStorage.removeItem('sideShut')
   }
 }
 function toggleSide(e) {
-  const sc = e.currentTarget.closest('.side-col'), tab = e.currentTarget.dataset.openTab
   sideShut = !sideShut
   applySide(true, true)
-  if (tab) {
-    if (!e.detail) sc.querySelector(`.side-head [data-tab=${tab}]`).focus({ preventScroll: true })
-    setSideTab(sc, tab)
-  }
   if (e.detail) e.currentTarget.blur() // 鼠标点完不留焦点，接着按空格是播放，不是再收放一次
+}
+function applyVer(save, animate = false) {
+  const r = document.documentElement, desk = $('.desk.review')
+  const willSlide = desk && animate && !calm.matches && verShut !== r.hasAttribute('data-ver-shut')
+  if (desk && willSlide) desk.dataset.slide = [...new Set([...(desk.dataset.slide || '').split(/\s+/).filter(Boolean), 'vfold'])].join(' ')
+  if (verShut) r.dataset.verShut = '1'
+  else delete r.dataset.verShut
+  const toggle = $('.ver-toggle')
+  if (toggle) {
+    toggle.title = toggle.ariaLabel = verShut ? '展开版本栏' : '收起版本栏'
+    toggle.setAttribute('aria-expanded', String(!verShut))
+  }
+  if (willSlide) slideDesk(desk, 'vfold')
+  if (save) {
+    if (verShut) localStorage.verShut = '1'
+    else localStorage.removeItem('verShut')
+  }
+}
+function toggleVer(e) {
+  verShut = !verShut
+  applyVer(true, true)
+  if (e.detail) e.currentTarget.blur()
 }
 function setSideTab(sc, tab, remember = true) {
   sc.dataset.tab = tab
@@ -1178,80 +1241,302 @@ function showNotes() {
   const sc = $('.side-col')
   if (sc && sc.dataset.tab !== 'notes') setSideTab(sc, 'notes', true)
 }
-function makeSplitter() {
-  let expandTimer
-  const sep = h('div.split', {
-    role: 'separator', tabindex: 0, 'aria-orientation': 'vertical', 'data-keep': 'split',
-    onpointerdown(e) {
-      if (e.button) return
-      clearTimeout(expandTimer)
-      e.preventDefault()
-      sep.setPointerCapture(e.pointerId)
-      const desk = sep.closest('.desk.has-side')
-      const right = desk ? desk.getBoundingClientRect().right : innerWidth - 24
-      const startX = e.clientX, startW = sideW, wasShut = sideShut
-      let moved = false
-      resizing = true
-      document.documentElement.dataset.resizing = '1'
-      const move = ev => {
-        if (!moved && Math.abs(ev.clientX - startX) <= 4) return
-        moved = true
-        const raw = right - ev.clientX - 10
-        if (wasShut) {
-          if (raw >= 100) { sideShut = false; sideW = Math.min(sideMax(), Math.max(SIDE_MIN, raw)) }
-          else { sideShut = true; sideW = startW }
-        } else {
-          if (raw < SIDE_SHUT) { sideShut = true; sideW = startW }
-          else { sideShut = false; sideW = Math.min(sideMax(), Math.max(SIDE_MIN, raw)) }
-        }
-        applySide(false)
-      }
-      const end = () => {
-        sep.removeEventListener('pointermove', move)
-        sep.removeEventListener('pointerup', end)
-        sep.removeEventListener('pointercancel', end)
-        resizing = false
-        delete document.documentElement.dataset.resizing
-        if (wasShut && !moved) {
-          // 只在收起的分隔条上等第二击，否则第一击就会把分隔条移出鼠标下方。
-          expandTimer = setTimeout(() => {
-            if (sep.isConnected && sideShut && sep.offsetWidth) { sideShut = false; applySide(true, true) }
-          }, 240)
-        } else applySide(true)
-        if (late) paint()
-      }
-      sep.addEventListener('pointermove', move)
-      sep.addEventListener('pointerup', end)
-      sep.addEventListener('pointercancel', end)
-    },
-    ondblclick() { clearTimeout(expandTimer); sideShut = false; sideW = SIDE_DEF; applySide(true, true) },
-    onkeydown(e) {
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        e.preventDefault()
-        const step = e.shiftKey ? 60 : 20, max = sideMax()
-        if (sideShut) {
-          if (e.key === 'ArrowLeft') { sideShut = false; sideW = Math.min(max, Math.max(SIDE_MIN, sideW)); applySide(true) }
-          return
-        }
-        sideW = Math.min(max, Math.max(SIDE_MIN, Math.min(max, sideW) + (e.key === 'ArrowLeft' ? step : -step)))
-        applySide(true)
-      } else if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault()
-        sideShut = !sideShut
-        applySide(true)
-      }
-    },
-  })
-  return sep
+let chMenuOpener = null
+function hideChapterMenu() {
+  const m = $('#ch-menu')
+  if (m?.matches(':popover-open')) m.hidePopover()
 }
-addEventListener('resize', () => { if ($('.desk.has-side')) applySide(false) })
-function brief(text) { // 显示时截出版本说明的一句话，不改 v2 原文；去掉「V3：」「02 音画感知 V1：」前缀和括号补充，不误删正文里的「Intro V4」
-  const raw = (text || '').trim()
-  let s = raw.split(/\r?\n/)[0].trim()
-  s = s.replace(/^(?:[^：:，,。；;]{0,16}\s*)?v\d+\s*[：:]\s*/i, '')
-  s = s.replace(/\s*[（(][^）)]*[）)]/g, '')
-  s = s.replace(/\s{2,}/g, ' ').replace(/[，,；;、]+$/, '').trim()
-  return s || raw
+function openChapterMenu(d, c, x, y, opener = null) {
+  if (!d || !c || lockedChapter(c) || chapterEditBusy) return
+  const m = $('#ch-menu')
+  chMenuOpener = opener
+  m.replaceChildren(
+    h('button', { type: 'button', role: 'menuitem', 'data-ch-action': 'rename', onclick: () => { chMenuOpener = null; hideChapterMenu(); renameChapter(d, c) } }, ic('pencil'), '重命名'),
+    h('button.bad', { type: 'button', role: 'menuitem', 'data-ch-action': 'delete', onclick: () => { chMenuOpener = null; hideChapterMenu(); attempt(() => deleteChapter(d, c))() } }, ic('trash'), '删除'))
+  if (!m.matches(':popover-open')) m.showPopover()
+  const r = m.getBoundingClientRect()
+  m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'
+  m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px'
+  if (opener) m.querySelector('button')?.focus({ preventScroll: true })
+}
+$('#ch-menu').addEventListener('toggle', e => {
+  if (e.newState === 'closed' && chMenuOpener) {
+    const el = chMenuOpener; chMenuOpener = null
+    if (el.isConnected) el.focus({ preventScroll: true })
+  }
+})
+function cancelChapterDrag() { chapterDrag?.cancel() }
+function startChapterDrag(e, a) {
+  if (e.button !== 0 || !e.isPrimary || e.target.closest('.ch-more') || chapterEditBusy || a.classList.contains('locked')) return
+  const row = a.closest('.track'), d = one
+  if (!row || !d) return
+  const regular = [...row.querySelectorAll('.clip.ch:not(.locked)')]
+  if (regular.length < 2) return
+  const pid = e.pointerId, sx = e.clientX, sy = e.clientY, rect = a.getBoundingClientRect(), offX = sx - rect.left
+  let active = false, ghost = null, ins = null, dropIdx = -1, raf = 0, lastX = sx
+  const placeIns = () => {
+    if (!ins) return
+    const rr = row.getBoundingClientRect()
+    let idx = regular.length
+    for (let i = 0; i < regular.length; i++) {
+      const r = regular[i].getBoundingClientRect()
+      if (lastX < r.left + r.width / 2) { idx = i; break }
+    }
+    dropIdx = idx
+    let ix
+    if (idx === 0) ix = regular[0].getBoundingClientRect().left - 4
+    else if (idx === regular.length) ix = regular.at(-1).getBoundingClientRect().right + 2
+    else {
+      const pr = regular[idx - 1].getBoundingClientRect(), nr = regular[idx].getBoundingClientRect()
+      ix = (pr.right + nr.left) / 2 - 1
+    }
+    ins.style.left = Math.max(rr.left, Math.min(rr.right - 2, ix)) + 'px'
+    ins.style.top = (rr.top + 3) + 'px'
+    ins.style.height = (rr.height - 6) + 'px'
+  }
+  const tickScroll = () => {
+    if (!active) return
+    const rr = row.getBoundingClientRect()
+    if (lastX < rr.left + 24 && row.scrollLeft > 0) row.scrollLeft -= 8
+    else if (lastX > rr.right - 24 && row.scrollLeft < row.scrollWidth - row.clientWidth) row.scrollLeft += 8
+    placeIns()
+    raf = requestAnimationFrame(tickScroll)
+  }
+  const onMove = ev => {
+    if (ev.pointerId !== pid) return
+    lastX = ev.clientX
+    if (!active) {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy
+      if (Math.hypot(dx, dy) < 6) return
+      if (Math.abs(dx) <= Math.abs(dy)) return cleanup(false)
+      active = true
+      hideChapterMenu()
+      try { a.setPointerCapture(pid) } catch {}
+      a.classList.add('drag-src')
+      ghost = a.cloneNode(true)
+      ghost.querySelector('.ch-more')?.remove()
+      ghost.removeAttribute('aria-current')
+      ghost.classList.remove('drag-src')
+      ghost.classList.add('ch-ghost')
+      ghost.style.width = rect.width + 'px'
+      ghost.style.height = rect.height + 'px'
+      ghost.style.top = rect.top + 'px'
+      document.body.append(ghost)
+      ins = h('div.ch-ins', { 'data-ch-ins': true })
+      document.body.append(ins)
+      raf = requestAnimationFrame(tickScroll)
+    }
+    ev.preventDefault()
+    ghost.style.left = (ev.clientX - offX) + 'px'
+    placeIns()
+  }
+  const swallowClick = () => {
+    const block = ev => { if (a.contains(ev.target) || ev.target === a) { ev.preventDefault(); ev.stopPropagation() } }
+    addEventListener('click', block, { capture: true })
+    setTimeout(() => removeEventListener('click', block, { capture: true }), 160)
+  }
+  const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); cleanup(false, true) } }
+  const onUp = ev => { if (ev.pointerId === pid) cleanup(active, false) }
+  const onCancel = ev => { if (ev.pointerId === pid) cleanup(false, false) }
+  const onBlur = () => cleanup(false, false)
+  const onLost = ev => { if (ev.pointerId === pid && active) cleanup(false, false) }
+  const cleanup = (commit, stillHeld) => {
+    if (!chapterDrag) return
+    chapterDrag = null
+    removeEventListener('pointermove', onMove)
+    removeEventListener('pointerup', onUp)
+    removeEventListener('pointercancel', onCancel)
+    removeEventListener('keydown', onKey)
+    removeEventListener('blur', onBlur)
+    a.removeEventListener('lostpointercapture', onLost)
+    cancelAnimationFrame(raf)
+    ghost?.remove(); ins?.remove()
+    a.classList.remove('drag-src')
+    try { if (a.hasPointerCapture(pid)) a.releasePointerCapture(pid) } catch {}
+    if (active) {
+      if (stillHeld) {
+        const waitUp = ev => { if (ev.pointerId === pid) { removeEventListener('pointerup', waitUp, true); swallowClick() } }
+        addEventListener('pointerup', waitUp, true)
+      } else swallowClick()
+    }
+    if (commit && dropIdx >= 0) {
+      const names = regular.map(el => el.dataset.chapter), from = regular.indexOf(a)
+      const to = dropIdx > from ? dropIdx - 1 : dropIdx
+      if (from >= 0 && to !== from) {
+        const order = [...names]
+        order.splice(to, 0, order.splice(from, 1)[0])
+        attempt(() => reorderChapters(d, order))()
+      }
+    }
+  }
+  chapterDrag = { cancel: () => cleanup(false, true) }
+  addEventListener('pointermove', onMove)
+  addEventListener('pointerup', onUp)
+  addEventListener('pointercancel', onCancel)
+  addEventListener('keydown', onKey)
+  addEventListener('blur', onBlur)
+  a.addEventListener('lostpointercapture', onLost)
+}
+async function flushBeforeChapterEdit() {
+  if (pendingEdits.size) await flushEdits()
+  if (rawWrites.size) await Promise.all([...rawWrites.keys()])
+  await Player.flush()
+}
+async function callChapterEdit(payload) {
+  try { return await call('/api/chapter/edit', payload) }
+  catch (e) {
+    if (e.code === 404) throw Object.assign(new Error('当前版本暂不支持编辑章节'), { code: 404 })
+    throw e
+  }
+}
+function refWarningText(refs) {
+  if (!Array.isArray(refs) || !refs.length) return ''
+  const first = refs[0], more = refs.length > 1 ? ` 等 ${refs.length} 处` : ''
+  return `${first.from} 还在用 ${first.to} 的路径${more}，改后重新剪辑可能找不到素材。`
+}
+async function finishChapterEdit(d, res, deletedUnit) {
+  const renamed = Array.isArray(res?.renamed) ? res.renamed : []
+  const deleted = res?.deleted || deletedUnit || null
+  const pairs = renamed.map(({ from, to }) => {
+    const oldDir = d.chapters.find(x => x.name === from)?.path || null
+    const newDir = oldDir && oldDir.endsWith('/' + from) ? oldDir.slice(0, -from.length) + to : null
+    return { from, to, oldDir, newDir }
+  })
+  if (deleted) pairs.push({ from: deleted, to: null, oldDir: d.chapters.find(x => x.name === deleted)?.path || null, newDir: null })
+  const movePath = s => {
+    for (const x of pairs) if (x.oldDir && x.newDir && (s === x.oldDir || s.startsWith(x.oldDir + '/'))) return x.newDir + s.slice(x.oldDir.length)
+    return s
+  }
+  const delPath = s => pairs.some(x => x.oldDir && !x.newDir && (s === x.oldDir || s.startsWith(x.oldDir + '/')))
+  const nextRemote = {}
+  for (const [k, v] of Object.entries(remote)) {
+    const moved = movePath(k)
+    if (!delPath(k) && v && Object.keys(v).length > 0) nextRemote[moved] = v
+    delete remote[k]
+  }
+  Object.assign(remote, nextRemote)
+  const atKey = 'at:' + d.id, atVal = opened.get(atKey)
+  if (atVal) {
+    if (atVal === deleted) opened.delete(atKey)
+    else { const hit = renamed.find(x => x.from === atVal); if (hit) opened.set(atKey, hit.to) }
+  }
+  const nextTabs = []
+  for (const [k, v] of sideTab) {
+    try {
+      const a = JSON.parse(k)
+      if (a[0] === d.id) {
+        if (a[1] === deleted || (typeof a[2] === 'string' && delPath(a[2]))) continue
+        const hit = renamed.find(x => x.from === a[1])
+        if (hit) a[1] = hit.to
+        if (typeof a[2] === 'string') a[2] = movePath(a[2])
+        nextTabs.push([JSON.stringify(a), v]); continue
+      }
+    } catch {}
+    nextTabs.push([k, v])
+  }
+  sideTab.clear()
+  for (const [k, v] of nextTabs) sideTab.set(k, v)
+  Player.remap(pairs.filter(x => x.oldDir))
+  Raw.remap(d.id, pairs)
+  const r = route()
+  if (one?.id === d.id) one = null
+  list = null
+  if (r.page !== 'desk' || r.id !== d.id) return
+  const curSel = r.sel || d.activeChapter, [, search] = location.hash.split('?')
+  if (deleted && curSel === deleted) {
+    const idx = d.chapters.findIndex(x => x.name === deleted)
+    const next = d.chapters[idx + 1] || d.chapters[idx - 1]
+    const target = next && (renamed.find(x => x.from === next.name)?.to || next.name)
+    history.replaceState(null, '', target ? go(d.id, target) : go(d.id))
+  } else if (curSel) {
+    const mapped = renamed.find(x => x.from === curSel)?.to || curSel
+    let qs = search || '', changed = mapped !== curSel
+    if (qs) {
+      const sp = new URLSearchParams(qs), proj = sp.get('project')
+      if (proj) { const np = movePath(proj); if (np !== proj) { sp.set('project', np); qs = sp.toString(); changed = true } }
+    }
+    if (changed) history.replaceState(null, '', go(d.id, mapped) + (qs ? '?' + qs : ''))
+  }
+  await visit()
+}
+function closeDialog(dlg) {
+  if (!dlg.open) return Promise.resolve()
+  return new Promise(res => { dlg.addEventListener('close', res, { once: true }); dlg.close() })
+}
+function renameChapter(d, c) {
+  if (lockedChapter(c) || chapterEditBusy) return
+  const cur = part(c.name).name
+  const input = h('input', { type: 'text', name: 'name', value: cur, required: true, autofocus: true, autocomplete: 'off' })
+  formDialog('重命名章节', h('label', null, '名字', input), h('button.btn.hot', { type: 'submit' }, '确定'), async dlg => {
+    const name = input.value.trim()
+    if (!name) throw new Error('请输入章节名字')
+    if (name.includes('完整版')) throw new Error('普通章节名不能包含「完整版」')
+    if (name === cur) return dlg.close()
+    chapterEditBusy = true
+    let closed = false
+    try {
+      await flushBeforeChapterEdit()
+      const base = { id: d.id, rev: d.chapterRev, action: 'rename', unit: c.name, newName: name }
+      const pre = await callChapterEdit({ ...base, preview: true })
+      const warn = refWarningText(pre?.references)
+      if (warn) {
+        closed = true
+        await closeDialog(dlg)
+        if (!await ask('确认重命名章节？', [h('p.tip.bad', null, warn)], '继续')) return
+        const res = await callChapterEdit({ ...base, confirm: true })
+        await finishChapterEdit(d, res)
+      } else {
+        const res = await callChapterEdit(base)
+        closed = true
+        dlg.close()
+        await finishChapterEdit(d, res)
+      }
+    } catch (e) {
+      if (closed) { toast(e.message, 7000); return }
+      throw e
+    } finally { chapterEditBusy = false }
+  })
+  input.select()
+}
+async function reorderChapters(d, order) {
+  if (chapterEditBusy) return
+  chapterEditBusy = true
+  try {
+    await flushBeforeChapterEdit()
+    const base = { id: d.id, rev: d.chapterRev, action: 'reorder', order }
+    const pre = await callChapterEdit({ ...base, preview: true })
+    const warn = refWarningText(pre?.references)
+    if (warn && !await ask('确认调整章节顺序？', [h('p.tip.bad', null, warn)], '继续')) return
+    const res = await callChapterEdit({ ...base, ...(warn ? { confirm: true } : {}) })
+    await finishChapterEdit(d, res)
+  } finally { chapterEditBusy = false }
+}
+async function deleteChapter(d, c) {
+  if (lockedChapter(c) || chapterEditBusy) return
+  chapterEditBusy = true
+  try {
+    await flushBeforeChapterEdit()
+    const pre = await callChapterEdit({ id: d.id, rev: d.chapterRev, action: 'delete', unit: c.name, preview: true })
+    const warn = refWarningText(pre?.references), label = part(c.name).name
+    const ok = await ask(`删除章节「${label}」？`, [
+      warn && h('p.tip.bad', { style: 'margin-bottom:10px' }, warn),
+      h('p', null, '章节及其中的文件会移到 Mac 的废纸篓。')], '移到废纸篓', true)
+    if (!ok) return
+    const res = await callChapterEdit({ id: d.id, rev: d.chapterRev, action: 'delete', unit: c.name, confirm: true })
+    await finishChapterEdit(d, res, c.name)
+    if (res?.undoToken) {
+      toast('已移到废纸篓', 8000, { label: '撤销', run: attempt(async () => {
+        if (chapterEditBusy) return
+        chapterEditBusy = true
+        try {
+          await flushBeforeChapterEdit()
+          const ures = await callChapterEdit({ id: d.id, action: 'undo', token: res.undoToken })
+          await finishChapterEdit(one?.id === d.id ? one : d, ures)
+          toast('已撤销', 3000)
+        } finally { chapterEditBusy = false }
+      }) })
+    } else toast('已移到废纸篓')
+  } finally { chapterEditBusy = false }
 }
 function video(d, sel) {
   document.title = d.title
@@ -1266,6 +1551,8 @@ function video(d, sel) {
   const back = d.chapters.find(x => x.name === opened.get('at:' + d.id))?.name || d.chapters[0]?.name
   if (c) return chapterPage(d,c)
   watching = null
+  cancelChapterDrag()
+  hideChapterMenu()
   const rail = h('aside.rail',null,
     h('a.btn',{href:go(d.id,back)},ic('chevron-left'),'返回'),
     d.mode !== 'single' && track(d,null),
@@ -1311,21 +1598,35 @@ async function prepare(d, sel) {
   if (p.versions.length) c.state = p.unsaved ? 'done' : p.uploaded ? 'uploaded' : p.online && !p.pushed ? 'done' : 'upload'
 }
 
+function versionThumb(p, x) {
+  if (!p || x.video !== 'ok') return null
+  const q = new URLSearchParams({ project: p.path, branch: p.branch, v: x.v })
+  if (x.v === 'unsaved') {
+    const mt = x.mtime ?? x.final?.mtime
+    if (!mt) return null
+    q.set('mtime', String(mt))
+  } else if (x.oid) q.set('oid', x.oid)
+  else return null
+  return '/version/thumb?' + q
+}
 function historyCard(p, back) {
   const versions = p?.versions || [], saved = versions.filter(x => x.oid)
   const list = h('ol.v2-list', null, versions.map(x => {
     const work = x.v === 'unsaved', latest = saved.length > 1 && x === saved[0]
-    const pending = !work && x.uploaded === false
+    const pending = !work && x.uploaded === false, turl = versionThumb(p, x)
     return h('li', null, h('button.vrow' + (work ? '.unsaved' : '') + (x.video !== 'ok' ? '.missing' : ''), {
       type:'button', 'data-version':x.v, title:x.text || '', 'aria-current':!back && Player.version(p.path) === x.v && 'true',
       onclick:e => { if (e.detail) e.currentTarget.blur(); back ? back(null,x.v) : Player.select(x.v) },
     }, h('span.vrow-top', null, h('strong.num', null, work ? '未存' : V(x.v)),
       latest && h('span.v-new', null, '最新'), pending && h('span.v-up', {title:'待上传'}, ic('cloud-upload')),
       h('span.v-cnt.num', null, (Player.count(p.path, x.v) ?? x.notes) || '')),
-    !work && [h('span.vrow-msg', null, brief(x.text)), x.at ? h('span.vrow-at.num', null, when(x.at)) : null]))
+    h('span.v-thumb' + (work ? '.dash' : ''), null, ic('film'),
+      turl && h('img', { src: turl, alt: '', loading: 'lazy', decoding: 'async', onerror: e => e.currentTarget.remove() })),
+    !work && x.at ? h('span.vrow-at.num', null, when(x.at)) : null))
   }))
   return h('aside.ver-col.panel', null,
-    h('div.ver-head', null, h('h3', null, '版本'), h('span.mute.num', null, saved.length || '')),
+    h('div.ver-head', null, h('h3', null, '版本'), h('span.mute.num', null, saved.length || ''),
+      h('button.ver-toggle', { type: 'button', 'data-ver-toggle': true, 'aria-expanded': String(!verShut), title: verShut ? '展开版本栏' : '收起版本栏', 'aria-label': verShut ? '展开版本栏' : '收起版本栏', onclick: toggleVer }, ic('panel-left'))),
     versions.length ? list : toolMissing('v2')
       ? h('div.blank.app-v2-miss', { 'data-app-missing': 'v2' }, h('p', null, '找不到 v2'), h('button.btn', { type: 'button', style: 'min-height:32px;padding:4px 11px;font-size:13px', 'data-app-recheck-v2': true, onclick: attempt(() => recheckTools()) }, '再检查'))
       : h('p.small.mute', null, '还没有版本'))
@@ -1399,7 +1700,7 @@ function chapterPage(d, c) {
     raw && !final && pick, !raw && final && operations(d,p,pick), below.length > 0 && h('div.below-wrap',null,below))
   const parts = [chapters,historyCard(p,raw && choose),main]
   if (!deck.length) return h('div.desk.review',mode,parts)
-  if (raw) return h('div.desk.review.has-side',mode,parts,makeSplitter(),deck[1])
+  if (raw) return h('div.desk.review.has-side',mode,parts,deck[1])
   const ck = JSON.stringify([d.id,c.name,p.path,p.branch])
   const openCount = Player.count(p.path, Player.version(p.path)) || 0
   const activeTab = sideTab.get(ck) || (openCount > 0 ? 'notes' : 'changes')
@@ -1408,13 +1709,13 @@ function chapterPage(d, c) {
       h('button', { type: 'button', 'data-tab': 'notes', 'aria-pressed': activeTab === 'notes' ? 'true' : 'false', onclick: e => setSideTab(e.currentTarget.closest('.side-col'), 'notes') }, '评论', h('span.mute.num', null, openCount || '')),
       h('button', { type:'button', 'data-tab':'changes', 'aria-pressed':activeTab === 'changes' ? 'true' : 'false', onclick:e => setSideTab(e.currentTarget.closest('.side-col'), 'changes') }, '改变了什么')),
       h('button.side-toggle', { type:'button', 'data-keep':'side-toggle', onclick:toggleSide }, ic('panel-right'))),
-    h('nav.side-mini', { 'aria-label':'展开侧栏' },
-      h('button', { type:'button', 'data-open-tab':'notes', title:'评论', 'aria-label':'展开评论', 'aria-describedby':'side-count', onclick:toggleSide }, ic('message-circle'), h('span.num', { id:'side-count' }, openCount)),
-      h('button', { type:'button', 'data-open-tab':'changes', title:'改变了什么', 'aria-label':'展开改变了什么', onclick:toggleSide }, ic('clock'))),
+    h('div.side-mini', { 'aria-label':'侧栏状态' },
+      h('span.side-stat', { 'data-open-tab':'notes', title:'评论', 'aria-describedby':'side-count' }, ic('message-circle'), h('span.num', { id:'side-count' }, openCount)),
+      h('span.side-stat', { 'data-open-tab':'changes', title:'改变了什么' }, ic('clock'))),
     h('div.side-body', null,
       h('div.side-pane', { 'data-pane': 'notes', 'data-off': activeTab !== 'notes' ? '' : null }, deck[1], h('p.side-empty.mute.small', null, '还没有评论')),
       h('div.side-pane', { 'data-pane':'changes', 'data-off':activeTab !== 'changes' ? '' : null }, deck[2])))
-  return h('div.desk.review.has-side', mode, parts, makeSplitter(), sideCol)
+  return h('div.desk.review.has-side', mode, parts, sideCol)
 }
 const calm = matchMedia('(prefers-reduced-motion:reduce)')
 async function trash(d, f, warn, slot) {
@@ -1555,8 +1856,8 @@ async function handoff(d,c) {
 }
 
 function askRemote(path) {
-  remote[path] = {}
-  call('/api/review?project=' + encodeURIComponent(path)).then(x => { remote[path] = x; if (x.link) paint() }, () => {}) // 没连上就算了，下次打开再问
+  const slot = remote[path] = {}
+  call('/api/review?project=' + encodeURIComponent(path)).then(x => { if (remote[path] === slot) { remote[path] = x; if (x.link) paint() } }, () => {}) // 没连上就算了，下次打开再问
 }
 
 // ---------- 上传、新建 ----------
@@ -1605,7 +1906,7 @@ function route() {
   if (p[0] === 'kit') return { page: 'kit', tab: KIT[p[1]] ? p[1] : 'graphics', sub: p[2] }
   return { page: 'desk', id: !p[0] || p[0] === 'desk' ? null : p[0], sel: p[1], query:new URLSearchParams(search) }
 }
-const busy = () => resizing || pendingEdits.size || Player.busy() || Raw.busy() || $('#dlg').open || $('#menu')?.matches(':popover-open') || [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended)
+const busy = () => !!chapterDrag || chapterEditBusy || pendingEdits.size || Player.busy() || Raw.busy() || $('#dlg').open || $('#menu')?.matches(':popover-open') || $('#ch-menu')?.matches(':popover-open') || [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended)
 function paint(force, fresh, same) {
   const { page, tab, id, sel, sub } = route()
   if (page === 'desk' && id ? one?.id !== id : !list) return
@@ -1614,7 +1915,7 @@ function paint(force, fresh, same) {
   if (!force && (moving || busy() || $('.desk[data-slide]'))) {
     late = true
     const card = $('.ver-col')
-    if (card && one && !moving && !resizing && !$('.desk[data-slide]')) {
+    if (card && one && !moving && !chapterDrag && !$('.desk[data-slide]')) {
       const c = one.chapters.find(x => x.name === one.activeChapter)
       const p = c?.projects.find(x => x.path === c.use)
       if (Player.catalog(p)) {
@@ -1622,6 +1923,7 @@ function paint(force, fresh, same) {
         const pos = [row.scrollLeft, row.scrollTop]
         card.replaceWith(next)
         next.querySelector('.v2-list').scrollTo(...pos)
+        applyVer(false)
       }
     }
     return
@@ -1689,6 +1991,7 @@ function show(body) { // 换掉正文。带 data-keep 的小块（分段按钮�
     }
   }
   old?.remove()
+  if (now.querySelector('.desk.review')) applyVer(false)
   if (now.querySelector('.desk.has-side')) { applySide(false); Player.reveal() }
 }
 let moving = null // 正在放的换页动画
@@ -1751,6 +2054,8 @@ function leave() { // 这支已经不在视频库了：换到手上正在做的�
 async function visit() {
   if (appState && appState.state !== 'ready') return
   watching = null
+  cancelChapterDrag()
+  hideChapterMenu()
   if (pendingEdits.size) { await flushEdits(); pendingEdits.clear() }
   const my = ++seq // 放在最前面：连着点几下，只认最后一下
   if (/^#\/[^/]+\/[^/]+\/./.test(location.hash) && route().page === 'desk') history.replaceState(null, '', go(route().id, route().sel)) // 评论以前是单独一页，旧地址落到那一章
@@ -1805,7 +2110,7 @@ function bindApp() {
   document.body.append(dropRing, dropPill, copyCard)
   document.addEventListener('mousedown', e => {
     if (e.button !== 0 || e.ctrlKey || e.defaultPrevented || !appState || document.fullscreenElement || document.documentElement.hasAttribute('data-app-fs')) return
-    if (e.target.closest('button, a, input, select, textarea, label, summary, [popovertarget], .wc-prompt, .pill, .corner, .switch, .menu, dialog, [data-app-screen] .blank')) return
+    if (e.target.closest('button, a, input, select, textarea, label, summary, [popovertarget], .wc-prompt, .pill, .corner, .switch, .menu, .ctx-menu, .ch-bar, dialog, [data-app-screen] .blank')) return
     if (e.target.closest('.bar, [data-app-drag]') || e.clientY <= 14 && !e.target.closest('.player, .ver-col, .side-col, .ch-bar'))
       fetch('/api/app/drag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {})
   })
@@ -1813,7 +2118,7 @@ function bindApp() {
   addEventListener('cutable:fullscreen', e => {
     document.documentElement.toggleAttribute('data-app-fs', !!e.detail?.fullscreen)
   })
-  addEventListener('cutable:drag', e => handleAppDrag(e.detail || {}))
+  addEventListener('cutable:drag', e => { cancelChapterDrag(); handleAppDrag(e.detail || {}) })
 }
 
 function noteMissingTools(tools) {
