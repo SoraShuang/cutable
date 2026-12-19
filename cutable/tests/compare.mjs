@@ -1,4 +1,5 @@
-import {spawn} from 'node:child_process'
+import {spawn,execFileSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
 import {once} from 'node:events'
 import fs from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -12,6 +13,18 @@ await fs.mkdir(rdir,{recursive:true});await fs.writeFile(raw,'fake');await fs.wr
 // 两次运行沿用同一批目录，连目录身份和 chapterRev 也应相同。
 for(const name of ['1-Intro','3-中段','4-完整版'])await fs.mkdir(root+'/样例/'+name+'/原片',{recursive:true})
 const env={...process.env,DESK_ROOT:root,DESK_DATA:data,HOME:dir,TMPDIR:dir,PORT:String(port),DESK_BIN:dir}
+// 仅保留历史对象，不留工作成片。改名、重排前后两端都应返回同一张图。
+const project=root+'/样例/1-Intro/工程',render='out/final.mp4'
+await fs.mkdir(project+'/.v2',{recursive:true})
+execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=blue:s=320x180','-frames:v','5',dir+'/test.mp4'],{env})
+const clip=await fs.readFile(dir+'/test.mp4'),sha256=createHash('sha256').update(clip).digest('hex')
+const objects=project+'/.v2/objects/'+sha256.slice(0,2)
+await fs.mkdir(objects,{recursive:true});await fs.writeFile(objects+'/'+sha256.slice(2),clip)
+await fs.writeFile(project+'/.v2/commit.json',JSON.stringify({version:'v1',render,saved_at:'2026-01-01T00:00:00Z'}))
+await fs.writeFile(project+'/.v2/assets.json',JSON.stringify({[render]:{sha256,size:clip.length}}))
+const git=(...args)=>execFileSync('git',args,{cwd:project,env,encoding:'utf8'}).trim()
+git('init','-q','-b','main');git('add','.v2/commit.json','.v2/assets.json')
+git('update-ref','refs/tags/v1',git('write-tree'))
 const old=[{id:'a',folder:'样例',title:'L',outline:'留着',future:{x:2}}]
 const snapshot=async file=>{try{return JSON.parse(await fs.readFile(file))}catch(e){if(e.code==='ENOENT')return 'ABSENT';throw e}}
 async function run(cmd){
@@ -40,8 +53,18 @@ async function run(cmd){
  const {token}=await notes('delete',{note:id,before:'改了'});assert.ok(token)
  await notes('undo',{token});await notes('brief',{before:'',brief:'要点'})
  await call('raw?id=a&unit=.');await call('remove',{ids:['a']});await call('restore',{ids:['a']});await call('video?id=a')
+ let firstImage
  const edit=async payload=>{
-   const {chapterRev:rev}=await call('video?id=a')
+   const {chapterRev:rev,chapters,canThumb}=await call('video?id=a')
+   assert.equal(canThumb,true)
+   const c=chapters.find(c=>c.projects.length),p=c.projects.find(p=>p.path===c.use)
+   assert.ok(p.thumbRev[0])
+   const query=new URLSearchParams({project:p.path,branch:p.branch,v:'latest',rev:JSON.stringify([p.version,p.savedAt,p.thumbRev,p.final?.path,p.final?.size,p.final?.mtime])})
+   const r=await fetch(base+'/version/thumb?'+query)
+   assert.equal(r.status,200)
+   const hash=createHash('sha256').update(Buffer.from(await r.arrayBuffer())).digest('hex')
+   firstImage??=hash;assert.equal(hash,firstImage)
+   results.push(['/version/thumb',r.status,p.path,hash])
    const x=await call('chapter/edit',{id:'a',rev,...payload})
    assert.equal(x.ok,true,JSON.stringify(x))
  }
@@ -57,5 +80,5 @@ async function run(cmd){
 const a=await run([process.execPath,path.resolve(import.meta.dirname,'../../server.mjs')])
 const b=await run(process.argv.length>2?process.argv.slice(2):[path.resolve(import.meta.dirname,'../target/release/cutable'),'--headless'])
 for (let i=0;i<a.length;i++) {assert.deepEqual(b[i],a[i],a[i][0]);console.log('PASS',...a[i].slice(0,2))}
-console.log('matched',a.length,'responses and three disk snapshots each')
+console.log('matched',a.length,'responses including chapter images, plus three disk snapshots per API call')
 await fs.rm(dir,{recursive:true,force:true})

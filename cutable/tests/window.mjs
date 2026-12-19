@@ -58,12 +58,13 @@ async function checkPlayer(width = 780) {
       return r.width && r.height && !el.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))
     })
     return {
-      bottom:root.getBoundingClientRect().bottom, width:document.documentElement.scrollWidth,
+      bottom:root.getBoundingClientRect().bottom, width:innerWidth,
+      over:document.documentElement.scrollWidth - document.documentElement.clientWidth, // 接了鼠标时系统常显滚动条，页面会窄 17px
       video:bounds('video').bottom, bar:bounds('.p-bar').top,
       blocked:blocked.map(el => el.title || el.placeholder)
     }
   `)
-  assert.ok(view.bottom <= 560 && view.width === width && view.video <= view.bar+1, JSON.stringify(view))
+  assert.ok(view.bottom <= 560 && view.width === width && view.over === 0 && view.video <= view.bar+1, JSON.stringify(view))
   assert.deepEqual(view.blocked,[])
   return view.bottom
 }
@@ -263,6 +264,13 @@ try {
   // AppKit 隐藏菜单栏时还会再次改变可视高度，等原生转场完成后核对 PNG 尺寸。
   await sleep(1100)
   await shot('08-全屏')
+  // 屏幕比视频更宽（16:9 外接屏）时，画面曾撑出去盖住控制条。
+  assert.deepEqual(await js(`
+    return [...document.fullscreenElement.querySelectorAll('.p-row .p-btn')].filter(el => {
+      const r = el.getBoundingClientRect()
+      return r.width && r.height && !el.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))
+    }).map(el => el.title)
+  `), [])
   await js('document.exitFullscreen()')
   await wait('!document.fullscreenElement && innerWidth===780')
   await sleep(650)

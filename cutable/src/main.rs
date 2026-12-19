@@ -249,7 +249,9 @@ fn dispatch(
         _ => archive::api(d, m, p, query, b)?,
     };
     if p == "/api/video" && m == "GET" {
-        v["toolDirs"] = json!(setup.tool_dirs());
+        let (dirs, can_thumb) = setup.handoff_tools();
+        v["toolDirs"] = json!(dirs);
+        v["canThumb"] = json!(can_thumb);
     }
     Ok(json_response(v))
 }

@@ -350,12 +350,14 @@ async function handoffTools() {
   const skill = path.join(ROOT,'剪辑标准/SKILL.md')
   const skillPath = await fsp.realpath(skill).catch(()=>null) === skill && (await stat(skill))?.isFile() ? skill : null
   const dirs = new Set()
+  let canThumb = false
   for (const name of ['v2','ffmpeg','ffprobe','git']) {
     const file = locate(name)
     if (!file || name==='git' && !await gitBin() || process.env.DESK_ROOT && name==='v2' && path.dirname(file)!==process.env.DESK_BIN) continue
+    if (name === 'ffmpeg') canThumb = true
     dirs.add(path.dirname(file))
   }
-  return {skillPath,toolDirs:[...dirs],trashAvailable:executable(trashBin)}
+  return {skillPath,toolDirs:[...dirs],trashAvailable:executable(trashBin),canThumb}
 }
 async function run(cmd, args, cwd, ms = 60_000) {
   if (cmd === 'git' || cmd === 'v2') {
@@ -496,11 +498,23 @@ async function sum(file, s) {
 // 提交编号识别版本，成片哈希只用来找文件和共用帧表。
 const commits = new Map()
 const gitRead = ['--no-optional-locks', '--no-lazy-fetch', '--no-replace-objects', '-c', 'gc.auto=0']
+const versionRefs = branch => branch === 'main' ? 'refs/tags' : 'refs/v2/branch/' + branch
+const validBranch = branch => /^[a-z0-9][a-z0-9-]{0,39}$/.test(branch)
+// save 先写 commit.json 后落版本标签。只查这两处的时间，轮询无需为每个工程启动 Git。
+async function thumbRev(p) {
+  if (!validBranch(p.branch)) return [null, null]
+  return Promise.all([versionRefs(p.branch), 'packed-refs'].map(async name => {
+    const file = path.join(ROOT, p.path, '.git', name)
+    if (await fsp.realpath(file).catch(() => null) !== file) return null
+    const s = await fsp.stat(file, { bigint: true }).catch(() => null)
+    return s?.mtimeNs.toString() ?? null
+  }))
+}
 async function refsOf(dir, branch) {
-  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(branch)) throw new Bad('不支持这个分支')
+  if (!validBranch(branch)) throw new Bad('不支持这个分支')
   const git = path.join(dir, '.git')
   if (!(await fsp.lstat(git).catch(() => null))?.isDirectory()) return []
-  const prefix = branch === 'main' ? 'refs/tags/' : 'refs/v2/branch/' + branch + '/'
+  const prefix = versionRefs(branch) + '/'
   if (!await gitBin()) throw new Bad('需要安装 Git',503)
   const r = await run('git', [...gitRead, 'for-each-ref', '--format=%(refname) %(objectname)', prefix], dir, 10000)
   if (!r.ok) throw new Bad('读不出工程的历史版本', 500)
@@ -897,7 +911,24 @@ async function thumbnail(rel, big) { // big：给播放器当封面的大图
 // 历史对象没有后缀。只解码一帧，避免创建帧表或重封装整个文件。
 async function versionThumbnail(q) {
   let file, render
-  if (q.get('v') === 'unsaved') {
+  if (q.get('v') === 'latest') {
+    const dir = await projectDir(q.get('project')), branch = q.get('branch')
+    if (!branch) throw new Bad('请指定分支')
+    if (branch !== await branchOf(dir)) throw new Bad('工程已经切换分支', 409)
+    // 只在没有任何已存版本时使用工作成片，缺片不能借旧版或未存画面。
+    const [ref] = await refsOf(dir, branch)
+    if (ref) {
+      const [x] = await records(dir, [ref])
+      file = await objectFile(dir, x)
+      if (!file) throw new Bad('本地找不到这一版成片',404)
+      render = x.render
+    } else {
+      const x = await picture(dir)
+      if (x?.version !== 'unsaved' || x.branch !== branch) throw new Bad('本地找不到未存成片',404)
+      file = path.join(ROOT, x.path)
+      render = x.path
+    }
+  } else if (q.get('v') === 'unsaved') {
     const x = await picture(await projectDir(q.get('project')))
     if (!x) throw new Bad('本地找不到这一版成片',404)
     if (x.version !== 'unsaved' || x.branch !== q.get('branch') || !q.has('mtime') || x.mtime !== Number(q.get('mtime')))
@@ -1554,6 +1585,7 @@ const api = {
   async 'GET /api/video'(q) {
     const v = await getVideo(await load(), q.get('id'))
     const s = await scan(v)
+    await Promise.all(s.chapters.flatMap(c => c.projects).map(async p => { p.thumbRev = await thumbRev(p) }))
     const j = {}
     for (const [k, x] of jobs) if (v.folder && (k + '/').startsWith(v.folder + '/')) j[k] = { state: x.state, version: x.version, text: x.state === 'failed' ? x.text : '' }
     return {
@@ -1718,7 +1750,14 @@ http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/gl/') && req.method === 'GET') return await sendKit(req, res, decodeURIComponent(url.pathname.slice(4)))
     if (url.pathname === '/version/thumb' && req.method === 'GET') {
-      const data = await fsp.readFile(await versionThumbnail(url.searchParams))
+      let data
+      try {
+        data = await fsp.readFile(await versionThumbnail(url.searchParams))
+      } catch (e) {
+        if (url.searchParams.get('v') !== 'latest' || (e instanceof Bad && ![404,422,500,503].includes(e.code))) throw e
+        res.writeHead(204, { 'Cache-Control': 'no-store' })
+        return res.end()
+      }
       res.writeHead(200, { 'Content-Type':'image/jpeg','Cache-Control':'private, no-cache','X-Content-Type-Options':'nosniff' })
       return res.end(data)
     }

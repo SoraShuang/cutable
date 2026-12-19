@@ -319,6 +319,30 @@ struct Rec {
     size: f64,
 }
 
+fn version_refs(br: &str) -> String {
+    if br == "main" {
+        "refs/tags".to_string()
+    } else {
+        format!("refs/v2/branch/{br}")
+    }
+}
+
+// commit.json 可能先于标签更新。轮询只查当前分支版本目录和 packed-refs，不启动 Git。
+pub fn thumb_rev(dir: &Path, br: &str) -> V {
+    if !is_branch(br) {
+        return json!([null, null]);
+    }
+    let git = dir.join(".git");
+    let times = [git.join(version_refs(br)), git.join("packed-refs")].map(|file| {
+        if file.canonicalize().ok()? != file {
+            return None;
+        }
+        let s = file.metadata().ok()?;
+        Some((s.mtime() as i128 * 1_000_000_000 + s.mtime_nsec() as i128).to_string())
+    });
+    json!(times)
+}
+
 fn refs_of(dir: &Path, br: &str) -> Res<Vec<(String, String)>> {
     if !is_branch(br) {
         return Err(bad(400, "不支持这个分支"));
@@ -326,11 +350,7 @@ fn refs_of(dir: &Path, br: &str) -> Res<Vec<(String, String)>> {
     if !fs::symlink_metadata(dir.join(".git")).map_or(false, |m| m.is_dir()) {
         return Ok(vec![]);
     }
-    let prefix = if br == "main" {
-        "refs/tags/".to_string()
-    } else {
-        format!("refs/v2/branch/{}/", br)
-    };
+    let prefix = version_refs(br) + "/";
     let mut args = GIT_READ.to_vec();
     args.extend([
         "for-each-ref",
@@ -589,6 +609,29 @@ pub fn media(d: &Arc<Desk>, query: &Q) -> Res<(PathBuf, String)> {
         x.render.as_str().unwrap_or("").to_string(),
     ))
 }
+
+// 章节小图只取最新的已完成版本。缺片时不能换成旧版或工作目录里的另一次渲染。
+pub fn latest_media(d: &Arc<Desk>, query: &Q) -> Res<(PathBuf, String)> {
+    let dir = project_dir(d, q(query, "project"))?;
+    let br = q(query, "branch");
+    if br.is_empty() {
+        return Err(bad(400, "请指定分支"));
+    }
+    if br != branch(&dir)? {
+        return Err(bad(409, "工程已经切换分支"));
+    }
+    let missing = || bad(404, "本地找不到这一版成片");
+    if let Some(first) = refs_of(&dir, br)?.into_iter().next() {
+        let x = records(&dir, &[first])?.remove(0);
+        let file = object_file(&dir, &x).ok_or_else(missing)?;
+        return Ok((file, x.render.as_str().unwrap_or("").to_string()));
+    }
+    let pic = picture(d, &dir)?
+        .filter(|p| p.unsaved() && p.branch == br)
+        .ok_or_else(missing)?;
+    Ok((d.root.join(&pic.path), pic.path))
+}
+
 #[derive(Clone)]
 struct Pic {
     version: V,

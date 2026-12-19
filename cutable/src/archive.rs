@@ -1565,7 +1565,13 @@ fn get_videos(d: &Arc<Desk>) -> Res<V> {
 fn get_video_api(d: &Arc<Desk>, query: &Q) -> Res<V> {
     let mut all = load_list(d)?;
     let v = get_video(d, &mut all, query.get("id").map(String::as_str))?;
-    let s = scan(d, &v)?;
+    let mut s = scan(d, &v)?;
+    for c in s["chapters"].as_array_mut().into_iter().flatten() {
+        for p in c["projects"].as_array_mut().into_iter().flatten() {
+            let dir = d.root.join(strv(p, "path"));
+            p["thumbRev"] = crate::versions::thumb_rev(&dir, strv(p, "branch"));
+        }
+    }
     let folder = strv(&v, "folder");
     let jobs = if folder.is_empty() {
         json!({})

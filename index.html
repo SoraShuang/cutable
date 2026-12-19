@@ -906,6 +906,7 @@ dialog[open]:has(.settings){display:flex;flex-direction:column}
 }
 .entry textarea{resize:vertical}.entry .bad{color:var(--bad)}
 .raw-player video.raw{width:100%;height:100%;margin:0;max-height:none;border-radius:0;object-fit:contain;cursor:pointer}
+.raw-player:fullscreen video.raw{position:absolute;inset:0} /* 屏幕比视频更宽时，画面不能撑出去盖住控制条 */
 .raw-player .p-box>.ic{position:absolute;width:60px;height:60px;color:white;pointer-events:none}
 .raw-pill,.raw-side .n-at,.raw-count,:root .player.raw-player .p-say .n-at.num{background:var(--t-editing);color:var(--blue)}
 .raw-pill{display:flex;flex:none;align-self:flex-start;margin-top:5px;max-width:min(24%,238px);border-radius:99px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 24%,transparent);margin-left:8px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap}
@@ -938,8 +939,49 @@ dialog[open]:has(.settings){display:flex;flex-direction:column}
 @container bar (width < 380px){
   .raw-player .raw-pill{max-width:calc(100% - 80px)}
 }
+/* 摆法 A：章节缩略图（名在上、图在下，矮窗自动切 36px 横卡） */
+.desk.review:has(.ch-bar .track){--tall:calc(100vh - 256px);grid-template-rows:80px auto}
+.ch-bar{gap:6px}
+.ch-bar .track{gap:5px;padding:3px 3px 4px;mask-image:none;animation:none}
+.ch-bar .track.fade-r{mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}
+.ch-bar .track.fade-l{mask-image:linear-gradient(90deg,transparent,#000 30px);-webkit-mask-image:linear-gradient(90deg,transparent,#000 30px)}
+.ch-bar .track.fade-l.fade-r{mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent)}
+.ch-bar .track::after{border-radius:12px;box-shadow:0 0 0 1px var(--ink),inset 0 -3px 0 var(--marker)}
+:root[data-theme=dark] .ch-bar .track::after{box-shadow:0 0 0 1px var(--marker)}
+.ch-bar .add-unit.plus{width:32px;min-height:32px;padding:0}
+.ch-bar .btn:not(.plus){padding:4px 10px;gap:5px;font-size:13px}
+.clip.ch{display:grid;width:84px;height:75px;padding:3px 3px 6px;gap:3px 0;grid-template:18px 43px / auto minmax(0,1fr) auto;align-items:center;border-radius:12px;font-size:12px}
+.clip.ch .ch-dot{grid-area:1/1;width:6px;height:6px;margin:0 3px 0 1px}
+.clip.ch .ch-name{grid-area:1/2;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:18px}
+.clip.ch .n{grid-area:1/3;min-width:15px;height:15px;padding:0 3.5px;margin-left:2px;font-size:10px;line-height:1}
+.ch-pic{grid-area:2/1/3/4;position:relative;display:grid;place-items:center;width:76px;height:43px;border-radius:8px;overflow:hidden;contain:strict;background:var(--soft);color:var(--faint);pointer-events:none}
+.ch-pic.none{border:1.5px dashed var(--line2);background:color-mix(in srgb,var(--soft) 45%,transparent)}
+.ch-pic .ic{width:17px;height:17px;opacity:.68;pointer-events:none}
+.ch-pic:has(img) .ic{opacity:0}
+.ch-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;-webkit-user-drag:none}
+.clip.ch.full::before{top:50%;translate:0 -50%;height:36px}
+.clip.ch .ch-more{top:26px;right:5px;translate:none;width:20px;height:20px;border-radius:6px;background:rgb(15 18 24/.72);color:#fff;box-shadow:none;backdrop-filter:blur(4px)}
+.clip.ch .ch-more:hover{background:rgb(15 18 24/.92);color:#fff}
+.clip.ch .ch-more .ic{width:14px;height:14px}
+@media(max-height:700px),(max-width:760px){
+  .desk.review:has(.ch-bar .track){--tall:calc(100vh - 220px);grid-template-rows:40px auto}
+  .ch-bar .track{padding:2px 2px 4px}
+  .ch-bar .track::after{border-radius:11px}
+  .clip.ch{width:auto;height:36px;padding:0 9px 0 3.5px;gap:0;grid-template:34px / 48px auto auto auto;border-radius:11px;font-size:13px}
+  .ch-pic{grid-area:1/1;width:48px;height:27px;border-radius:7px}
+  .ch-pic .ic{width:14px;height:14px}
+  .clip.ch .ch-dot{grid-area:1/2;margin:0 5px 0 7px}
+  .clip.ch .ch-name{grid-area:1/3;max-width:80px}
+  .clip.ch .n{grid-area:1/4;margin-left:5px}
+  .clip.ch.full::before{height:18px}
+  .clip.ch .ch-more{right:3px;top:50%;translate:0 -50%;width:22px;height:22px;border-radius:7px;background:var(--panel);color:var(--mute);box-shadow:-6px 0 8px var(--panel);backdrop-filter:none}
+  .clip.ch .ch-more:hover{background:var(--soft);color:var(--ink)}
+}
+@media(max-width:959px){
+  .desk.review:has(.ch-bar .track){grid-template-rows:auto}
+}
 @supports not (position-anchor: --seg){
-  .clip[aria-current]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink),inset 0 -4px 0 var(--marker)}
+  .clip[aria-current]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink),inset 0 -3px 0 var(--marker)}
   :root[data-theme=dark] .clip[aria-current]{border-color:var(--marker);box-shadow:0 0 0 1px var(--marker)}
   .seg :is([aria-current],[aria-pressed=true]){background:var(--panel);box-shadow:var(--s1),0 0 0 1px var(--line)}
 }
@@ -1234,15 +1276,204 @@ function counted(id, name, path, n, visible, counts) { // 播放器那边条数�
   p.notes = n
   if (fresh) sig = sign(one)
 }
-// 章节轨道：像剪辑时间线，一格一章。
+// 章节轨道：像剪辑时间线，一格一章。章节缩略图最多同时加载 2 张，当前章和可见章优先。
 const lockedChapter = c => !!(c.root || isFull(c))
+const CH_THUMB_MAX = 2, CH_THUMB_RETRY_MS = 30000
+const chThumbQueue = new Map()
+let chThumbActive = 0
+
+function syncTrackFade(row) {
+  if (!row || !row.closest('.ch-bar')) return
+  row.classList.toggle('fade-l', row.scrollLeft > 4)
+  row.classList.toggle('fade-r', row.scrollWidth - row.clientWidth - row.scrollLeft > 4)
+}
+function bindTrackScroll(row) {
+  if (!row || row._chBound) return
+  row._chBound = true
+  let timer = 0
+  row.addEventListener('scroll', () => {
+    syncTrackFade(row)
+    clearTimeout(timer)
+    timer = setTimeout(pumpChapterThumbs, 60)
+  }, { passive: true })
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { syncTrackFade(row); pumpChapterThumbs() }).observe(row)
+}
+function clearThumbImgs(pic) {
+  if (!pic) return
+  for (const img of pic.querySelectorAll('img')) img.remove()
+}
+function blobToDataUrl(blob) {
+  return new Promise((ok, bad) => {
+    const fr = new FileReader()
+    fr.onload = () => ok(fr.result)
+    fr.onerror = () => bad(fr.error || new Error('read failed'))
+    fr.readAsDataURL(blob)
+  })
+}
+function disposeChapterThumb(pic) {
+  if (!pic) return
+  chThumbQueue.delete(pic)
+  clearTimeout(pic._retryTimer); pic._retryTimer = 0
+  pic._seq = (pic._seq || 0) + 1
+  pic._inflightUrl = ''
+  clearThumbImgs(pic)
+}
+function chapterThumbSpec(v, c) {
+  if (v.canThumb === false || toolMissing('ffmpeg')) return null
+  const p = c.projects?.find(x => x.path === c.use)
+  if (!p) return null
+  if (!(p.version || p.versions?.length || p.unsaved || p.final?.path)) return null
+  const rev = JSON.stringify([p.version, p.savedAt, p.thumbRev, p.final?.path, p.final?.size, p.final?.mtime])
+  const url = '/version/thumb?' + new URLSearchParams({ project: p.path, branch: p.branch || '', v: 'latest', rev })
+  return { url, chapter: c.name, project: p.path, branch: p.branch || '' }
+}
+function thumbPriority(pic) {
+  const a = pic.closest('.clip.ch'), row = a?.closest('.track')
+  if (!a || !row) return 9999
+  if (a.hasAttribute('aria-current')) return 0
+  const rr = row.getBoundingClientRect(), ar = a.getBoundingClientRect()
+  const idx = [...row.children].indexOf(a)
+  if (ar.right > rr.left + 2 && ar.left < rr.right - 2) return 100 + Math.max(0, idx)
+  return 1000 + Math.max(0, idx)
+}
+function pumpChapterThumbs() {
+  for (const pic of [...chThumbQueue.keys()]) if (!pic.isConnected) chThumbQueue.delete(pic)
+  while (chThumbActive < CH_THUMB_MAX && chThumbQueue.size > 0) {
+    let bestPic = null, bestPri = Infinity
+    for (const pic of chThumbQueue.keys()) {
+      const p = thumbPriority(pic)
+      if (p < bestPri) { bestPri = p; bestPic = pic }
+    }
+    if (!bestPic) break
+    const job = chThumbQueue.get(bestPic)
+    chThumbQueue.delete(bestPic)
+    runChapterThumbJob(bestPic, job)
+  }
+}
+function thumbStillValid(pic, spec, seq) {
+  return pic.isConnected && pic._seq === seq
+    && pic.dataset.chapter === spec.chapter
+    && pic.dataset.project === spec.project
+    && pic.dataset.branch === spec.branch
+}
+async function runChapterThumbJob(pic, { spec, seq }) {
+  chThumbActive++
+  pic._inflightUrl = spec.url
+  try {
+    if (!thumbStillValid(pic, spec, seq)) return
+    const r = await fetch(spec.url, { signal: AbortSignal.timeout(15000) })
+    if (!thumbStillValid(pic, spec, seq)) return
+    if (r.status === 204) {
+      clearThumbImgs(pic)
+      clearTimeout(pic._retryTimer); pic._retryTimer = 0
+      pic.dataset.loadedUrl = ''
+      pic.dataset.noneUrl = spec.url
+      pic._noneAt = Date.now()
+      pic._fail = null
+      pic.classList.add('none')
+      return
+    }
+    if (!r.ok) throw new Error(String(r.status))
+    const blob = await r.blob()
+    if (!thumbStillValid(pic, spec, seq)) return
+    const dataUrl = await blobToDataUrl(blob)
+    if (!thumbStillValid(pic, spec, seq)) return
+    const img = new Image()
+    img.alt = ''; img.draggable = false; img.src = dataUrl
+    await (img.decode ? img.decode() : new Promise((ok, bad) => { img.onload = ok; img.onerror = bad }))
+    if (!thumbStillValid(pic, spec, seq)) return
+    const olds = [...pic.querySelectorAll('img')]
+    clearTimeout(pic._retryTimer); pic._retryTimer = 0
+    pic.classList.remove('none')
+    pic.dataset.loadedUrl = spec.url
+    pic.dataset.noneUrl = ''
+    pic._fail = null
+    pic.append(img)
+    requestAnimationFrame(() => { for (const old of olds) old.remove() })
+  } catch {
+    if (thumbStillValid(pic, spec, seq)) {
+      pic._fail = { url: spec.url, at: Date.now() }
+      if (!pic.querySelector('img')) pic.classList.add('none')
+      clearTimeout(pic._retryTimer)
+      pic._retryTimer = setTimeout(() => {
+        pic._retryTimer = 0
+        if (!thumbStillValid(pic, spec, seq) || pic._fail?.url !== spec.url) return
+        pic._fail = null
+        const nextSeq = (pic._seq || 0) + 1
+        pic._seq = nextSeq
+        chThumbQueue.set(pic, { spec, seq: nextSeq })
+        pumpChapterThumbs()
+      }, CH_THUMB_RETRY_MS)
+    }
+  } finally {
+    if (pic._inflightUrl === spec.url) pic._inflightUrl = ''
+    chThumbActive--
+    pumpChapterThumbs()
+  }
+}
+function syncChapterThumb(pic, spec, iconName, justEntered) {
+  if (!pic) return
+  if (pic.dataset.icon !== iconName) {
+    pic.dataset.icon = iconName
+    const svg = pic.querySelector(':scope > svg.ic')
+    if (svg) svg.replaceWith(ic(iconName))
+    else pic.prepend(ic(iconName))
+  }
+  if (!spec) {
+    disposeChapterThumb(pic)
+    pic.dataset.chapter = pic.dataset.project = pic.dataset.branch = ''
+    pic.dataset.loadedUrl = pic.dataset.noneUrl = ''
+    pic._fail = null
+    pic.classList.add('none')
+    return
+  }
+  const projChanged = pic.dataset.project !== spec.project || pic.dataset.branch !== spec.branch
+  pic.dataset.chapter = spec.chapter
+  pic.dataset.project = spec.project
+  pic.dataset.branch = spec.branch
+  if (projChanged) {
+    disposeChapterThumb(pic)
+    pic.dataset.loadedUrl = pic.dataset.noneUrl = ''
+    pic._fail = null
+    pic.classList.remove('none')
+  }
+  if (pic.dataset.loadedUrl === spec.url && pic.querySelector('img')) {
+    chThumbQueue.delete(pic)
+    clearTimeout(pic._retryTimer); pic._retryTimer = 0
+    if (pic._inflightUrl && pic._inflightUrl !== spec.url) { pic._seq = (pic._seq || 0) + 1; pic._inflightUrl = '' }
+    return
+  }
+  if (pic.dataset.noneUrl === spec.url) {
+    if (!(justEntered && Date.now() - (pic._noneAt || 0) >= CH_THUMB_RETRY_MS)) {
+      chThumbQueue.delete(pic)
+      if (pic._inflightUrl && pic._inflightUrl !== spec.url) { pic._seq = (pic._seq || 0) + 1; pic._inflightUrl = '' }
+      pic.classList.add('none')
+      return
+    }
+    pic.dataset.noneUrl = ''
+  }
+  if (pic._inflightUrl === spec.url) return
+  if (pic._fail && pic._fail.url === spec.url) {
+    if (!justEntered && Date.now() - pic._fail.at < CH_THUMB_RETRY_MS) return
+    clearTimeout(pic._retryTimer); pic._retryTimer = 0
+    pic._fail = null
+  }
+  if (!pic.querySelector('img')) pic.classList.remove('none')
+  const curJob = chThumbQueue.get(pic)
+  if (curJob && curJob.spec.url === spec.url) return
+  const seq = (pic._seq || 0) + 1
+  pic._seq = seq
+  chThumbQueue.set(pic, { spec, seq })
+}
 function track(v, sel, compact = false) {
   const nav = h('nav.track', { 'aria-label': '章节', 'data-video': v.id + (compact ? '/chapters' : '') })
   function update(row) { // 按章名复用，状态变了也不重载同一张图
     const old = new Map([...row.children].map(a => [a.title, a]))
+    if (compact) bindTrackScroll(row)
     v.chapters.forEach((c, i) => {
       const f = c.final || c.projects?.find(x => x.path === c.use)?.final
       const locked = lockedChapter(c)
+      const iconName = isFull(c) ? 'sparkles' : (STATE[c.state]?.[1] || 'film')
       let a = old.get(c.name)
       if (!a) {
         const p = c.root ? {name:'原有内容'} : part(c.name)
@@ -1256,13 +1487,14 @@ function track(v, sel, compact = false) {
               if (cur) openChapterMenu(one, cur, e.clientX, e.clientY)
             },
             onpointerdown:e => startChapterDrag(e, a)},
-            h('i.ch-dot'), h('span',null,p.name))
+            h('i.ch-dot'), h('span.ch-name',null,p.name), h('span.ch-pic.none',{'data-ch-pic':true},ic(iconName)))
         } else {
           a = h('a.clip', { href: go(v.id, c.name), title: c.name },
             h('div.pic', null, isFull(c) ? ic('sparkles') : p.no || ic('film')), h('b', null, p.name), h('span.st'))
         }
       }
       old.delete(c.name)
+      const wasCur = a.hasAttribute('aria-current')
       if (compact) {
         a.className = 'clip ch ' + c.state + (isFull(c) ? ' full' : '') + (locked ? ' locked' : '')
         let more = a.querySelector('.ch-more')
@@ -1284,17 +1516,24 @@ function track(v, sel, compact = false) {
         a.querySelector('.st').replaceChildren(ic(icon), label)
       }
       badge(a, Player.count(c.use) ?? c.projects.find(x => x.path === c.use)?.notes ?? 0)
-      const img = a.querySelector('img')
-      if (!compact && img?.getAttribute('src') !== (f ? thumb(f.path, f.mtime) : undefined)) {
-        img?.remove()
-        if (f) a.firstChild.append(bg(f.path, f.mtime))
+      if (!compact) {
+        const img = a.querySelector('img')
+        if (img?.getAttribute('src') !== (f ? thumb(f.path, f.mtime) : undefined)) {
+          img?.remove()
+          if (f) a.firstChild.append(bg(f.path, f.mtime))
+        }
       }
       if (sel === c.name) a.setAttribute('aria-current', 'page')
       else a.removeAttribute('aria-current')
       if (!a.parentNode) row.insertBefore(a, row.children[i] || null)
       else if (row.children[i] !== a) moveNode(row,a,row.children[i])
+      if (compact) syncChapterThumb(a.querySelector('.ch-pic'), chapterThumbSpec(v, c), iconName, sel === c.name && !wasCur)
     })
-    for (const a of old.values()) a.remove()
+    for (const a of old.values()) {
+      if (compact) disposeChapterThumb(a.querySelector('.ch-pic'))
+      a.remove()
+    }
+    if (compact) requestAnimationFrame(() => { syncTrackFade(row); pumpChapterThumbs() })
   }
   nav.update = update
   return nav
@@ -1426,6 +1665,12 @@ function slideDesk(desk, token) {
   else slide.finished.catch(() => {}).then(() => {
     if (!desk.isConnected || sliding()) return
     delete desk.dataset.slide
+    const tr = $('.ch-bar .track')
+    if (tr) {
+      const cur = tr.querySelector('[aria-current]')
+      if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      syncTrackFade(tr); pumpChapterThumbs()
+    }
     if (late) paint()
   })
 }
@@ -2207,6 +2452,7 @@ function paint(force, fresh, same) {
       const left = current.offsetLeft - row.scrollLeft
       if (left < 0 || left + current.offsetWidth > row.clientWidth)
         row.scrollTo({ left: current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2, behavior: same && !calm.matches ? 'smooth' : 'instant' })
+      syncTrackFade(row)
     }
   }
   scrollTo(0, body[1]?.at ?? (fresh ? 0 : y)) // at：从单个图形退回列表，接着刚才看到的地方
@@ -2248,6 +2494,7 @@ function show(body) { // 换掉正文。带 data-keep 的小块（分段按钮�
       if (a && b) { b.scrollTop = a.scrollTop; b.scrollLeft = a.scrollLeft }
     }
   }
+  if (old) for (const pic of old.querySelectorAll('.ch-pic')) disposeChapterThumb(pic)
   old?.remove()
   if (now.querySelector('.desk.review')) applyVer(false)
   if (now.querySelector('.desk.has-side')) { applySide(false); Player.reveal() }
@@ -2427,7 +2674,8 @@ function applySetup(snap, fromAction = false) {
   }
   if (appState?.state === 'ready' && (one || list)) {
     const changed = ['v2', 'ffmpeg', 'ffprobe'].some(k => prevTools[k] !== appState.tools?.[k])
-    if (changed) paint(true)
+    if (changed) { paint(true); refresh(true) }
+    else if (fromAction && one?.canThumb === false && appState.tools?.ffmpeg !== false && appState.tools?.ffprobe !== false) refresh(true)
   }
   if (appScreen?.dataset.appScreen === 'setup') {
     if (setupStep2) renderAppScreen()
@@ -2770,7 +3018,7 @@ async function recheckTools() {
   if (!appState) return
   appState.tools = tools
   if ($('#dlg[open] [data-app-tools]')) syncSettingsTools()
-  if (appState.state === 'ready' && (one || list)) paint(true)
+  if (appState.state === 'ready' && (one || list)) { paint(true); refresh(true) }
 }
 
 function buildSettingsToolRow(id) {

@@ -107,21 +107,23 @@ fn item(id: &str) -> V {
 }
 
 impl Setup {
-    pub fn tool_dirs(&self) -> Vec<PathBuf> {
+    pub fn handoff_tools(&self) -> (Vec<PathBuf>, bool) {
         let flags = self.flags();
         let mut dirs = Vec::new();
+        let mut can_thumb = false;
         for id in ["v2", "ffmpeg", "ffprobe", "git"] {
             if flags.as_ref().is_some_and(|v| v[id] != true) {
                 continue;
             }
             if let Some(file) = find_tool(id) {
+                can_thumb |= id == "ffmpeg";
                 let dir = file.parent().unwrap().to_owned();
                 if !dirs.contains(&dir) {
                     dirs.push(dir)
                 }
             }
         }
-        dirs
+        (dirs, can_thumb)
     }
 }
 

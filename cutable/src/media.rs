@@ -50,7 +50,17 @@ pub fn api(
             };
             stream_media(&file, src.mime, head, headers)
         }
-        ("GET", "/version/thumb") => version_thumb(d, query),
+        ("GET", "/version/thumb") => match version_thumb(d, query) {
+            Err(e) if q(query, "v") == "latest" && matches!(e.status, 404 | 422 | 500 | 503) => {
+                finish(
+                    Response::builder()
+                        .status(204)
+                        .header(header::CACHE_CONTROL, "no-store"),
+                    Body::empty(),
+                )
+            }
+            result => result,
+        },
         ("GET", "/version/frames") | ("GET" | "HEAD", "/version/media") => {
             let (file, render) = versions::media(d, query)?;
             let ext = extension(Path::new(&render));
@@ -411,7 +421,9 @@ fn shrink_with(d: &Desk, file: &Path, spec: &Thumb<'_>) -> Res<PathBuf> {
 }
 
 fn version_thumb(d: &Arc<Desk>, query: &Q) -> Res<Response> {
-    let (file, render) = if q(query, "v") == "unsaved" {
+    let (file, render) = if q(query, "v") == "latest" {
+        versions::latest_media(d, query)?
+    } else if q(query, "v") == "unsaved" {
         versions::unsaved_media(d, query)?
     } else {
         if q(query, "branch").is_empty() || q(query, "oid").is_empty() {

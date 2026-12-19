@@ -21,7 +21,7 @@ try {
   await fs.writeFile(path.join(tmp,'v2'), '#!/bin/sh\ntouch "$HOME/v2-called"\nexit 1\n', {mode:0o755})
   const rows = [{id:'a',note:'原样',finished:true,links:{x:'y'}},{id:'b',folder:'已搬走'},{id:'c',title:'本机',folder:'12-01',outlineFile:'旧稿.md',outline:'旧路径',headings:{a:1},unknown:2},{id:'d'}]
   await fs.writeFile(data, JSON.stringify(rows))
-  for (const [name,size] of [['wide.mp4','320x180'],['tall.mp4','180x320'],['short.mp4','64x64'],['pic.png','80x60']])
+  for (const [name,size] of [['wide.mp4','320x180'],['tall.mp4','180x320'],['short.mp4','64x64'],['square.mp4','150x150'],['pic.png','80x60']])
     execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=red:s='+size,'-frames:v',name.startsWith('short') || name.endsWith('png')?'1':'30',file(name)])
   await fs.copyFile(file('wide.mp4'), file('12-01/完整版/out/final.mp4'))
   await fs.copyFile(file('pic.png'), file('.private/pic.png'))
@@ -40,10 +40,14 @@ try {
   const port = sock.address().port
   await new Promise(resolve => sock.close(resolve))
   const base = 'http://127.0.0.1:'+port
-  child = spawn(command[0], command.slice(1), {cwd:import.meta.dirname,stdio:['ignore','pipe','inherit'],env:{
-    ...process.env,HOME:tmp,TMPDIR:tmp,DESK_ROOT:root,DESK_DATA:data,DESK_BIN:tmp,PORT:String(port)
-  }})
-  await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)})
+  const start = async (cmd=command) => {
+    child = spawn(cmd[0], cmd.slice(1), {cwd:import.meta.dirname,stdio:['ignore','pipe','inherit'],env:{
+      ...process.env,HOME:tmp,TMPDIR:tmp,DESK_ROOT:root,DESK_DATA:data,DESK_BIN:tmp,PORT:String(port)
+    }})
+    await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)})
+  }
+  const restart = async cmd => { child.kill(); await once(child,'exit'); await start(cmd) }
+  await start()
   const post = async (name,ids,status=200,finished=true,origin=base) => {
     const r = await fetch(base+'/api/'+name,{method:'POST',headers:{origin},body:JSON.stringify({ids,finished})})
     const obj = await r.json()
@@ -51,6 +55,21 @@ try {
     return obj
   }
   const get = async name => (await fetch(base+'/api/'+name)).json()
+  const latest = p => new URLSearchParams({project:p.path,branch:p.branch,v:'latest',
+    rev:JSON.stringify([p.version,p.savedAt,p.thumbRev,p.final?.path,p.final?.size,p.final?.mtime])}).toString()
+  const versionThumb = async (query,status=200) => {
+    const res = await fetch(base+'/version/thumb?'+query)
+    assert.equal(res.status,status,String(query))
+    const jpg = Buffer.from(await res.arrayBuffer())
+    if (status===204) {
+      assert.equal(jpg.length,0)
+      assert.equal(res.headers.get('cache-control'),'no-store')
+    }
+    if (status!==200) return
+    assert.match(res.headers.get('content-type'),/^image\/jpeg/)
+    assert.equal(jpg.readUInt16BE(),0xffd8)
+    return jpg
+  }
   // Node 和无窗口 Rust 均没有安装入口，在临时档案也不能调用。
   for (const method of ['GET','POST']) {
     const r = await fetch(base+'/api/app/setup',{method,headers:{origin:base,'content-type':'application/json'},
@@ -58,6 +77,7 @@ try {
     assert.equal(r.status,404)
   }
   const handoff = await get('video?id=c')
+  assert.equal(handoff.canThumb,true)
   assert.equal(handoff.skillPath,null)
   assert.equal(handoff.trashAvailable,false)
   assert.ok(Array.isArray(handoff.toolDirs) && handoff.toolDirs.every(p=>path.isAbsolute(p)))
@@ -129,6 +149,16 @@ try {
   for (const p of ['/kit.js','/music.js','/player.js','/raw.js','/icons.svg','/logo.png']) assert.equal((await fetch(base+p)).status,200)
   const cache = await fs.readdir(path.join(tmp,'Library/Caches/视频工作台'))
   assert.equal(cache.length,4)
+  const p = handoff.chapters.find(x=>x.name==='完整版').projects[0]
+  if (process.platform==='darwin') {
+    // 仅对临时子进程隐藏本机的 ffmpeg，不能改 PATH 就假定已卸载（还会查 Homebrew）。
+    await restart(['/usr/bin/sandbox-exec','-p','(version 1)(allow default)(deny file-read* process-exec (regex #"/ffmpeg$"))',...command])
+    assert.equal((await get('video?id=c')).canThumb,false)
+    await versionThumb(latest(p),204)
+    await restart()
+  }
+  const unsaved = new URLSearchParams({project:p.path,branch:p.branch,v:'unsaved',mtime:p.final.mtime})
+  assert.deepEqual(await versionThumb(latest(p)),await versionThumb(unsaved))
   assert.deepEqual(await snapshot(),before)
   const send = async (body, status=200, api) => {
     const res = await fetch(base+'/api/'+api,{method:'POST',headers:{origin:base},body:JSON.stringify(body)})
@@ -162,11 +192,6 @@ try {
   await retitle('12-05','先起名')
   assert.equal((await get('video?id=12-05')).title,'先起名')
   // 从视频库拿掉卡片：文件夹还在也能删，文件不动，重新扫描和重启都不再出现
-  const start = async () => {
-    child = spawn(command[0], command.slice(1), {cwd:import.meta.dirname,stdio:['ignore','pipe','inherit'],env:{...process.env,HOME:tmp,TMPDIR:tmp,DESK_ROOT:root,DESK_DATA:data,DESK_BIN:tmp,PORT:String(port)}})
-    await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)})
-  }
-  const restart = async () => { child.kill(); await once(child,'exit'); await start() }
   const ids = async () => (await get('videos')).videos.map(v=>v.id)
   for (const d of ['12-07/1-甲/原片','12-07/1-甲/工程/.v2','12-07/1-甲/工程/out','12-08/1-乙']) await fs.mkdir(file(d),{recursive:true})
   for (const n of ['1-甲/原片/a.mp4','1-甲/工程/out/final.mp4']) await fs.writeFile(file('12-07/'+n),'x')
@@ -449,7 +474,7 @@ try {
     git('init','-q','-b','main')
     const commentFile = path.join(rootV,'comments/comments.json')
     await fs.writeFile(commentFile, 'null\n')
-    const make = async (v, name, hash) => {
+    const make = async (v, name, hash, beforeTag) => {
       const data = await fs.readFile(file(name)), sha256 = hash || createHash('sha256').update(data).digest('hex')
       const obj = path.join(rootV,'objects',sha256.slice(0,2),sha256.slice(2))
       if (!hash) { await fs.mkdir(path.dirname(obj),{recursive:true}); await fs.writeFile(obj,data) }
@@ -460,6 +485,7 @@ try {
       await fs.writeFile(path.join(rootV,'assets.json'),JSON.stringify({[render]:{sha256,size:data.length}}))
       git('add','.v2/commit.json','.v2/assets.json')
       git('commit','-qm',v)
+      if (beforeTag) await beforeTag()
       git('tag',v)
       return {obj, oid:git('rev-parse','HEAD')}
     }
@@ -468,6 +494,20 @@ try {
     await make('v10','wide.mp4','a'.repeat(64))
     await make('v11','wide.mp4','../../bad')
     const q = new URLSearchParams({project, branch:'main'}), qs = (v,oid) => q+'&v='+v+(oid?'&oid='+oid:'')
+    const info = async (rel=project) => (await get('video?id=12-10')).chapters[0].projects.find(p=>p.path===rel)
+    // 主线详情轮询只读元数据。即使不执行 Git 也能拿到稳定的版本时间标记。
+    const probe = path.join(tmp,'git')
+    await fs.writeFile(probe,'#!/bin/sh\ntouch "$HOME/git-called"\nexit 1\n',{mode:0o755})
+    try {
+      const {thumbRev} = await info()
+      assert.ok(thumbRev[0])
+      assert.deepEqual((await info()).thumbRev,thumbRev)
+      await assert.rejects(fs.stat(path.join(tmp,'git-called')),{code:'ENOENT'})
+    } finally { await fs.unlink(probe) }
+    await versionThumb('project='+encodeURIComponent(project)+'&v=latest',400)
+    await versionThumb('project=../videos.json&branch=main&v=latest',403)
+    await versionThumb(qs('latest').replace('main','demo'),409)
+    await versionThumb(latest(await info()),204) // 最高版本 v11 缺片，不用 v3
     const versions = async () => (await get('versions?'+q)).versions
     const notes = async () => (await get('comments?'+q)).notes
     const add = async (version,oid,code=200,branch='main') => {
@@ -500,6 +540,10 @@ try {
     git('update-ref','refs/v2/branch/demo/v1',b.oid)
     git('switch','-qc','demo')
     assert.deepEqual((await versions()).map(x=>[x.v,x.oid]),[['v1',b.oid]])
+    const demo = await info()
+    assert.equal(demo.branch,'demo')
+    assert.deepEqual(await versionThumb(latest(demo)),await versionThumb(qs('v1',b.oid).replace('main','demo')))
+    await versionThumb(qs('latest'),409)
     await add('v1',a.oid,409);await add('v1',b.oid,200,'demo')
     assert.deepEqual((await notes()).map(x=>x.branch),['demo'])
     git('switch','-q','main')
@@ -533,15 +577,7 @@ try {
     assert.equal((await read(commentFile)).find(n=>n.id===id).version,'unsaved') // 读评论不回写
     console.log('通过：版本排序、独立分支、旧版评论、空表、改动与切口、历史媒体 Range、帧表、同成片跨版本和跨工程、未存后连存两版、软链接和缺片')
     { // 备用工程的 v1 对象仍在，原工程的同一对象已换成软链。工作成片另用竖版。
-      const thumb = async (query,status=200) => {
-        const res = await fetch(base+'/version/thumb?'+query)
-        assert.equal(res.status,status,String(query))
-        if (status!==200) return
-        assert.match(res.headers.get('content-type'),/^image\/jpeg/)
-        const jpg = Buffer.from(await res.arrayBuffer())
-        assert.equal(jpg.readUInt16BE(),0xffd8)
-        return jpg
-      }
+      const thumb = versionThumb
       const old = second.searchParams
       await thumb(qs('v1'),400)
       const wide = await thumb(old)
@@ -557,8 +593,43 @@ try {
       const live = work+'&v=unsaved&mtime='
       assert.notDeepEqual(await thumb(live+pic.mtime),wide)
       await thumb(live+(pic.mtime+1000),409)
+      await thumb(latest(await info(other)),204) // v11 缺片，即使另有未存成片
       await fs.rm(path.join(file(other),path.relative(dir,a.obj)))
       await thumb(old,404) // 缓存命中也重验对象
+
+      // save 先写 commit.json 再建标签。两次扫描之间只有 thumbRev 能标记这次变化。
+      const prev = await info(), tall = await thumb(qs('v2',b.oid))
+      assert.deepEqual(await thumb(latest(prev)),tall)
+      let mid
+      const saved = await make('v14','square.mp4',null,async () => {
+        mid = await info()
+        assert.equal(mid.version,'v14')
+        assert.notEqual(latest(mid),latest(prev))
+        assert.deepEqual(await thumb(latest(mid)),tall)
+      })
+      const done = await info(), url = latest(done)
+      assert.notEqual(url,latest(mid))
+      assert.equal(latest({...done,thumbRev:mid.thumbRev}),latest(mid))
+      // 同一对象的章节图和版本图并发冷取，临时工具只应接到一次转码。
+      const wrapper = path.join(tmp,'ffmpeg')
+      await fs.writeFile(wrapper,'#!/bin/sh\necho hit >> "$HOME/encodes"\nPATH="${PATH#*:}" exec ffmpeg "$@"\n',{mode:0o755})
+      let square
+      try {
+        const images = await Promise.all([thumb(url),thumb(qs('v14',saved.oid)),thumb(url)])
+        square = images[0]
+        assert.notDeepEqual(square,tall)
+        assert.deepEqual(images,[square,square,square])
+        assert.equal(await fs.readFile(path.join(tmp,'encodes'),'utf8'),'hit\n')
+      } finally { await fs.unlink(wrapper) }
+      await fs.unlink(saved.obj)
+      await thumb(url,204)
+      await fs.copyFile(file('square.mp4'),saved.obj)
+      assert.deepEqual(await thumb(url),square)
+      git('pack-refs','--all')
+      const packedProject = await info(), packed = latest(packedProject)
+      assert.ok(packedProject.thumbRev[1])
+      assert.notEqual(packed,url)
+      assert.deepEqual(await thumb(packed),square)
 
       // 路径迁移不改评论原文。连续两版同一画面，旧指纹仍须识别到第一版。
       const before = await fs.readFile(commentFile)
@@ -566,6 +637,8 @@ try {
       const body = {id:'12-10',action:'rename',unit:'1-甲',newName:'新甲',rev:video.chapterRev}
       await send(body,200,'chapter/edit')
       const updated = project.replace('1-甲','1-新甲')
+      await thumb(packed,204)
+      assert.deepEqual(await thumb(latest(await info(updated))),square)
       const after = file(updated+'/.v2/comments/comments.json')
       assert.deepEqual(await fs.readFile(after),before)
       const renewed = new URLSearchParams({project:updated,branch:'main'})
@@ -636,6 +709,16 @@ try {
     const writer = await fs.open(at(first+'/工程/out/render.mp4'),'w')
     try { await rename('Busy',409) } finally { await writer.close() }
     await check(first)
+    const imageURL = async name => latest((await view()).chapters.find(c=>c.name===name).projects[0])
+    await fs.rmdir(at(first+'/工程/.git'))
+    const final = at(first+'/工程/out/final.mp4')
+    const empty = await imageURL(first)
+    await versionThumb(empty,204)
+    await fs.copyFile(file('bad.mp4'),final)
+    await versionThumb(await imageURL(first),204)
+    await fs.copyFile(file('wide.mp4'),final)
+    const originalURL = await imageURL(first), image = await versionThumb(originalURL)
+    assert.notEqual(originalURL,empty)
     const script = at(next+'/工程/scripts/edit.py'), ref = 'clip = "../../1-Intro/out/a.mp4"'
     await fs.writeFile(script,'title = "1-Intro" # ../../1-Intro2/ 不属于它')
     assert.deepEqual((await edit({action:'rename',unit:first,newName:'INTRO',preview:true})).references,[])
@@ -682,6 +765,9 @@ try {
     assert.deepEqual((await view()).chapters.map(c=>c.name),['.','1-Café',unit,full])
     assert.equal(await inode('1-Café'),secondId)
     await check(unit)
+    const reordered = await imageURL(unit)
+    assert.notEqual(reordered,originalURL)
+    assert.deepEqual(await versionThumb(reordered),image)
 
     await fs.unlink(path.join(tmp,'trash'))
     await edit({action:'delete',unit,confirm:true},503)
@@ -698,6 +784,7 @@ printf '{"path":"%s"}\\n' "$dest"
     await edit({action:'delete',unit:next,confirm:true},400)
     const {undoToken} = await edit({action:'delete',unit,confirm:true})
     assert.ok(undoToken)
+    await versionThumb(reordered,204)
     assert.equal((await fs.stat(path.join(tmp,'mock/trash/recycled'))).ino,identity)
     await check(null)
     const undo = {action:'undo',token:undoToken}
@@ -709,13 +796,14 @@ printf '{"path":"%s"}\\n' "$dest"
     await edit(undo)
     await edit(undo,409)
     await check(unit)
+    assert.deepEqual(await versionThumb(await imageURL(unit)),image)
     await fs.mkdir(at('旧工程/.v2'),{recursive:true})
     await rename('原片',400,'旧工程')
     await rename('老工程',200,'旧工程')
     await edit({action:'reorder',order:['老工程','1-Café',unit]})
     assert.deepEqual((await view()).chapters.map(c=>c.name),['.','1-老工程','4-Café','5-INTRO',full])
     await check('5-INTRO')
-    console.log('通过：版本小图、模型图标、章节保护、改名、跨章引用、重排回滚、档案迁移、删除撤销冲突')
+    console.log('通过：版本与章节小图、存版时序、同图合并、模型图标、章节保护、改名、跨章引用、重排回滚、档案迁移、删除撤销冲突')
 
   }
   assert.ok(!(await fs.readdir(tmp)).includes('v2-called'))
