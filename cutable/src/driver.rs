@@ -28,6 +28,23 @@ fn appearance_mode(value: &str) -> Option<i32> {
 
 // 无痕测试窗只在首次导航前模拟旧值。记录首次布局和首个绘制回调，不能用加载后的颜色代替。
 pub fn startup_script() -> Option<String> {
+    // 只在专用测试包中，从第一行页面脚本之前开始记录，能发现一闪而过的安装引导。
+    #[cfg(feature = "setup-test")]
+    if setup::isolated() {
+        return Some(
+            r#"
+            window.setupScreens = []
+            new MutationObserver(changes => {
+                for (const change of changes) {
+                    for (const el of change.addedNodes) {
+                        if (el.dataset?.appScreen) setupScreens.push(el.dataset.appScreen)
+                    }
+                }
+            }).observe(document,{subtree:true,childList:true})
+        "#
+            .into(),
+        );
+    }
     if !is_test() || env::var_os("DESK_TEST_APPEARANCE").is_none() {
         return None;
     }

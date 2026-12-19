@@ -6,7 +6,7 @@ use std::os::unix::ffi::OsStrExt;
 pub fn home() -> PathBuf {
     PathBuf::from(env::var_os("HOME").expect("缺少 HOME"))
 }
-fn support() -> PathBuf {
+pub(crate) fn support() -> PathBuf {
     env::var_os("DESK_APP_DATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join("Library/Application Support/cutable"))

@@ -548,11 +548,14 @@ function make(d, c, p) {
   function prompt() {
     const line = n => `${n.id}  ${clock(n.at, 3)}  ${n.text.replace(/\n/g, '\n    ')}` + (n.drawing ? `\n    标记图：${data.dir}/${n.drawing}` : '')
     const groups = Map.groupBy(notes, n => n.version)
+    const dirs = (d.toolDirs?.length ? d.toolDirs : ['~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin']).join(':')
     return [
       '我在工作台给这支视频留了评论，请在最新版本上改。各条时间对应标明的版本。', '',
       `工程：${data.project}`, `分支：${p.branch}`,
       ...[...groups].sort((a, b) => vnum(b[0]) - vnum(a[0])).flatMap(([k, ns]) => ['', label(k), ...ns.sort(byTime).map(line)]), '',
       `改完重新渲染，再用 v2 save 存一版，每改好一条就加一个 --resolves，比如 ${notes.slice(0, 2).map(n => '--resolves ' + n.id).join(' ')}。没改的不要加，告诉我原因。`,
+      `本次命令先把 ${dirs} 加进 PATH，以便找到工具。`,
+      '只在本地存版，没让你上传就不要登录或上传。',
     ].join('\n')
   }
 

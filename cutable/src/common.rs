@@ -1,3 +1,4 @@
+use crate::{library, setup};
 pub use regex::Regex;
 pub use serde_json::{json, Value as V};
 pub use sha2::{Digest, Sha256};
@@ -224,6 +225,13 @@ pub fn is_test() -> bool {
     cfg!(test) || env::var_os("DESK_ROOT").is_some() || env::var_os("DESK_APP_DATA").is_some()
 }
 fn search_path() -> std::ffi::OsString {
+    if setup::isolated() {
+        return env::join_paths([
+            library::home().join(".local/bin"),
+            PathBuf::from(env::var_os("DESK_BIN").unwrap()),
+        ])
+        .unwrap_or_default();
+    }
     let mut dirs: Vec<PathBuf> = env::var_os("DESK_BIN")
         .into_iter()
         .map(PathBuf::from)
@@ -237,28 +245,83 @@ fn search_path() -> std::ffi::OsString {
     );
     env::join_paths(dirs).unwrap_or_else(|_| "/usr/bin:/bin".into())
 }
+// 调用 /usr/bin/git 本身会触发安装。只在开发者目录和其中的真 git 都存在时才放行。
+static GIT: Mutex<Option<(Instant, Option<PathBuf>)>> = Mutex::new(None);
+pub fn refresh_git() {
+    *GIT.lock().unwrap() = None;
+}
+fn apple_git() -> Option<PathBuf> {
+    let mut state = GIT.lock().unwrap();
+    if let Some((at, path)) = &*state {
+        if at.elapsed() < Duration::from_secs(5) {
+            return path.clone();
+        }
+    }
+    let path = Command::new("/usr/bin/xcode-select")
+        .arg("-p")
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()).join("usr/bin/git"))
+        .filter(|p| p.is_absolute() && executable(p) && !is_git_stub(p));
+    *state = Some((Instant::now(), path.clone()));
+    path
+}
+fn is_git_stub(p: &Path) -> bool {
+    p == Path::new("/usr/bin/git")
+        || p.canonicalize()
+            .is_ok_and(|x| x == Path::new("/usr/bin/git"))
+}
+pub fn executable(p: &Path) -> bool {
+    p.metadata()
+        .is_ok_and(|m| m.is_file() && m.mode() & 0o111 != 0)
+        && CString::new(p.as_os_str().as_encoded_bytes())
+            .is_ok_and(|c| unsafe { libc::access(c.as_ptr(), libc::X_OK) } == 0)
+}
 pub fn find_tool(tool: &str) -> Option<PathBuf> {
     let tool = tool.rsplit('/').next()?;
-    if is_test() && matches!(tool, "v2" | "trash" | "open") {
+    if is_test() && (matches!(tool, "trash" | "open") || tool == "v2" && !setup::isolated()) {
         let p = PathBuf::from(env::var_os("DESK_BIN")?).join(tool);
-        return p
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.mode() & 0o111 != 0)
-            .then_some(p);
+        return (p.symlink_metadata().is_ok_and(|m| m.is_file()) && executable(&p)).then_some(p);
     }
-    env::split_paths(&search_path())
-        .map(|p| p.join(tool))
-        .find(|p| {
-            p.metadata()
-                .is_ok_and(|m| m.is_file() && m.mode() & 0o111 != 0)
-        })
+    if tool == "trash" {
+        let p = PathBuf::from("/usr/bin/trash");
+        return executable(&p).then_some(p);
+    }
+    let file = env::split_paths(&search_path())
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join(tool))
+        .find(|p| executable(p))?;
+    if setup::isolated() && !file.canonicalize().ok()?.starts_with(library::home()) {
+        return None;
+    }
+    if tool == "git" && is_git_stub(&file) {
+        return apple_git().map(|_| file);
+    }
+    Some(file)
+}
+pub fn require_trash() -> Res<()> {
+    find_tool("trash")
+        .map(|_| ())
+        .ok_or_else(|| bad(503, "系统不支持移到废纸篓"))
 }
 pub fn command(tool: &str) -> Command {
-    let bin = if is_test() && tool != "/usr/sbin/lsof" {
-        find_tool(tool).unwrap_or_else(|| PathBuf::from("/dev/null/missing"))
+    let bin = if tool.starts_with('/') && tool.ends_with("/git") && is_git_stub(Path::new(tool)) {
+        apple_git()
+    } else if tool == "/usr/sbin/lsof"
+        || tool.starts_with('/') && (!is_test() || Path::new(tool).starts_with(library::home()))
+    {
+        Some(PathBuf::from(tool))
     } else {
-        PathBuf::from(tool)
-    };
+        find_tool(tool).and_then(|p| {
+            if tool == "git" && is_git_stub(&p) {
+                apple_git()
+            } else {
+                Some(p)
+            }
+        })
+    }
+    .unwrap_or_else(|| PathBuf::from("/dev/null/missing"));
     let mut c = Command::new(bin);
     c.env("PATH", search_path())
         .env("LANG", "en_US.UTF-8")

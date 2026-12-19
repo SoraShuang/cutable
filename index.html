@@ -724,8 +724,11 @@ main,.wide main{width:calc(100% - 24px)}
 .ch-bar .add-unit.plus{padding:4px 8px;border-style:dashed;border-color:var(--line2);color:var(--mute)}
 dialog:has(.entry){width:min(460px,calc(100vw - 32px))}
 dialog:has(.entry):not(:has(textarea)){width:min(400px,calc(100vw - 32px))}
-dialog:has(.settings){width:min(450px,calc(100vw - 32px))}
-.settings{gap:0!important}
+dialog:has(.settings){width:min(450px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:hidden}
+dialog[open]:has(.settings){display:flex;flex-direction:column}
+.settings{display:flex!important;flex-direction:column;flex:1 1 auto;min-height:0;gap:0!important}
+.settings h2,.settings .s-foot{flex:none}
+.settings .s-body{flex:1 1 auto;min-height:0;overflow-y:auto;margin:0 -6px;padding:0 6px}
 .settings h2{margin:0 0 18px}
 .s-sec{display:grid;gap:9px;padding:15px 0}
 .s-sec:first-of-type{padding-top:0}
@@ -736,13 +739,171 @@ dialog:has(.settings){width:min(450px,calc(100vw - 32px))}
 .settings .app-folder-row{display:flex;align-items:center;gap:8px}
 .settings .app-folder-box{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:38px;padding:6px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);font-size:14px}
 .settings .app-folder-box span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.settings .app-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:13.5px;color:var(--mute)}
-.settings .app-tool{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.settings .app-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--orange)}
-.settings .app-tool[data-ok] .app-dot{background:var(--green)}
-.settings .app-tools .link{margin-left:auto;font-size:13px}
+.settings .app-tools{display:grid;gap:6px}
+.settings .s-head{display:flex;align-items:center;justify-content:space-between}
+.settings .s-head .link{font-size:12.5px}
+.settings .s-head .link:disabled{opacity:.45;cursor:not-allowed;text-decoration:none}
+.settings .s-trow{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:42px;padding:6px 10px;border-radius:11px;background:var(--bg);border:1px solid var(--line);overflow:hidden}
+.settings .s-trow[data-state=installing]{border-color:color-mix(in srgb,var(--blue) 45%,var(--line))}
+.settings .s-trow[data-state=failed]{border-color:color-mix(in srgb,var(--bad) 50%,var(--line))}
+.settings .s-trow .s-tname{font-weight:600;font-size:14px}
+.settings .s-trow .s-tmid{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
+.settings .s-trow .s-tmid.blue{color:var(--blue)}.settings .s-trow .s-tmid.green{color:var(--green)}.settings .s-trow .s-tmid.bad{color:var(--bad)}.settings .s-trow .s-tmid.orange{color:var(--orange)}
+.settings .s-trow .s-tact{display:inline-flex;align-items:center;gap:6px}
+.settings .s-trow .btn.sm{min-height:28px;padding:2px 10px;border-radius:8px;font-size:13px}
+.settings .s-trow .link{font-size:13px;padding:2px 6px}
+.settings .s-trow .ob-bar{position:absolute;inset:auto 0 0;height:2px;background:var(--line)}
+.settings .s-trow .ob-bar i{display:block;height:100%;background:var(--blue);transform-origin:0 50%;transition:transform .2s linear}
+.settings .s-trow .ob-bar.indet i{width:38%;animation:ob-slide 1.15s cubic-bezier(.4,0,.2,1) infinite}
+.settings .s-trow .ob-detail{flex:1 0 100%;margin:2px 0 0;padding:8px 10px;max-height:74px;font-size:11.5px;line-height:1.45;border-radius:8px}
 .settings .app-err{justify-content:flex-start;min-height:0}
 .settings .s-foot{margin-top:14px}
+@media(max-height:640px){
+  dialog:has(.settings){max-height:calc(100vh - 28px);padding:18px 24px}
+  .settings h2{margin-bottom:10px}
+  .settings .s-sec{gap:6px;padding:10px 0}
+  .settings .s-sec:first-of-type{padding-top:0}
+  .settings .s-sec:last-of-type{padding-bottom:4px}
+  .settings .seg button{padding:4px 8px}
+  .settings .app-folder-box{min-height:34px;padding:4px 10px}
+  .settings [data-app-change-root]{min-height:34px!important;padding:4px 12px!important}
+  .settings .app-tools{gap:5px}
+  .settings .s-trow{min-height:36px;padding:4px 10px;gap:4px 10px}
+  .settings .s-trow .btn.sm{min-height:26px;padding:1px 10px}
+  .settings .s-foot{margin-top:10px}
+}
+/* 顶栏齿轮：后台安装中显示微弱蓝点 */
+[data-app-settings]{position:relative}
+[data-app-settings][data-installing]::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 2px var(--panel);animation:ob-pulse 1.6s ease-in-out infinite}
+@keyframes ob-pulse{0%,100%{opacity:1}50%{opacity:.4}}
+/* 安装引导：裁片上桌两步流 + 美术组图标三态动画 */
+:root{--ob-cutout:var(--panel);--ob-ring-track:rgb(100 116 139/.22);--ob-idle:#94a3b8;--ob-idle-bg:#e2e8f0;--ob-idle-fg:#475569;--ob-blue:var(--blue);--ob-green:var(--green);--ob-red:var(--bad)}
+:root[data-theme=dark]{--ob-cutout:var(--panel);--ob-ring-track:rgb(148 163 184/.24);--ob-idle:#64748b;--ob-idle-bg:#334155;--ob-idle-fg:#cbd5e1;--ob-blue:var(--blue);--ob-green:var(--green);--ob-red:var(--bad)}
+:root[data-app] .ob-stack{display:grid;justify-items:center;gap:20px;width:100%;max-width:740px}
+:root[data-app] .ob-steps{display:flex;align-items:center;gap:5px}
+:root[data-app] .ob-steps i{width:36px;height:6px;border-radius:99px;background:var(--line2);display:block}
+:root[data-app] .ob-steps i.cur{background:var(--marker);box-shadow:inset 0 0 0 1px rgb(21 25 34/.14)}
+:root[data-app] .ob-steps i.done{background:var(--ink)}
+:root[data-app] .ob-title{margin:0;font:400 24px/1.25 var(--head);letter-spacing:-.01em;text-align:center}
+:root[data-app] .ob-cards{display:flex;justify-content:center;gap:18px;width:100%}
+:root[data-app] .tcard{position:relative;width:214px;height:242px;padding:24px 16px 18px;border-radius:22px;display:flex;flex-direction:column;align-items:center;text-align:center;transition:transform .28s var(--pop),box-shadow .28s,background .25s,border-color .25s}
+:root[data-app] .tcard[data-state=missing],:root[data-app] .tcard[data-state=manual]{border:2px dashed var(--line2);background:color-mix(in srgb,var(--panel) 58%,transparent);box-shadow:none}
+:root[data-app] .tcard[data-state=missing] .ob-badge,:root[data-app] .tcard[data-state=manual] .ob-badge{--ob-cutout:var(--bg)}
+:root[data-app] .tcard[data-state=installing]{border:1.5px dashed color-mix(in srgb,var(--blue) 32%,var(--line2));background:color-mix(in srgb,var(--panel) 84%,transparent);box-shadow:var(--s1)}
+:root[data-app] .tcard[data-state=done],:root[data-app] .tcard[data-state=ready]{border:1px solid var(--line);background:var(--panel);box-shadow:var(--s2)}
+:root[data-app] .tcard[data-state=done]{animation:ob-land .34s var(--pop) both}
+:root[data-app] .tcard[data-state=failed]{border:2px dashed color-mix(in srgb,var(--bad) 75%,var(--line));background:color-mix(in srgb,var(--bad) 5%,var(--panel));box-shadow:none}
+:root[data-app] .tcard[data-state=failed] .ob-badge{--ob-cutout:color-mix(in srgb,var(--bad) 5%,var(--panel))}
+@keyframes ob-land{0%{transform:translateY(-6px) scale(1.02)}100%{transform:none}}
+:root[data-app] .stitch{position:absolute;inset:-2px;width:calc(100% + 4px);height:calc(100% + 4px);pointer-events:none;overflow:visible}
+:root[data-app] .stitch[hidden]{display:none}
+:root[data-app] .stitch rect{fill:none;stroke:var(--blue);stroke-width:2.5;stroke-linecap:round;rx:22px;ry:22px}
+:root[data-app] .stitch.indet rect{stroke-dasharray:26 74;animation:ob-orbit 1.4s linear infinite}
+@keyframes ob-orbit{to{stroke-dashoffset:-100}}
+@keyframes ob-slide{0%{transform:translateX(-110%)}100%{transform:translateX(290%)}}
+:root[data-app] .t-icon{width:64px;height:64px;display:grid;place-items:center;margin:4px 0 14px;position:relative}
+:root[data-app] .t-name{font:400 17px/1.3 var(--head);margin-bottom:6px}
+:root[data-app] .t-status{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:500;min-height:22px;color:var(--mute)}
+:root[data-app] .t-status.blue{color:var(--blue)}:root[data-app] .t-status.green{color:var(--green)}:root[data-app] .t-status.bad{color:var(--bad)}
+:root[data-app] .t-foot{margin-top:auto;height:30px;display:flex;align-items:center;justify-content:center;gap:8px}
+:root[data-app] .t-foot .btn.sm{min-height:28px;padding:2px 12px;font-size:13px;border-radius:9px}
+:root[data-app] .t-foot .link{font-size:13px;padding:3px 6px}
+:root[data-app] .ob-cta{display:grid;justify-items:center;gap:8px;margin-top:4px}
+:root[data-app] .ob-cta .btn.big{min-width:176px}
+:root[data-app] .ob-card-detail{width:min(446px,100%);margin:0;max-height:76px;font-size:12px;line-height:1.45}
+@media(max-width:860px),(max-height:640px){
+  :root[data-app] .ob-stack{gap:14px}
+  :root[data-app] .ob-title{font-size:21px}
+  :root[data-app] .ob-cards{gap:12px}
+  :root[data-app] .tcard{width:206px;height:198px;padding:16px 12px 14px;border-radius:19px}
+  :root[data-app] .stitch rect{rx:19px;ry:19px}
+  :root[data-app] .t-icon{width:52px;height:52px;margin:0 0 10px}
+  :root[data-app] .t-icon .ob-badge{--ob-size:52px}
+  :root[data-app] .t-name{font-size:15.5px;margin-bottom:4px}
+  :root[data-app] .t-status{font-size:12.5px}
+}
+/* 美术组 states.css：Slot 1 (.ob-badge) 与 Slot 2 (.ob-status) */
+.ob-badge{--ob-size:64px;position:relative;display:inline-grid;place-items:center;width:var(--ob-size);height:var(--ob-size);flex:none;user-select:none}
+.ob-badge .ob-tool{width:66%;height:66%;display:block;object-fit:contain;transform-origin:center;transition:opacity .24s ease,transform .24s ease}
+.ob-badge[data-static-tool] .ob-tool{opacity:1!important;animation:none!important;transform:none!important;transition:none!important}
+.ob-badge .ob-overlay{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.ob-badge :is(.ob-ring-base,.ob-ring-idle,.ob-ring-spin,.ob-ring-done,.ob-ring-error){fill:none;stroke-width:2.8;stroke-linecap:round}
+.ob-badge .ob-ring-base{stroke:var(--ob-ring-track);opacity:0}
+.ob-badge .ob-layer{opacity:0}
+.ob-badge:is([data-state=idle],[data-state=pending]) .ob-tool{opacity:.78}
+.ob-badge:is([data-state=idle],[data-state=pending]) .ob-layer-idle{opacity:1}
+.ob-badge .ob-ring-idle{stroke:var(--ob-idle);stroke-dasharray:4.5 5.2;transform-box:view-box;transform-origin:32px 32px}
+.ob-badge:is([data-state=idle],[data-state=pending]) .ob-ring-idle{animation:ob-orbit-slow 24s linear infinite}
+.ob-badge .ob-idle-pill{fill:var(--ob-idle-bg);stroke:var(--ob-cutout);stroke-width:2.6}
+.ob-badge .ob-idle-arrow{fill:none;stroke:var(--ob-idle-fg);stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.ob-badge:is([data-state=idle],[data-state=pending]) .ob-idle-arrow{animation:ob-arrow-bob 1.8s ease-in-out infinite}
+.ob-badge[data-state=installing] .ob-tool{opacity:1;animation:ob-soft-breathe 2.2s ease-in-out infinite}
+.ob-badge[data-state=installing] :is(.ob-ring-base,.ob-layer-installing){opacity:1}
+.ob-badge .ob-spin-group{transform-box:view-box;transform-origin:32px 32px}
+.ob-badge[data-state=installing] .ob-spin-group{animation:ob-spin 1.15s linear infinite}
+.ob-badge .ob-ring-spin{stroke:var(--ob-blue);stroke-dasharray:1;stroke-dashoffset:.68}
+.ob-badge[data-state=installing][data-progress] .ob-spin-group{animation:none;transform:rotate(-90deg)}
+.ob-badge[data-state=installing][data-progress] .ob-ring-spin{stroke-dashoffset:calc(1 - var(--ob-progress,0));transition:stroke-dashoffset .32s cubic-bezier(.22,1,.36,1)}
+.ob-badge[data-state=done] .ob-tool{opacity:1;animation:ob-settle .38s cubic-bezier(.22,1,.36,1) both}
+.ob-badge[data-state=done] .ob-layer-done{opacity:1}
+.ob-badge .ob-ring-done{stroke:var(--ob-green);transform-box:view-box;transform-origin:32px 32px;transform:rotate(-90deg)}
+.ob-badge[data-state=done] .ob-ring-done{stroke-dasharray:1;stroke-dashoffset:1;animation:ob-draw-once .44s cubic-bezier(.22,1,.36,1) forwards}
+.ob-badge .ob-done-pill-group{transform-box:view-box;transform-origin:51px 51px}
+.ob-badge[data-state=done] .ob-done-pill-group{transform:scale(.55);opacity:0;animation:ob-pop-once .26s cubic-bezier(.22,1.28,.36,1) .16s forwards}
+.ob-badge .ob-done-pill{fill:var(--ob-green);stroke:var(--ob-cutout);stroke-width:2.6}
+.ob-badge .ob-done-check{fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:0}
+.ob-badge[data-state=done] .ob-done-check{animation:ob-check-draw .28s cubic-bezier(.22,1,.36,1) .28s both}
+.ob-badge[data-state=installed] :is(.ob-tool,.ob-layer-done){opacity:1}
+.ob-badge[data-state=installed] .ob-ring-done{stroke-dasharray:none;stroke-dashoffset:0}
+.ob-badge[data-state=installed] .ob-done-pill-group{transform:scale(1);opacity:1}
+.ob-badge[data-state=installed] .ob-done-check{stroke-dashoffset:0;opacity:1}
+.ob-badge[data-state=error] .ob-tool{opacity:.86}
+.ob-badge[data-state=error] .ob-layer-error{opacity:1}
+.ob-badge .ob-ring-error{stroke:var(--ob-red)}
+.ob-badge .ob-error-pill{fill:var(--ob-red);stroke:var(--ob-cutout);stroke-width:2.6}
+.ob-badge .ob-error-mark{fill:#fff}
+.ob-status{--ob-status-size:18px;display:inline-block;width:var(--ob-status-size);height:var(--ob-status-size);flex:none;vertical-align:middle;color:var(--ob-idle-fg)}
+.ob-status svg{display:block;width:100%;height:100%;overflow:visible}
+.ob-status .st-layer{opacity:0}
+.ob-status:is([data-state=idle],[data-state=pending]) .st-idle{opacity:1}
+.ob-status .st-idle-ring{fill:none;stroke:var(--ob-idle);stroke-width:2;stroke-linecap:round;stroke-dasharray:3 3.4}
+.ob-status .st-idle-arrow{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ob-status:is([data-state=idle],[data-state=pending]) .st-idle-arrow{animation:ob-arrow-bob-sm 1.8s ease-in-out infinite}
+.ob-status[data-state=installing] .st-installing{opacity:1}
+.ob-status .st-track{fill:none;stroke:var(--ob-ring-track);stroke-width:2.2}
+.ob-status .st-arc-group{transform-box:view-box;transform-origin:12px 12px}
+.ob-status[data-state=installing] .st-arc-group{animation:ob-spin 1.1s linear infinite}
+.ob-status .st-arc{fill:none;stroke:var(--ob-blue);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:.56}
+.ob-status[data-state=done] .st-done{opacity:1}
+.ob-status .st-done-circle{fill:var(--ob-green);transform-box:view-box;transform-origin:12px 12px}
+.ob-status[data-state=done] .st-done-circle{transform:scale(.5);opacity:0;animation:ob-pop-once .26s cubic-bezier(.22,1.28,.36,1) forwards}
+.ob-status .st-done-check{fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:0}
+.ob-status[data-state=done] .st-done-check{animation:ob-check-draw .28s cubic-bezier(.22,1,.36,1) .14s both}
+.ob-status[data-state=installed] .st-done{opacity:1}
+.ob-status[data-state=installed] .st-done-circle{transform:scale(1);opacity:1}
+.ob-status[data-state=installed] .st-done-check{stroke-dashoffset:0;opacity:1}
+.ob-status[data-state=error] .st-error{opacity:1}
+.ob-status .st-error-circle{fill:var(--ob-red)}
+.ob-status .st-error-mark{fill:#fff}
+@keyframes ob-orbit-slow{to{transform:rotate(360deg)}}
+@keyframes ob-arrow-bob{0%,100%{transform:translateY(-.8px)}50%{transform:translateY(1.4px)}}
+@keyframes ob-arrow-bob-sm{0%,100%{transform:translateY(-.6px)}50%{transform:translateY(1.4px)}}
+@keyframes ob-soft-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+@keyframes ob-spin{to{transform:rotate(360deg)}}
+@keyframes ob-draw-once{to{stroke-dashoffset:0}}
+@keyframes ob-check-draw{0%{opacity:0;stroke-dashoffset:1}8%{opacity:1}100%{opacity:1;stroke-dashoffset:0}}
+@keyframes ob-pop-once{0%{transform:scale(.5);opacity:0}72%{transform:scale(1.06);opacity:1}100%{transform:scale(1);opacity:1}}
+@keyframes ob-settle{0%{transform:scale(.94)}55%{transform:scale(1.03)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){
+  .tcard[data-state=done],.stitch.indet rect,.settings .s-trow .ob-bar.indet i,[data-app-settings][data-installing]::after,
+  .ob-badge .ob-tool,.ob-badge .ob-ring-idle,.ob-badge .ob-idle-arrow,.ob-badge .ob-spin-group,.ob-badge .ob-ring-spin,.ob-badge .ob-ring-done,.ob-badge .ob-done-pill-group,.ob-badge .ob-done-check,
+  .ob-status .st-idle-arrow,.ob-status .st-arc-group,.ob-status .st-done-circle,.ob-status .st-done-check{animation:none!important;transition:none!important}
+  .ob-badge[data-state=installing] .ob-spin-group,.ob-status[data-state=installing] .st-arc-group{transform:rotate(-90deg)}
+  .ob-badge[data-state=installing] .ob-ring-spin,.ob-status[data-state=installing] .st-arc{stroke-dashoffset:.30}
+  .ob-badge[data-state=done] :is(.ob-ring-done,.ob-done-check),.ob-status[data-state=done] .st-done-check{stroke-dashoffset:0;opacity:1}
+  .ob-badge[data-state=done] .ob-done-pill-group,.ob-status[data-state=done] .st-done-circle{transform:scale(1);opacity:1}
+  .settings .s-trow .ob-bar.indet i{width:45%;transform:translateX(60%)}
+}
 .entry textarea{resize:vertical}.entry .bad{color:var(--bad)}
 .raw-player video.raw{width:100%;height:100%;margin:0;max-height:none;border-radius:0;object-fit:contain;cursor:pointer}
 .raw-player .p-box>.ic{position:absolute;width:60px;height:60px;color:white;pointer-events:none}
@@ -1334,9 +1495,10 @@ function openChapterMenu(d, c, x, y, opener = null) {
   if (!d || !c || lockedChapter(c) || chapterEditBusy) return
   const m = $('#ch-menu')
   chMenuOpener = opener
+  const noTrash = d.trashAvailable === false
   m.replaceChildren(
     h('button', { type: 'button', role: 'menuitem', 'data-ch-action': 'rename', onclick: () => { chMenuOpener = null; hideChapterMenu(); renameChapter(d, c) } }, ic('pencil'), '重命名'),
-    h('button.bad', { type: 'button', role: 'menuitem', 'data-ch-action': 'delete', onclick: () => { chMenuOpener = null; hideChapterMenu(); attempt(() => deleteChapter(d, c))() } }, ic('trash'), '删除'))
+    h('button.bad', { type: 'button', role: 'menuitem', 'data-ch-action': 'delete', disabled: noTrash, title: noTrash ? '系统不支持移到废纸篓' : '', onclick: () => { chMenuOpener = null; hideChapterMenu(); attempt(() => deleteChapter(d, c))() } }, ic('trash'), '删除'))
   if (!m.matches(':popover-open')) m.showPopover()
   const r = m.getBoundingClientRect()
   m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'
@@ -1599,6 +1761,7 @@ async function reorderChapters(d, order) {
   } finally { chapterEditBusy = false }
 }
 async function deleteChapter(d, c) {
+  if (d.trashAvailable === false) return toast('系统不支持移到废纸篓', 5000)
   if (lockedChapter(c) || chapterEditBusy) return
   chapterEditBusy = true
   try {
@@ -1715,7 +1878,7 @@ function historyCard(p, back) {
     h('div.ver-head', null, h('h3', null, '版本'), h('span.mute.num', null, saved.length || ''),
       h('button.ver-toggle', { type: 'button', 'data-ver-toggle': true, 'aria-expanded': String(!verShut), title: verShut ? '展开版本栏' : '收起版本栏', 'aria-label': verShut ? '展开版本栏' : '收起版本栏', onclick: toggleVer }, ic('panel-left'))),
     versions.length ? list : toolMissing('v2')
-      ? h('div.blank.app-v2-miss', { 'data-app-missing': 'v2' }, h('p', null, '找不到 v2'), h('button.btn', { type: 'button', style: 'min-height:32px;padding:4px 11px;font-size:13px', 'data-app-recheck-v2': true, onclick: attempt(() => recheckTools()) }, '再检查'))
+      ? h('div.blank.app-v2-miss', { 'data-app-missing': 'v2' }, h('p', null, '找不到 v2'), h('button.btn', { type: 'button', style: 'min-height:32px;padding:4px 11px;font-size:13px', 'data-app-recheck-v2': true, onclick: setupSupported ? openSettings : attempt(() => recheckTools()) }, setupSupported ? '去设置' : '再检查'))
       : h('p.small.mute', null, '还没有版本'))
 }
 
@@ -1729,7 +1892,7 @@ function operations(d, p, pick) {
     : p.uploaded ? h('span.ok-tag', null, ic('check'), vnum(p.pushed) + Number(p.pushed.endsWith('+')) > vnum(p.version) ? '线上有更新的版本' : '已上传')
     : p.online && p.pushed ? '线上 ' + V(p.pushed)
     : p.checkFailed ? '没连上 V2 Video'
-    : toolMissing('v2') ? h('span.mute', { 'data-app-missing': 'v2-act' }, '未找到 v2') : ''
+    : toolMissing('v2') ? (setupSupported ? h('button.link', { type: 'button', 'data-app-missing': 'v2-act', onclick: openSettings }, '未找到 v2 · 去设置') : h('span.mute', { 'data-app-missing': 'v2-act' }, '未找到 v2')) : ''
   return h('div.act-row', null, pick, h('span.v2-tag', null, info), h('span.grow'),
     p.url && h('a.v2-ic', { ...out(p.url), title:'去 V2 Video', 'aria-label':'去 V2 Video' }, ic('external-link')),
     h('button.v2-ic', { type:'button', title:'在访达显示', 'aria-label':'在访达显示', onclick:reveal(p.final?.path || p.path) }, ic('folder')),
@@ -1806,6 +1969,7 @@ function chapterPage(d, c) {
 }
 const calm = matchMedia('(prefers-reduced-motion:reduce)')
 async function trash(d, f, warn, slot) {
+  if (d.trashAvailable === false) return toast('系统不支持移到废纸篓', 5000)
   if (!await ask('删掉这个素材？', [h('p', null, h('strong', null, f.name), ' ', h('span.mute.num', null, gb(f.size))), warn && h('p.tip.bad', { style: 'margin:12px 0' }, warn),
     h('p', { style: 'margin-top:8px' }, '会移到 Mac 的废纸篓，后悔了可以从里面拿回来。清空废纸篓后才会腾出硬盘空间。')], '移到废纸篓', true)) return
   await call('/api/trash', { id: d.id, path: f.path, size: f.size, mtime: f.mtime })
@@ -1834,7 +1998,7 @@ function rawList(d, list, warn, source) { // warn：删之前要提醒的话
       h('button.name', { title:f.name, onclick:toggle, 'data-raw':playable && f.name, 'aria-current':active && 'true' }, h('span.mini', null, ic(f.kind === 'video' && toolMissing('ffmpeg') ? 'film' : ({ video: 'play', audio: 'music', image: 'image', folder: 'folder' }[f.kind] || 'file')), (f.kind === 'image' || f.kind === 'video' && !toolMissing('ffmpeg')) && bg(f.path, f.mtime)), h('span', null, f.name)),
       !!count && h('span.raw-count.num',null,count),
       h('span.mute.small.num.nowrap', null, f.kind === 'folder' ? '文件夹' : gb(f.size)),
-      f.kind !== 'folder' && h('button.btn.icon.del', { title: '删除', 'aria-label': `删除 ${f.name}`, onclick: attempt(() => trash(d, f, warn, slot)) }, ic('trash')),
+      f.kind !== 'folder' && h('button.btn.icon.del', { disabled: d.trashAvailable === false, title: d.trashAvailable === false ? '系统不支持移到废纸篓' : '删除', 'aria-label': `删除 ${f.name}`, onclick: attempt(() => trash(d, f, warn, slot)) }, ic('trash')),
       h('button.btn.icon', { title: '在 Finder 里显示', 'aria-label': `在 Finder 里显示 ${f.name}`, onclick: reveal(f.path) }, ic('folder'))), slot)
   }))
 }
@@ -1910,10 +2074,14 @@ async function writeRaw(d,c,action,more) {
   try { return await pending } finally { rawWrites.delete(pending) }
 }
 const rawTime = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2,'0')
-function handoffText(info, brief, notes) {
+function handoffText(info, brief, notes, d) {
   const {dir,md,project,branch,version} = info
+  const skill = d?.skillPath
+  const dirs = (d?.toolDirs?.length ? d.toolDirs : ['~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin']).join(':')
   return [
-    '你是剪辑对话。先读 jianji 和 v2，按 jianji 第三节做。找不到 jianji 就读 /Users/eric/视频素材/剪辑标准/SKILL.md，找不到 v2 就运行 v2 guide。',
+    skill ? `你是剪辑对话。先读 jianji 和 v2，按 jianji 第三节做。找不到 jianji 就读 ${skill}，找不到 v2 就运行 v2 guide。`
+      : '你是剪辑对话。先读 v2，找不到 v2 就运行 v2 guide。',
+    `本次命令先把 ${dirs} 加进 PATH，以便找到工具。`,
     '这次剪 ' + dir + '/', brief.trim(),
     ...md.map(path => '先读参考稿 ' + path),
     '原片 ' + dir + '/原片/',
@@ -1924,6 +2092,7 @@ function handoffText(info, brief, notes) {
     notes.length && '时间从各自原片开头算，原片只读，不把这些评论传给 --resolves。',
     '可以请子 Agent 只读分析。只有主 Agent 能改剪辑、渲染和存版本。',
     '每次完整渲完，先用 v2 save 存一版，检查通过再给我看。',
+    '只在本地存版，没让你上传就不要登录或上传。',
   ].filter(Boolean).join('\n')
 }
 async function handoff(d,c) {
@@ -1936,7 +2105,7 @@ async function handoff(d,c) {
   const counts = [['原片',info.files],['评论',notes],['md',info.md]].filter(([,xs]) => xs.length).map(([k,xs]) => h('span.num',null,k+' '+xs.length))
   formDialog('交给 Agent', [h('label',null,'说明（选填）',box),counts.length && h('div.labels',null,counts)], h('button.btn.hot',{type:'submit'},ic('copy'),'复制'), async dlg => {
     const brief = box.value.trim()
-    await copy(handoffText(info,brief,notes))
+    await copy(handoffText(info,brief,notes,d))
     dlg.close()
     if (brief !== info.brief) await writeRaw(d,c,'brief',{before:info.brief,brief}).catch(e => toast('已复制，说明没存上。' + e.message))
   })
@@ -2184,8 +2353,127 @@ async function visit() {
 // ---------- 桌面 app（CuTable）专用界面；网页版 /api/app 返回 404 时完全不启用 ----------
 let appState = null, appSyncing = false, appSyncAt = 0, appBound = false, webTimer = null, appScreen = null, appDragTop = null, mountedLib = null
 let dropRing = null, dropPill = null, copyCard = null, activeTask = null, stashedDlg = null
+let setupState = null, setupSupported = false, setupStep2 = false, setupFlow = false, setupPoll = null, setupBusy = false, setupShowGit = false
+const setupSawActive = new Set(), setupDetailOpen = new Set()
 const seenMissing = new Set()
 const toolMissing = k => appState?.state === 'ready' && appState.tools?.[k] === false
+
+// 内嵌美术组定稿图标（logo/onboard/：v2、ffmpeg-b、git 及 24px 简化版，data URI 避免渐变 ID 冲突）
+const svgURI = s => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s)
+const OB_ICONS = {
+  v2: svgURI('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><rect x="7.5" y="2.5" width="14" height="14" rx="4" fill="#f2d76c"/><rect x="2.5" y="7.5" width="14" height="14" rx="4" fill="#f0ebde"/><path d="M6.3 11.6l3.2 6 3.2-6" fill="none" stroke="#110f0a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
+  v2_24: svgURI('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><rect x="7.5" y="2.5" width="14" height="14" rx="4" fill="#f2d76c"/><rect x="2.5" y="7.5" width="14" height="14" rx="4" fill="#f0ebde"/><path d="M6.3 11.6l3.2 6 3.2-6" fill="none" stroke="#110f0a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
+  ffmpeg: svgURI('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none"><defs><linearGradient id="fb-gear" x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse"><stop stop-color="#9E714C"/><stop offset="1" stop-color="#6B462C"/></linearGradient><linearGradient id="fb-ring" x1="16" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse"><stop stop-color="#2D3545"/><stop offset="1" stop-color="#1A1F29"/></linearGradient><linearGradient id="fb-blue" x1="20" y1="18" x2="44" y2="46" gradientUnits="userSpaceOnUse"><stop stop-color="#4B8EE6"/><stop offset="1" stop-color="#2868C2"/></linearGradient></defs><path d="M 25.45 13.14 Q 27.39 12.33 27.64 10.25 L 27.94 7.76 Q 28.18 5.68 30.28 5.68 L 33.72 5.68 Q 35.82 5.68 36.06 7.76 L 36.36 10.25 Q 36.61 12.33 38.55 13.14 L 40.71 14.03 Q 42.65 14.84 44.30 13.54 L 46.27 11.99 Q 47.92 10.69 49.40 12.17 L 51.83 14.60 Q 53.31 16.08 52.01 17.73 L 50.46 19.70 Q 49.16 21.35 49.97 23.29 L 50.86 25.45 Q 51.67 27.39 53.75 27.64 L 56.24 27.94 Q 58.32 28.18 58.32 30.28 L 58.32 33.72 Q 58.32 35.82 56.24 36.06 L 53.75 36.36 Q 51.67 36.61 50.86 38.55 L 49.97 40.71 Q 49.16 42.65 50.46 44.30 L 52.01 46.27 Q 53.31 47.92 51.83 49.40 L 49.40 51.83 Q 47.92 53.31 46.27 52.01 L 44.30 50.46 Q 42.65 49.16 40.71 49.97 L 38.55 50.86 Q 36.61 51.67 36.36 53.75 L 36.06 56.24 Q 35.82 58.32 33.72 58.32 L 30.28 58.32 Q 28.18 58.32 27.94 56.24 L 27.64 53.75 Q 27.39 51.67 25.45 50.86 L 23.29 49.97 Q 21.35 49.16 19.70 50.46 L 17.73 52.01 Q 16.08 53.31 14.60 51.83 L 12.17 49.40 Q 10.69 47.92 11.99 46.27 L 13.54 44.30 Q 14.84 42.65 14.03 40.71 L 13.14 38.55 Q 12.33 36.61 10.25 36.36 L 7.76 36.06 Q 5.68 35.82 5.68 33.72 L 5.68 30.28 Q 5.68 28.18 7.76 27.94 L 10.25 27.64 Q 12.33 27.39 13.14 25.45 L 14.03 23.29 Q 14.84 21.35 13.54 19.70 L 11.99 17.73 Q 10.69 16.08 12.17 14.60 L 14.60 12.17 Q 16.08 10.69 17.73 11.99 L 19.70 13.54 Q 21.35 14.84 23.29 14.03 Z" fill="url(#fb-gear)"/><circle cx="32" cy="32" r="16.4" fill="url(#fb-ring)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.2"/><circle cx="32" cy="32" r="12.8" fill="url(#fb-blue)"/><path d="M28.3 25.8c0-1.26 1.38-2.04 2.47-1.38l9.5 5.72c1.05.64 1.05 2.16 0 2.8l-9.5 5.72c-1.09.66-2.47-.12-2.47-1.38V25.8Z" fill="#FFFFFF"/></svg>'),
+  ffmpeg_24: svgURI('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M 8.90 5.24 Q 9.76 4.74 9.88 3.74 L 9.98 2.97 Q 10.10 1.98 11.10 1.98 L 12.90 1.98 Q 13.90 1.98 14.02 2.97 L 14.12 3.74 Q 14.24 4.74 15.10 5.24 L 16.30 5.93 Q 17.17 6.43 18.09 6.04 L 18.81 5.74 Q 19.73 5.35 20.23 6.21 L 21.13 7.77 Q 21.63 8.63 20.83 9.24 L 20.21 9.71 Q 19.41 10.31 19.41 11.31 L 19.41 12.69 Q 19.41 13.69 20.21 14.29 L 20.83 14.76 Q 21.63 15.37 21.13 16.23 L 20.23 17.79 Q 19.73 18.65 18.81 18.26 L 18.09 17.96 Q 17.17 17.57 16.30 18.07 L 15.10 18.76 Q 14.24 19.26 14.12 20.26 L 14.02 21.03 Q 13.90 22.02 12.90 22.02 L 11.10 22.02 Q 10.10 22.02 9.98 21.03 L 9.88 20.26 Q 9.76 19.26 8.90 18.76 L 7.70 18.07 Q 6.83 17.57 5.91 17.96 L 5.19 18.26 Q 4.27 18.65 3.77 17.79 L 2.87 16.23 Q 2.37 15.37 3.17 14.76 L 3.79 14.29 Q 4.59 13.69 4.59 12.69 L 4.59 11.31 Q 4.59 10.31 3.79 9.71 L 3.17 9.24 Q 2.37 8.63 2.87 7.77 L 3.77 6.21 Q 4.27 5.35 5.19 5.74 L 5.91 6.04 Q 6.83 6.43 7.70 5.93 Z" fill="#875C3B"/><circle cx="12" cy="12" r="6.3" fill="#232A37"/><circle cx="12" cy="12" r="4.9" fill="#367CD6"/><path d="M10.5 9.6l4.1 2.4-4.1 2.4V9.6Z" fill="#FFFFFF"/></svg>'),
+  git: svgURI('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none"><defs><linearGradient id="git-blue" x1="14" y1="10" x2="28" y2="54" gradientUnits="userSpaceOnUse"><stop stop-color="#4B8EE6"/><stop offset="1" stop-color="#2868C2"/></linearGradient><linearGradient id="git-amber" x1="36" y1="14" x2="52" y2="30" gradientUnits="userSpaceOnUse"><stop stop-color="#F7BD47"/><stop offset="1" stop-color="#DF9521"/></linearGradient></defs><path d="M21 18v28" stroke="#64748B" stroke-width="5.6" stroke-linecap="round"/><path d="M21 46c0-9.2 4.6-13.4 13.8-15.8 6.2-1.6 9.4-3.8 9.4-9.4" stroke="#64748B" stroke-width="5.6" stroke-linecap="round"/><circle cx="21" cy="17" r="8" fill="url(#git-blue)"/><circle cx="21" cy="17" r="3" fill="#FFFFFF"/><circle cx="21" cy="47" r="8" fill="url(#git-blue)"/><circle cx="21" cy="47" r="3" fill="#FFFFFF"/><circle cx="44.2" cy="20" r="8" fill="url(#git-amber)"/><circle cx="44.2" cy="20" r="3" fill="#FFFFFF"/></svg>'),
+  git_24: svgURI('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M7.8 6.8v10.4" stroke="#64748B" stroke-width="2.4" stroke-linecap="round"/><path d="M7.8 17.2c0-3.5 1.8-5.1 5.4-6.1 2.3-.6 3.5-1.4 3.5-3.6" stroke="#64748B" stroke-width="2.4" stroke-linecap="round"/><circle cx="7.8" cy="6.2" r="3.2" fill="#367CD6"/><circle cx="7.8" cy="6.2" r="1.2" fill="#FFFFFF"/><circle cx="7.8" cy="17.8" r="3.2" fill="#367CD6"/><circle cx="7.8" cy="17.8" r="1.2" fill="#FFFFFF"/><circle cx="16.7" cy="7.4" r="3.2" fill="#EAA32B"/><circle cx="16.7" cy="7.4" r="1.2" fill="#FFFFFF"/></svg>'),
+}
+const OB_OVERLAY_HTML = '<svg class="ob-overlay" viewBox="0 0 64 64" aria-hidden="true"><circle class="ob-ring-base" cx="32" cy="32" r="29"/><g class="ob-layer ob-layer-idle"><circle class="ob-ring-idle" cx="32" cy="32" r="29"/><circle class="ob-idle-pill" cx="51" cy="51" r="10.2"/><path class="ob-idle-arrow" d="M51 46.5v7.6m-3.2-3.1L51 54.4l3.2-3.4"/></g><g class="ob-layer ob-layer-installing"><g class="ob-spin-group"><circle class="ob-ring-spin" cx="32" cy="32" r="29" pathLength="1"/></g></g><g class="ob-layer ob-layer-done"><circle class="ob-ring-done" cx="32" cy="32" r="29" pathLength="1"/><g class="ob-done-pill-group"><circle class="ob-done-pill" cx="51" cy="51" r="10.2"/><path class="ob-done-check" d="M46.6 51.3l3.0 3.0 6.0-6.3" pathLength="1"/></g></g><g class="ob-layer ob-layer-error"><circle class="ob-ring-error" cx="32" cy="32" r="29"/><circle class="ob-error-pill" cx="51" cy="51" r="10.2"/><rect class="ob-error-mark" x="49.75" y="45.8" width="2.5" height="6.4" rx="1.25"/><circle class="ob-error-mark" cx="51" cy="55.1" r="1.45"/></g></svg>'
+const OB_STATUS_HTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><g class="st-layer st-idle"><circle class="st-idle-ring" cx="12" cy="12" r="9.5"/><path class="st-idle-arrow" d="M12 7.8v7.2m-3-2.8L12 15.2l3-3"/></g><g class="st-layer st-installing"><circle class="st-track" cx="12" cy="12" r="9.5"/><g class="st-arc-group"><circle class="st-arc" cx="12" cy="12" r="9.5" pathLength="1"/></g></g><g class="st-layer st-done"><circle class="st-done-circle" cx="12" cy="12" r="10"/><path class="st-done-check" d="M7.6 12.2l3.0 3.0 5.9-6.2" pathLength="1"/></g><g class="st-layer st-error"><circle class="st-error-circle" cx="12" cy="12" r="10"/><rect class="st-error-mark" x="10.9" y="6.8" width="2.2" height="6.2" rx="1.1"/><circle class="st-error-mark" cx="12" cy="15.8" r="1.3"/></g></svg>'
+const TOOL_LABEL = { ffmpeg: 'FFmpeg', v2: 'v2', git: 'Git' }
+const PHASE_LABEL = { queued: '排队中', downloading: '下载中', verifying: '校验中', installing: '解压中' }
+
+function obAnimState(st) {
+  return st === 'missing' || st === 'manual' ? 'idle' : st === 'installing' ? 'installing' : st === 'done' ? 'done' : st === 'ready' ? 'installed' : 'error'
+}
+function setupToolInfo(id) {
+  const items = Array.isArray(setupState?.items) ? setupState.items : []
+  const list = id === 'ffmpeg' ? items.filter(x => x.id === 'ffmpeg' || x.id === 'ffprobe') : items.filter(x => x.id === id)
+  if (!list.length) {
+    const ok = appState?.tools?.[id] !== false
+    return { id, name: TOOL_LABEL[id] || id, st: ok ? (setupSawActive.has(id) ? 'done' : 'ready') : (id === 'git' ? 'manual' : 'missing'), pct: null, phase: '', code: '', message: '', detail: '' }
+  }
+  const active = list.find(x => ['downloading', 'installing', 'verifying', 'queued'].includes(x.status))
+  const failed = list.find(x => x.status === 'failed')
+  const manual = list.find(x => x.status === 'manual')
+  const missing = list.find(x => x.status === 'missing' || x.status === 'checking')
+  let st = 'ready', pct = null, phase = '', code = '', message = '', detail = ''
+  if (active) {
+    st = 'installing'; phase = PHASE_LABEL[active.status] || '安装中'
+    const known = list.filter(x => x.total > 0)
+    if (known.length === list.length && known.length > 0) {
+      const b = known.reduce((s, x) => s + (x.bytes || 0), 0), tot = known.reduce((s, x) => s + x.total, 0)
+      pct = Math.max(0, Math.min(100, Math.round(b / tot * 100)))
+    } else if (active.total > 0) pct = Math.max(0, Math.min(100, Math.round((active.bytes || 0) / active.total * 100)))
+  } else if (failed) {
+    st = 'failed'; code = failed.code || ''; message = failed.message || '安装失败'; detail = failed.detail || ''
+  } else if (manual) {
+    st = 'manual'
+  } else if (missing) {
+    st = 'missing'
+  } else {
+    st = setupSawActive.has(id) ? 'done' : 'ready'
+  }
+  return { id, name: TOOL_LABEL[id] || id, st, pct, phase, code, message, detail }
+}
+function applySetup(snap, fromAction = false) {
+  if (!snap || typeof snap !== 'object') return
+  const prevTools = { ...(appState?.tools || {}) }
+  setupSupported = true
+  setupState = snap
+  const items = Array.isArray(snap.items) ? snap.items : []
+  for (const it of items) {
+    const key = it.id === 'ffprobe' ? 'ffmpeg' : it.id
+    if (['queued', 'downloading', 'verifying', 'installing'].includes(it.status)) setupSawActive.add(key)
+    else if (it.status === 'missing' || it.status === 'manual' || it.status === 'failed') setupSawActive.delete(key)
+    if (appState?.tools && it.id in appState.tools && it.status !== 'checking') appState.tools[it.id] = it.status === 'ready'
+  }
+  const gitIt = items.find(x => x.id === 'git')
+  if (snap.offer && gitIt && gitIt.status !== 'ready') setupShowGit = true
+  settingsBtn.toggleAttribute('data-installing', snap.state === 'running')
+  clearTimeout(setupPoll); setupPoll = null
+  if (snap.state === 'running' || snap.state === 'checking') {
+    setupPoll = setTimeout(() => pollSetup(), snap.state === 'checking' ? 200 : 500)
+  }
+  if (appState?.state === 'ready' && (one || list)) {
+    const changed = ['v2', 'ffmpeg', 'ffprobe'].some(k => prevTools[k] !== appState.tools?.[k])
+    if (changed) paint(true)
+  }
+  if (appScreen?.dataset.appScreen === 'setup') {
+    if (setupStep2) renderAppScreen()
+    else syncSetupScreen()
+  } else if (fromAction && snap.offer && !setupStep2 && appState?.state !== 'web') {
+    renderAppScreen()
+  }
+  if ($('#dlg[open] [data-app-tools]')) syncSettingsTools()
+}
+async function pollSetup() {
+  if (!appState || appState.state === 'web') return
+  try {
+    const r = await fetch('/api/app/setup', { signal: AbortSignal.timeout(4000) })
+    if (r.status === 404) { setupSupported = false; return }
+    if (!r.ok) { if (setupState?.state === 'running') setupPoll = setTimeout(pollSetup, 1000); return }
+    const j = await r.json().catch(() => null)
+    if (j) applySetup(j)
+  } catch { if (setupState?.state === 'running') setupPoll = setTimeout(pollSetup, 1000) }
+}
+async function fetchInitialSetup() {
+  for (let i = 0; i < 20; i++) {
+    try {
+      const r = await fetch('/api/app/setup', { signal: AbortSignal.timeout(4000) })
+      if (r.status === 404) { setupSupported = false; setupState = null; return }
+      if (!r.ok) return
+      const j = await r.json().catch(() => null)
+      if (!j) return
+      setupSupported = true; setupState = j
+      if (j.state !== 'checking') return
+      await new Promise(res => setTimeout(res, 150))
+    } catch { return }
+  }
+}
+async function runSetupAction(payload) {
+  if (setupBusy) return null
+  setupBusy = true
+  const prevFailed = (setupState?.items || []).filter(x => x.status === 'failed').map(x => x.id === 'ffprobe' ? 'ffmpeg' : x.id)
+  try {
+    const res = await call('/api/app/setup', payload)
+    if (res && !res.cancelled && (payload.action === 'install' || payload.action === 'retry') && (res.state === 'running' || res.state === 'done')) {
+      for (const id of payload.tools || prevFailed) setupSawActive.add(id === 'ffprobe' ? 'ffmpeg' : id)
+    }
+    if (res) applySetup(res, true)
+    return res
+  } finally { setupBusy = false; if ($('#dlg[open] [data-app-tools]')) syncSettingsTools(); if (appScreen?.dataset.appScreen === 'setup') syncSetupScreen() }
+}
 
 function bindApp() {
   if (appBound) return
@@ -2199,7 +2487,7 @@ function bindApp() {
   document.body.append(dropRing, dropPill, copyCard)
   document.addEventListener('mousedown', e => {
     if (e.button !== 0 || e.ctrlKey || e.defaultPrevented || !appState || document.fullscreenElement || document.documentElement.hasAttribute('data-app-fs')) return
-    if (e.target.closest('button, a, input, select, textarea, label, summary, [popovertarget], .wc-prompt, .tool-pill, .bar-right, .corner, .switch, .menu, .ctx-menu, .ch-bar, dialog, [data-app-screen] .blank')) return
+    if (e.target.closest('button, a, input, select, textarea, label, summary, [popovertarget], .wc-prompt, .tool-pill, .bar-right, .corner, .switch, .menu, .ctx-menu, .ch-bar, dialog, [data-app-screen] .blank, .tcard, .ob-detail, .ob-card-detail')) return
     if (e.target.closest('.bar, [data-app-drag]') || e.clientY <= 14 && !e.target.closest('.player, .ver-col, .side-col, .ch-bar'))
       fetch('/api/app/drag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {})
   })
@@ -2211,7 +2499,7 @@ function bindApp() {
 }
 
 function noteMissingTools(tools) {
-  if (!tools) return
+  if (!tools || setupState?.state === 'running') return
   for (const k of ['v2', 'ffmpeg']) {
     if (tools[k] === false && !seenMissing.has(k)) {
       seenMissing.add(k)
@@ -2220,9 +2508,114 @@ function noteMissingTools(tools) {
   }
 }
 
+function buildSetupCard(id) {
+  const badge = h('div.ob-badge', { 'data-static-tool': id === 'v2' ? '' : null, 'data-state': 'idle' },
+    h('img.ob-tool', { src: OB_ICONS[id], alt: TOOL_LABEL[id] || id }))
+  badge.insertAdjacentHTML('beforeend', OB_OVERLAY_HTML)
+  const stitch = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  stitch.setAttribute('class', 'stitch'); stitch.setAttribute('viewBox', '0 0 218 246'); stitch.setAttribute('preserveAspectRatio', 'none'); stitch.setAttribute('hidden', ''); stitch.style.display = 'none'
+  const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+  rect.setAttribute('x', '2'); rect.setAttribute('y', '2'); rect.setAttribute('width', '214'); rect.setAttribute('height', '242'); rect.setAttribute('rx', '22'); rect.setAttribute('ry', '22'); rect.setAttribute('pathLength', '100')
+  stitch.append(rect)
+  return h('div.tcard', { 'data-setup-tool': id, 'data-state': 'missing' },
+    stitch, h('div.t-icon', null, badge), h('div.t-name', null, TOOL_LABEL[id] || id), h('span.t-status'), h('div.t-foot'))
+}
+function syncSetupCard(card, info) {
+  card.dataset.state = info.st
+  const badge = card.querySelector('.ob-badge')
+  const anim = obAnimState(info.st)
+  if (badge.dataset.state !== anim) badge.dataset.state = anim
+  if (info.st === 'installing' && info.pct != null) {
+    badge.setAttribute('data-progress', '')
+    badge.style.setProperty('--ob-progress', (info.pct / 100).toFixed(2))
+  } else {
+    badge.removeAttribute('data-progress')
+    badge.style.removeProperty('--ob-progress')
+  }
+  const stitch = card.querySelector('.stitch'), rect = stitch.firstChild
+  if (info.st === 'installing') {
+    stitch.removeAttribute('hidden'); stitch.style.display = ''
+    if (info.pct == null) {
+      stitch.classList.add('indet')
+      rect.removeAttribute('stroke-dasharray'); rect.removeAttribute('stroke-dashoffset')
+    } else {
+      stitch.classList.remove('indet')
+      rect.setAttribute('stroke-dasharray', '100')
+      rect.setAttribute('stroke-dashoffset', String(100 - info.pct))
+    }
+  } else {
+    stitch.setAttribute('hidden', ''); stitch.style.display = 'none'; stitch.classList.remove('indet')
+  }
+  const stEl = card.querySelector('.t-status')
+  if (info.st === 'missing' || info.st === 'manual') { stEl.className = 't-status'; stEl.textContent = '待安装' }
+  else if (info.st === 'installing') { stEl.className = 't-status blue num'; stEl.textContent = info.pct != null ? `${info.pct}%` : info.phase }
+  else if (info.st === 'done') { stEl.className = 't-status green'; stEl.textContent = '装好了' }
+  else if (info.st === 'ready') { stEl.className = 't-status'; stEl.textContent = '已有' }
+  else { stEl.className = 't-status bad'; stEl.textContent = info.message || '安装失败' }
+  const running = setupState?.state === 'running'
+  const needRecheck = info.code === 'CONFLICT' || info.code === 'UNUSABLE'
+  const foot = card.querySelector('.t-foot')
+  const footKey = `${info.st}:${needRecheck}:${!!info.detail}:${setupDetailOpen.has(info.id)}:${setupBusy}:${running}`
+  if (foot.dataset.fk !== footKey) {
+    foot.dataset.fk = footKey
+    if (info.st === 'manual' && info.id === 'git') {
+      foot.replaceChildren(h('button.btn.sm', { type: 'button', 'data-setup-git': true, disabled: setupBusy, onclick: attempt(() => runSetupAction({ action: 'git' })) }, '安装 Git ↗'))
+    } else if (info.st === 'installing') {
+      foot.replaceChildren(h('button.link', { type: 'button', 'data-setup-cancel': true, disabled: setupBusy, onclick: attempt(() => runSetupAction({ action: 'cancel', task: setupState?.task })) }, '取消'))
+    } else if (info.st === 'failed') {
+      foot.replaceChildren(
+        info.detail && h('button.link', { type: 'button', 'data-setup-detail': info.id, onclick: () => { setupDetailOpen.has(info.id) ? setupDetailOpen.delete(info.id) : (setupDetailOpen.clear(), setupDetailOpen.add(info.id)); syncSetupScreen() } }, setupDetailOpen.has(info.id) ? '收起' : '详情'),
+        needRecheck
+          ? h('button.btn.sm', { type: 'button', 'data-setup-recheck': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'check' })) }, '重新检测')
+          : h('button.btn.sm', { type: 'button', 'data-setup-retry': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction(setupState?.task ? { action: 'retry', task: setupState.task } : { action: 'install', tools: [info.id] })) }, '重试'))
+    } else foot.replaceChildren()
+  }
+}
+function syncSetupScreen() {
+  if (!appScreen || appScreen.dataset.appScreen !== 'setup') return
+  const ids = ['ffmpeg', 'v2']
+  const gitInfo = setupToolInfo('git')
+  if (setupShowGit || gitInfo.st !== 'ready') { setupShowGit = true; ids.push('git') }
+  const infos = ids.map(setupToolInfo)
+  const cardsEl = appScreen.querySelector('.ob-cards')
+  const existing = new Map([...cardsEl.children].map(c => [c.dataset.setupTool, c]))
+  const nodes = ids.map(id => existing.get(id) || buildSetupCard(id))
+  if (nodes.length !== cardsEl.children.length || nodes.some((n, i) => cardsEl.children[i] !== n)) cardsEl.replaceChildren(...nodes)
+  infos.forEach((info, i) => syncSetupCard(nodes[i], info))
+  const detailBox = appScreen.querySelector('.ob-card-detail')
+  const openInfo = infos.find(x => x.st === 'failed' && x.detail && setupDetailOpen.has(x.id))
+  if (openInfo) { detailBox.hidden = false; detailBox.textContent = openInfo.detail }
+  else detailBox.hidden = true
+  const missingAuto = infos.filter(x => x.id !== 'git' && x.st === 'missing')
+  const failedAuto = infos.filter(x => x.id !== 'git' && x.st === 'failed' && x.code !== 'CONFLICT' && x.code !== 'UNUSABLE')
+  const running = setupState?.state === 'running'
+  const primary = appScreen.querySelector('[data-setup-primary]')
+  const skip = appScreen.querySelector('[data-setup-skip]')
+  if (!running && missingAuto.length > 0) {
+    primary.textContent = missingAuto.length === 1 ? `安装 ${missingAuto[0].name}` : '全部安装'
+    primary.disabled = setupBusy
+    primary.onclick = attempt(() => runSetupAction({ action: 'install', tools: missingAuto.map(x => x.id) }))
+    skip.hidden = false; skip.disabled = setupBusy; skip.textContent = '以后再说'
+    skip.onclick = attempt(async () => { await runSetupAction({ action: 'skip' }); setupStep2 = true; renderAppScreen() })
+  } else {
+    primary.textContent = appState?.state === 'pick' ? '下一步' : '进入工作台'
+    primary.disabled = false
+    primary.onclick = () => { setupStep2 = true; renderAppScreen() }
+    if (!running && failedAuto.length > 1) {
+      skip.hidden = false; skip.disabled = setupBusy; skip.textContent = '重试失败项'
+      skip.onclick = attempt(() => runSetupAction(setupState?.task ? { action: 'retry', task: setupState.task } : { action: 'install', tools: failedAuto.map(x => x.id) }))
+    } else if (!running && gitInfo.st === 'manual') {
+      skip.hidden = false; skip.disabled = setupBusy; skip.textContent = '重新检测'
+      skip.onclick = attempt(() => runSetupAction({ action: 'check' }))
+    } else skip.hidden = true
+  }
+}
+
 function renderAppScreen() {
   const st = appState?.state, dlg = $('#dlg')
-  if (st !== 'pick' && st !== 'web') {
+  const showSetup = st !== 'web' && setupSupported && setupState?.state !== 'checking' && !setupStep2 && (setupState?.offer === true || setupFlow)
+  const mode = st === 'web' ? 'web' : showSetup ? 'setup' : st === 'pick' ? 'pick' : null
+  if (!mode) {
     appScreen?.remove(); appScreen = null
     appDragTop?.remove(); appDragTop = null
     if (stashedDlg && !dlg.open) {
@@ -2234,21 +2627,43 @@ function renderAppScreen() {
   }
   document.querySelectorAll('video,audio').forEach(m => m.pause())
   if (dlg.open) {
-    if (st === 'web' && !stashedDlg && !dlg.querySelector('[data-app-settings-dialog]')) {
+    if (mode === 'web' && !stashedDlg && !dlg.querySelector('[data-app-settings-dialog]')) {
       stashedDlg = { nodes: [...dlg.childNodes], onclose: dlg.onclose }
       dlg.onclose = null; dlg.close()
     } else dlg.close()
   }
-  if (appScreen?.dataset.appScreen === st) return
+  if (appScreen?.dataset.appScreen === mode) {
+    if (mode === 'setup') syncSetupScreen()
+    return
+  }
   appScreen?.remove(); appDragTop?.remove()
   appDragTop = h('div.app-drag-top', { 'data-app-drag': true })
-  if (st === 'pick') {
+  if (mode === 'setup') {
+    setupFlow = true
+    const showSteps = st === 'pick'
+    appScreen = h('div.app-screen', { 'data-app-screen': 'setup' },
+      h('div.ob-stack', null,
+        showSteps && h('div.ob-steps', { 'data-setup-steps': true, 'aria-label': '第 1 步，共 2 步' }, h('i.cur'), h('i')),
+        h('h1.ob-title', null, '先把工具装好'),
+        h('div.ob-cards'),
+        h('pre.ob-card-detail', { hidden: true }),
+        h('div.ob-cta', null,
+          h('button.btn.hot.big', { type: 'button', 'data-setup-primary': true }, '全部安装'),
+          h('button.link', { type: 'button', 'data-setup-skip': true }, '以后再说'))))
+    document.body.append(appScreen, appDragTop)
+    syncSetupScreen()
+    return
+  }
+  if (mode === 'pick') {
     const err = h('div.app-err', { 'data-app-pick-error': true, role: 'alert' })
     const btn = h('button.btn.hot.big', { type: 'button', 'data-app-pick-btn': true, onclick: () => runPick({}, btn, err) }, ic('folder-open'), '选文件夹')
+    const card = h('div.blank', { 'data-app-pick-card': true },
+      h('img.app-logo', { src: '/logo.png', alt: 'CuTable' }),
+      h('h2', null, '选「视频素材」文件夹'), btn, err)
     appScreen = h('div.app-screen', { 'data-app-screen': 'pick' },
-      h('div.blank', { 'data-app-pick-card': true },
-        h('img.app-logo', { src: '/logo.png', alt: 'CuTable' }),
-        h('h2', null, '选「视频素材」文件夹'), btn, err))
+      setupFlow
+        ? h('div.ob-stack', null, h('div.ob-steps', { 'data-setup-steps': true, 'aria-label': '第 2 步，共 2 步' }, h('i.done'), h('i.cur')), card)
+        : card)
   } else {
     const btn = h('button.btn.hot.big', { type: 'button', 'data-app-recheck': true, onclick: async () => { btn.disabled = true; try { await syncApp() } finally { btn.disabled = false } } }, '再检查')
     const quit = h('button.btn.big', { type: 'button', 'data-app-quit': true, onclick: () => fetch('/api/app/quit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => window.close()) }, '退出')
@@ -2296,7 +2711,11 @@ async function probeApp(left = 2) {
     if (r.status === 404) return
     if (!r.ok) { if (left > 0) setTimeout(() => probeApp(left - 1), 1500); return }
     const j = await r.json().catch(() => null)
-    if (j?.app) applyApp(j)
+    if (j?.app) {
+      if (j.state !== 'web') await fetchInitialSetup()
+      applyApp(j)
+      if (setupSupported && setupState) applySetup(setupState)
+    }
     try {
       const msg = sessionStorage.getItem('cutable:toast')
       if (msg) { sessionStorage.removeItem('cutable:toast'); toast(msg) }
@@ -2313,7 +2732,12 @@ async function syncApp(force = true) {
     const r = await fetch('/api/app', { signal: AbortSignal.timeout(4000) })
     if (!r.ok) return
     const j = await r.json().catch(() => null)
-    if (j?.app) applyApp(j)
+    if (j?.app) {
+      const needSetup = appState.state === 'web' && j.state !== 'web' && !setupState
+      if (needSetup) await fetchInitialSetup()
+      applyApp(j)
+      if (needSetup && setupSupported && setupState) applySetup(setupState)
+    }
   } catch {} finally { appSyncing = false }
 }
 
@@ -2337,20 +2761,80 @@ async function runPick(payload, btn, err, onSuccess) {
   } finally { if (btn) btn.disabled = false }
 }
 
-async function recheckTools(row) {
+async function recheckTools() {
+  if (setupSupported) {
+    await runSetupAction({ action: 'check' })
+    return
+  }
   const tools = await call('/api/app/tools', {})
   if (!appState) return
   appState.tools = tools
-  if (row) renderToolRow(row)
+  if ($('#dlg[open] [data-app-tools]')) syncSettingsTools()
   if (appState.state === 'ready' && (one || list)) paint(true)
 }
 
-function renderToolRow(row) {
-  const items = ['v2', 'ffmpeg'].map(k => {
-    const ok = appState?.tools?.[k] !== false
-    return h('span.app-tool', { 'data-app-tool': k, 'data-ok': ok || null }, h('i.app-dot'), `${k} ${ok ? '可用' : '未找到'}`)
-  })
-  row.replaceChildren(...items, h('button.link', { type: 'button', 'data-app-recheck-tools': true, onclick: attempt(() => recheckTools(row)) }, '重新检测'))
+function buildSettingsToolRow(id) {
+  const st = h('span.ob-status', { 'data-state': 'installed' })
+  st.innerHTML = OB_STATUS_HTML
+  const bar = h('div.ob-bar', { hidden: true }, h('i'))
+  return h('div.s-trow', { 'data-app-tool': id, 'data-state': 'ready' },
+    h('img', { src: OB_ICONS[id + '_24'], alt: TOOL_LABEL[id] || id, width: 22, height: 22, style: 'display:block;flex:none;object-fit:contain' }),
+    h('span.s-tname', null, TOOL_LABEL[id] || id),
+    h('span.s-tmid', null, st, h('span.s-tmsg.num')),
+    h('span.s-tact'),
+    bar,
+    h('pre.ob-detail', { hidden: true }))
+}
+function syncSettingsToolRow(row, info) {
+  const ok = info.st === 'ready' || info.st === 'done'
+  row.dataset.state = info.st
+  row.toggleAttribute('data-ok', ok)
+  const st = row.querySelector('.ob-status')
+  const anim = obAnimState(info.st)
+  if (st.dataset.state !== anim) st.dataset.state = anim
+  const mid = row.querySelector('.s-tmid'), msg = row.querySelector('.s-tmsg')
+  if (info.st === 'installing') { mid.className = 's-tmid blue'; msg.textContent = info.pct != null ? `${info.pct}%` : info.phase }
+  else if (info.st === 'done') { mid.className = 's-tmid green'; msg.textContent = '已安装' }
+  else if (info.st === 'ready') { mid.className = 's-tmid'; msg.textContent = '可用' }
+  else if (info.st === 'failed') { mid.className = 's-tmid bad'; msg.textContent = info.message || '安装失败' }
+  else { mid.className = 's-tmid orange'; msg.textContent = '未找到' }
+  const bar = row.querySelector('.ob-bar'), fill = bar.firstChild
+  if (info.st === 'installing') {
+    bar.hidden = false
+    if (info.pct == null) { bar.classList.add('indet'); fill.style.transform = '' }
+    else { bar.classList.remove('indet'); fill.style.transform = `scaleX(${info.pct / 100})` }
+  } else { bar.hidden = true; bar.classList.remove('indet') }
+  const running = setupState?.state === 'running'
+  const needRecheck = info.code === 'CONFLICT' || info.code === 'UNUSABLE'
+  const act = row.querySelector('.s-tact')
+  const actKey = `${info.st}:${needRecheck}:${setupSupported}:${running}:${setupBusy}:${!!info.detail}:${setupDetailOpen.has(info.id)}`
+  if (act.dataset.ak !== actKey) {
+    act.dataset.ak = actKey
+    if (!setupSupported) act.replaceChildren()
+    else if (info.st === 'missing') act.replaceChildren(h('button.btn.sm', { type: 'button', 'data-tool-install': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'install', tools: [info.id] })) }, '安装'))
+    else if (info.st === 'manual' && info.id === 'git') act.replaceChildren(h('button.btn.sm', { type: 'button', 'data-tool-git': true, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'git' })) }, '安装 Git'))
+    else if (info.st === 'installing') act.replaceChildren(h('button.link', { type: 'button', 'data-tool-cancel': info.id, disabled: setupBusy, onclick: attempt(() => runSetupAction({ action: 'cancel', task: setupState?.task })) }, '取消'))
+    else if (info.st === 'failed') act.replaceChildren(
+      info.detail && h('button.link', { type: 'button', 'data-tool-detail': info.id, onclick: () => { setupDetailOpen.has(info.id) ? setupDetailOpen.delete(info.id) : setupDetailOpen.add(info.id); syncSettingsTools() } }, setupDetailOpen.has(info.id) ? '收起' : '详情'),
+      needRecheck
+        ? h('button.btn.sm', { type: 'button', 'data-tool-recheck': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'check' })) }, '重新检测')
+        : h('button.btn.sm', { type: 'button', 'data-tool-retry': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction(setupState?.task ? { action: 'retry', task: setupState.task } : { action: 'install', tools: [info.id] })) }, '重试'))
+    else act.replaceChildren()
+  }
+  const det = row.querySelector('.ob-detail')
+  if (info.st === 'failed' && info.detail && setupDetailOpen.has(info.id)) { det.hidden = false; det.textContent = info.detail }
+  else det.hidden = true
+}
+function syncSettingsTools() {
+  const box = $('#dlg [data-app-tools]')
+  if (!box) return
+  const ids = ['v2', 'ffmpeg', 'git']
+  const existing = new Map([...box.children].map(el => [el.dataset.appTool, el]))
+  const nodes = ids.map(id => existing.get(id) || buildSettingsToolRow(id))
+  if (nodes.length !== box.children.length || nodes.some((n, i) => box.children[i] !== n)) box.replaceChildren(...nodes)
+  ids.forEach((id, i) => syncSettingsToolRow(nodes[i], setupToolInfo(id)))
+  const recheck = $('#dlg [data-app-recheck-tools]')
+  if (recheck) recheck.disabled = setupState?.state === 'running' || setupBusy
 }
 
 function openSettings() {
@@ -2373,21 +2857,25 @@ function openSettings() {
     const diskLine = Number.isFinite(lastFree)
       ? h('div.s-disk.num', { 'data-app-disk': true, 'data-low': lastFree < 30e9 || null }, `磁盘可用 ${Math.round(lastFree / 1e9)} GB`)
       : null
-    const toolRow = h('div.app-tools', { 'data-app-tools': true })
-    renderToolRow(toolRow)
+    const recheckBtn = h('button.link', { type: 'button', 'data-app-recheck-tools': true, onclick: attempt(() => recheckTools()) }, '重新检测')
+    const toolList = h('div.app-tools', { 'data-app-tools': true })
     sections.push(
       h('div.s-sec', null, h('div.s-label', null, '视频素材文件夹'),
         h('div.app-folder-row', null,
           h('div.app-folder-box', { 'data-app-root': true, title: appState.root || '' }, ic('folder'), h('span', null, appState.rootName || appState.root || '')),
           changeBtn),
         diskLine, err),
-      h('div.s-sec', null, h('div.s-label', null, '本地工具'), toolRow))
+      h('div.s-sec', null, h('div.s-head', null, h('div.s-label', null, '本地工具'), recheckBtn), toolList))
   }
   const form = h('form.entry.settings.app-settings', { 'data-settings-dialog': true, 'data-app-settings-dialog': true, onsubmit: e => { e.preventDefault(); dlg.close() } },
-    h('h2', null, '设置'), ...sections,
+    h('h2', null, '设置'), h('div.s-body', null, ...sections),
     h('div.row.s-foot', null, h('span.grow'), h('button.btn.hot', { type: 'submit', style: 'min-height:36px;padding:4px 18px;font-size:14px', 'data-app-settings-done': true }, '完成')))
   dlg.onclose = null
   dlg.replaceChildren(form)
+  if (isApp) {
+    syncSettingsTools()
+    if (setupSupported) pollSetup()
+  }
   if (!dlg.open) dlg.showModal()
 }
 
@@ -2408,7 +2896,7 @@ function dropTarget() {
 }
 
 function handleAppDrag({ phase, ticket, move, items = [] }) {
-  if (!appState) return
+  if (!appState || appScreen?.dataset.appScreen === 'setup') return hideDrop()
   if (phase === 'leave') return hideDrop()
   if ($('#dlg').open) return hideDrop()
   if (appState.state === 'pick') {

@@ -178,7 +178,7 @@ impl Dir {
         Ok(raw)
     }
 
-    fn verify(&self) -> Res<()> {
+    pub(crate) fn verify(&self) -> Res<()> {
         let m = fs::symlink_metadata(&self.path)?;
         if !m.is_dir() || identity(&m) != self.id {
             return Err(changed());

@@ -188,7 +188,7 @@ fn is_dir(p: &Path) -> bool {
     fs::symlink_metadata(p).map_or(false, |m| m.is_dir())
 }
 
-fn free_space(root: &Path) -> Res<u64> {
+pub(crate) fn free_space(root: &Path) -> Res<u64> {
     let c_path =
         CString::new(root.as_os_str().as_bytes()).map_err(|_| bad(500, "路径包含空字节"))?;
     let mut st: libc::statfs = unsafe { std::mem::zeroed() };
@@ -1598,6 +1598,13 @@ fn get_video_api(d: &Arc<Desk>, query: &Q) -> Res<V> {
         },
     );
     out.insert("jobs".to_string(), jobs);
+    let skill = d.root.join("剪辑标准/SKILL.md");
+    let path = skill
+        .canonicalize()
+        .ok()
+        .filter(|p| p == &skill && p.is_file());
+    out.insert("skillPath".into(), json!(path));
+    out.insert("trashAvailable".into(), json!(find_tool("trash").is_some()));
     out.insert("free".to_string(), json!(free_space(&d.root)?));
     if let V::Object(sm) = s {
         for (k, val) in sm {
@@ -1729,6 +1736,7 @@ fn post_trash(d: &Arc<Desk>, b: &V) -> Res<V> {
         return Err(bad(409, "这个文件刚变过，可能还在拷，等一下再删"));
     }
     let full_str = full.to_string_lossy().into_owned();
+    require_trash()?;
     let res = run("trash", &["-s", &full_str], &d.root, 60);
     if res.is_err() || stat(&full).is_some() {
         let msg = res.err().map(|e| e.msg).unwrap_or_default();

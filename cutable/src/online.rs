@@ -267,6 +267,9 @@ fn invoke(dir: &Path, action: Action) -> Res<(bool, String)> {
     if stopping() {
         return Err(bad(503, "正在退出"));
     }
+    if find_tool("git").is_none() {
+        return Err(bad(503, "需要安装 Git"));
+    }
     let arg = match action {
         Action::People => "people",
         Action::Sync => "sync",
@@ -488,6 +491,8 @@ pub fn check(d: &Arc<Desk>, p: &mut V) {
         || p["online"] != true
         || strv(p, "version").is_empty()
         || p["uploaded"] == true
+        || find_tool("git").is_none()
+        || find_tool("v2").is_none()
         || matches!(s.jobs.get(&path), Some(Job::Running))
     {
         return;

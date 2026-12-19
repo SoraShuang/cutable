@@ -7,7 +7,7 @@ const mkdir = p => fs.mkdirSync(p,{recursive:true})
 const write = (p,obj) => {mkdir(path.dirname(p));fs.writeFileSync(p,typeof obj==='object'&&!Buffer.isBuffer(obj)?JSON.stringify(obj):obj)}
 const names = ['单支原片','单支有版本','分章','混合','空视频']
 write(data,names.map((name,i)=>({id:['raw','cut','chapters','mixed','empty'][i],title:name,folder:name})))
-write(temp+'/v2','#!/bin/sh\nexit 1\n')
+write(temp+'/v2','#!/bin/sh\nif [ "$1" = --version ]; then echo "v2 version v0.12.6"; else exit 1; fi\n')
 fs.chmodSync(temp+'/v2',0o755)
 const makeClip = (file,secs,color) => run('ffmpeg',['-loglevel','error','-f','lavfi','-i',color+':s=640x360:r=30:d='+secs,'-g','30','-c:v','libx264','-preset','ultrafast','-crf','34','-pix_fmt','yuv420p','-movflags','+faststart',file])
 makeClip(temp+'/original.mp4',75,'testsrc2=duration=75')

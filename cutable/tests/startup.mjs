@@ -1,13 +1,18 @@
 // 每个用例启动独立的无痕窗口，使用空白临时档案，不读取已安装应用的偏好。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {spawn} from 'node:child_process'
+import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
 import {createServer} from 'node:net'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 
-const exe = fileURLToPath(new URL('../target/release/bundle/macos/cutable.app/Contents/MacOS/cutable', import.meta.url))
+const source = fileURLToPath(new URL('../target/release/bundle/macos/cutable.app',import.meta.url))
+const app = fs.mkdtempSync('/private/tmp/cutable-startup-')+'/test.app'
+fs.cpSync(source,app,{recursive:true,mode:fs.constants.COPYFILE_FICLONE})
+execFileSync('/usr/bin/plutil',['-replace','CFBundleIdentifier','-string','local.cutable.startup.'+process.pid,app+'/Contents/Info.plist'])
+execFileSync('/usr/bin/codesign',['--force','--sign','-',app])
+const exe = app+'/Contents/MacOS/cutable'
 fs.accessSync(exe,fs.constants.X_OK)
 async function startup(appearance, stored, expected, fallback = false) {
   const socket = createServer().listen(0,'127.0.0.1')
@@ -17,7 +22,7 @@ async function startup(appearance, stored, expected, fallback = false) {
   assert.ok(port > 4500)
   const origin = 'http://127.0.0.1:' + port
   const home = fs.mkdtempSync('/private/tmp/cutable-boot-')
-  const env = {...process.env, HOME:home, TMPDIR:home, DESK_BIN:home,
+  const env = {...process.env, HOME:home, CFFIXED_USER_HOME:home, TMPDIR:home, DESK_BIN:home,
     DESK_APP_DATA:home+'/support', PORT:String(port), DESK_TEST_APPEARANCE:appearance}
   for (const key of ['DESK_DATA','DESK_ROOT','DESK_GUARD_PORT','DESK_TEST_THEME','DESK_TEST_SKIP_READY']) delete env[key]
   if (stored) env.DESK_TEST_THEME = stored

@@ -1,0 +1,26 @@
+<svg class="ob-overlay" viewBox="0 0 64 64" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <circle class="ob-ring-base" cx="32" cy="32" r="29"/>
+  <g class="ob-layer ob-layer-idle">
+    <circle class="ob-ring-idle" cx="32" cy="32" r="29"/>
+    <circle class="ob-idle-pill" cx="51" cy="51" r="10.2"/>
+    <path class="ob-idle-arrow" d="M51 46.5v7.6m-3.2-3.1L51 54.4l3.2-3.4"/>
+  </g>
+  <g class="ob-layer ob-layer-installing">
+    <g class="ob-spin-group">
+      <circle class="ob-ring-spin" cx="32" cy="32" r="29" pathLength="1"/>
+    </g>
+  </g>
+  <g class="ob-layer ob-layer-done">
+    <circle class="ob-ring-done" cx="32" cy="32" r="29" pathLength="1"/>
+    <g class="ob-done-pill-group">
+      <circle class="ob-done-pill" cx="51" cy="51" r="10.2"/>
+      <path class="ob-done-check" d="M46.6 51.3l3.0 3.0 6.0-6.3" pathLength="1"/>
+    </g>
+  </g>
+  <g class="ob-layer ob-layer-error">
+    <circle class="ob-ring-error" cx="32" cy="32" r="29"/>
+    <circle class="ob-error-pill" cx="51" cy="51" r="10.2"/>
+    <rect class="ob-error-mark" x="49.75" y="45.8" width="2.5" height="6.4" rx="1.25"/>
+    <circle class="ob-error-mark" cx="51" cy="55.1" r="1.45"/>
+  </g>
+</svg>

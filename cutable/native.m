@@ -51,10 +51,10 @@ char *volume_uuid(const char *path) {
 }
 
 // 仅在用户请求退出且仍有上传、导入在进行时显示。默认继续任务。
-bool confirm_stop(void) {
+bool confirm_stop(bool installing) {
     NSAlert *alert = [[NSAlert alloc] init];
-    alert.messageText = @"上传或导入还在进行";
-    alert.informativeText = @"停止后会保留已完成的文件，退出后无法撤销移动。";
+    alert.messageText = installing ? @"工具还在安装" : @"上传或导入还在进行";
+    alert.informativeText = installing ? @"退出会停止进行中的任务，已装好的工具会保留。" : @"停止后会保留已完成的文件，退出后无法撤销移动。";
     [alert addButtonWithTitle:@"继续任务"];
     [alert addButtonWithTitle:@"停止并退出"];
     return [alert runModal] == NSAlertSecondButtonReturn;
@@ -154,4 +154,23 @@ void driver_snapshot(void *webview, bool frame, void *ctx, DriverReply reply) {
             }
         });
     }];
+}
+
+bool confirm_install(const char *message, bool git, int testReply) {
+    @autoreleasepool {
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = git ? @"安装 Git？" : @"安装本地工具？";
+        alert.informativeText = [NSString stringWithUTF8String:message];
+        [alert addButtonWithTitle:git ? @"打开系统安装器" : @"安装"];
+        [alert addButtonWithTitle:@"取消"];
+#ifdef CUTABLE_SETUP_TEST
+        if (testReply) {
+            NSTimer *timer = [NSTimer timerWithTimeInterval:0.25 repeats:NO block:^(NSTimer *t) {
+                if (NSApp.modalWindow == alert.window) [alert.buttons[testReply-1] performClick:nil];
+            }];
+            [NSRunLoop.mainRunLoop addTimer:timer forMode:NSModalPanelRunLoopMode];
+        }
+#endif
+        return [alert runModal] == NSAlertFirstButtonReturn;
+    }
 }

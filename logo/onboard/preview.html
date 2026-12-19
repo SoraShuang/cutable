@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CuTable 安装引导 · 图标与状态动画预览</title>
+<link rel="stylesheet" href="./states.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    background: #eef1f5;
+    color: #181c25;
+    padding: 28px 32px 44px;
+    line-height: 1.45;
+  }
+  header {
+    max-width: 1460px;
+    margin: 0 auto 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  .sub { font-size: 13px; color: #5b6474; margin-top: 3px; }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .seg {
+    display: inline-flex;
+    background: #ffffff;
+    border: 1px solid #d7dee8;
+    border-radius: 10px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .seg button, .act-btn {
+    border: none;
+    background: transparent;
+    color: #334155;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .seg button.active {
+    background: #181c25;
+    color: #ffffff;
+  }
+  .act-btn {
+    background: #ffffff;
+    border: 1px solid #d7dee8;
+    border-radius: 10px;
+    padding: 8px 13px;
+  }
+  .act-btn.primary {
+    background: #367cd6;
+    border-color: #367cd6;
+    color: #ffffff;
+  }
+  .act-btn.on {
+    background: #181c25;
+    border-color: #181c25;
+    color: #ffffff;
+  }
+
+  main {
+    max-width: 1460px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .sec-title {
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 10px;
+    color: #1e2430;
+  }
+  .split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 1060px) {
+    .split { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 1460px) {
+    .split.is-xl { grid-template-columns: 1fr; }
+  }
+  .pane { min-width: 0; }
+  .card { overflow-x: auto; }
+  .pane {
+    border-radius: 18px;
+    padding: 20px 22px;
+  }
+  .pane.theme-light {
+    background: #ffffff;
+    border: 1px solid #e4e9f0;
+    color: #181c25;
+    --panel: #f1f4f8;
+    --ob-cutout: #f1f4f8;
+  }
+  .pane.theme-dark {
+    background: #181c25;
+    border: 1px solid #2a313f;
+    color: #f1f5f9;
+    --panel: #222835;
+    --ob-cutout: #222835;
+  }
+  .pane-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0.72;
+  }
+  .card {
+    border-radius: 13px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .card:last-child { margin-bottom: 0; }
+  .theme-light .card { background: #f1f4f8; }
+  .theme-dark  .card { background: #222835; }
+
+  /* Matrix: 3 tools x 4 states (+ installed) */
+  .matrix-head, .matrix-row {
+    display: grid;
+    grid-template-columns: 96px repeat(5, 1fr);
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+  }
+  .matrix-head {
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.62;
+    padding-bottom: 10px;
+  }
+  .matrix-row {
+    padding: 12px 0;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .tool-name {
+    text-align: left;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .tool-sub {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    opacity: 0.58;
+  }
+  .cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* FFmpeg 3 directions comparison */
+  .ff-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .ff-card {
+    border-radius: 12px;
+    padding: 14px 12px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    border: 1.5px solid transparent;
+  }
+  .theme-light .ff-card { background: #f1f4f8; }
+  .theme-dark  .ff-card { background: #222835; }
+  .ff-card.rec { border-color: #367cd6; }
+  .ff-sizes {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 14px;
+    min-height: 70px;
+  }
+  .ff-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: #367cd6;
+    background: rgba(54, 124, 214, 0.12);
+    padding: 2px 7px;
+    border-radius: 99px;
+  }
+  .ff-title { font-size: 13px; font-weight: 700; }
+  .ff-desc { font-size: 11.5px; opacity: 0.66; }
+
+  /* Compact status icon strip (22px & 18px) */
+  .compact-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .compact-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    padding: 6px 10px;
+    border-radius: 9px;
+  }
+  .theme-light .compact-item { background: #ffffff; border: 1px solid #e4e9f0; }
+  .theme-dark  .compact-item { background: #181c25; border: 1px solid #2a313f; }
+  .mini-tool {
+    width: 24px;
+    height: 24px;
+    display: block;
+  }
+  .tiny-note {
+    font-size: 12px;
+    opacity: 0.62;
+    margin-bottom: 10px;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>CuTable 安装引导 · 图标与状态动画预览</h1>
+      <div class="sub">纯 SVG + CSS（零外部库 · WKWebView 安全）· v2 官方原样标 + FFmpeg 三方向 + Git 备选 + 四态动画</div>
+    </div>
+    <div class="toolbar">
+      <div class="seg" id="size-seg" aria-label="尺寸">
+        <button data-size="32">32px</button>
+        <button data-size="48">48px</button>
+        <button data-size="52">52px</button>
+        <button data-size="64" class="active">64px</button>
+        <button data-size="96">96px</button>
+      </div>
+      <div class="seg" id="ff-seg" aria-label="FFmpeg方向">
+        <button data-ff="ffmpeg-a.svg">FFmpeg A</button>
+        <button data-ff="ffmpeg-b.svg" class="active">FFmpeg B（推荐）</button>
+        <button data-ff="ffmpeg-c.svg">FFmpeg C</button>
+      </div>
+      <button class="act-btn primary" id="replay-btn">重播动画</button>
+      <button class="act-btn" id="rm-btn">减弱动态效果：关</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Section 1: 3 Tools x 4 States (+ Installed) Light & Dark Side-by-side -->
+    <section>
+      <div class="sec-title">一、三样工具 × 四种状态（+ 本来就有静态终态）· 浅色 / 深色并排</div>
+      <div class="split" id="matrix-split"></div>
+    </section>
+
+    <!-- Section 2: Standalone 22px & 18px Compact Status Icons + 24px Settings Row Icons -->
+    <section>
+      <div class="sec-title">二、卡片状态区（22px）与设置页行内（24px 简化图标 + 18px 状态标）</div>
+      <div class="split" id="compact-split"></div>
+    </section>
+
+    <!-- Section 3: FFmpeg 3 Directions Side-by-Side (64px + 24px) -->
+    <section>
+      <div class="sec-title">三、FFmpeg 代替图标三个方向对比（64px 主图 + 24px 设置页简化版）</div>
+      <div class="split" id="ffmpeg-split"></div>
+    </section>
+  </main>
+
+<script>
+const OVERLAY_SVG = `<svg class="ob-overlay" viewBox="0 0 64 64" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <circle class="ob-ring-base" cx="32" cy="32" r="29"/>
+  <g class="ob-layer ob-layer-idle">
+    <circle class="ob-ring-idle" cx="32" cy="32" r="29"/>
+    <circle class="ob-idle-pill" cx="51" cy="51" r="10.2"/>
+    <path class="ob-idle-arrow" d="M51 46.5v7.6m-3.2-3.1L51 54.4l3.2-3.4"/>
+  </g>
+  <g class="ob-layer ob-layer-installing">
+    <g class="ob-spin-group">
+      <circle class="ob-ring-spin" cx="32" cy="32" r="29" pathLength="1"/>
+    </g>
+  </g>
+  <g class="ob-layer ob-layer-done">
+    <circle class="ob-ring-done" cx="32" cy="32" r="29" pathLength="1"/>
+    <g class="ob-done-pill-group">
+      <circle class="ob-done-pill" cx="51" cy="51" r="10.2"/>
+      <path class="ob-done-check" d="M46.6 51.3l3.0 3.0 6.0-6.3" pathLength="1"/>
+    </g>
+  </g>
+  <g class="ob-layer ob-layer-error">
+    <circle class="ob-ring-error" cx="32" cy="32" r="29"/>
+    <circle class="ob-error-pill" cx="51" cy="51" r="10.2"/>
+    <rect class="ob-error-mark" x="49.75" y="45.8" width="2.5" height="6.4" rx="1.25"/>
+    <circle class="ob-error-mark" cx="51" cy="55.1" r="1.45"/>
+  </g>
+</svg>`;
+const STATUS_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <g class="st-layer st-idle">
+    <circle class="st-idle-ring" cx="12" cy="12" r="9.5"/>
+    <path class="st-idle-arrow" d="M12 7.8v7.2m-3-2.8L12 15.2l3-3"/>
+  </g>
+  <g class="st-layer st-installing">
+    <circle class="st-track" cx="12" cy="12" r="9.5"/>
+    <g class="st-arc-group">
+      <circle class="st-arc" cx="12" cy="12" r="9.5" pathLength="1"/>
+    </g>
+  </g>
+  <g class="st-layer st-done">
+    <circle class="st-done-circle" cx="12" cy="12" r="10"/>
+    <path class="st-done-check" d="M7.6 12.2l3.0 3.0 5.9-6.2" pathLength="1"/>
+  </g>
+  <g class="st-layer st-error">
+    <circle class="st-error-circle" cx="12" cy="12" r="10"/>
+    <rect class="st-error-mark" x="10.9" y="6.8" width="2.2" height="6.2" rx="1.1"/>
+    <circle class="st-error-mark" cx="12" cy="15.8" r="1.3"/>
+  </g>
+</svg>`;
+
+let currentSize = 64;
+let currentFF = "ffmpeg-b.svg";
+
+const STATES = [
+  { key: "idle",       label: "待安装" },
+  { key: "installing", label: "安装中" },
+  { key: "done",       label: "安装完成" },
+  { key: "installed",  label: "本来就有" },
+  { key: "error",      label: "失败" },
+];
+
+function toolsList() {
+  return [
+    { id: "v2",     name: "V2 Video", sub: "官网原样标", file: "v2.svg", file24: "v2.svg" },
+    { id: "ffmpeg", name: "FFmpeg",   sub: currentFF.replace(".svg",""), file: currentFF, file24: currentFF.replace(".svg", "-24.svg") },
+    { id: "git",    name: "Git",      sub: "备选代替标", file: "git.svg", file24: "git-24.svg" },
+  ];
+}
+
+function renderMatrix() {
+  const wrap = document.getElementById("matrix-split");
+  wrap.classList.toggle("is-xl", currentSize >= 96);
+  wrap.innerHTML = ["light", "dark"].map(theme => `
+    <div class="pane theme-${theme}" data-theme="${theme}">
+      <div class="pane-head">
+        <span>${theme === "light" ? "浅色模式（Light）" : "深色模式（Dark）"}</span>
+        <span>当前尺寸：${currentSize}×${currentSize}px</span>
+      </div>
+      <div class="card">
+        <div class="matrix-head">
+          <div style="text-align:left">工具</div>
+          ${STATES.map(s => `<div>${s.label}</div>`).join("")}
+        </div>
+        ${toolsList().map(t => `
+          <div class="matrix-row">
+            <div class="tool-name">${t.name}<span class="tool-sub">${t.sub}</span></div>
+            ${STATES.map(s => `
+              <div class="cell">
+                <div class="ob-badge" ${t.id === "v2" ? "data-static-tool" : ""} data-state="${s.key}" style="--ob-size:${currentSize}px">
+                  <img class="ob-tool" src="./${t.file}" alt="${t.name}">
+                  ${OVERLAY_SVG}
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `).join("");
+}
+
+function renderCompact() {
+  const wrap = document.getElementById("compact-split");
+  const tools = toolsList();
+  wrap.innerHTML = ["light", "dark"].map(theme => `
+    <div class="pane theme-${theme}" data-theme="${theme}">
+      <div class="pane-head">
+        <span>${theme === "light" ? "浅色模式" : "深色模式"} · 独立小状态标</span>
+        <span>22px 卡片 / 18px 设置行</span>
+      </div>
+      <div class="card">
+        <div class="tiny-note">独立状态标（22×22px · viewBox 24×24，2px 圆头描边）</div>
+        <div class="compact-row">
+          ${STATES.map(s => `
+            <span class="compact-item">
+              <span class="ob-status" data-state="${s.key}" style="--ob-status-size:22px">${STATUS_SVG}</span>
+              <span>${s.label}</span>
+            </span>
+          `).join("")}
+        </div>
+      </div>
+      <div class="card">
+        <div class="tiny-note">设置页「本地工具」行内组合（24×24 简化图标 + 18×18 状态标）</div>
+        <div class="compact-row">
+          <span class="compact-item">
+            <img class="mini-tool" src="./${tools[0].file24}" alt="v2">
+            <span>V2 Video</span>
+            <span class="ob-status" data-state="done" style="--ob-status-size:18px">${STATUS_SVG}</span>
+          </span>
+          <span class="compact-item">
+            <img class="mini-tool" src="./${tools[1].file24}" alt="ffmpeg">
+            <span>FFmpeg</span>
+            <span class="ob-status" data-state="installing" style="--ob-status-size:18px">${STATUS_SVG}</span>
+          </span>
+          <span class="compact-item">
+            <img class="mini-tool" src="./${tools[2].file24}" alt="git">
+            <span>Git</span>
+            <span class="ob-status" data-state="idle" style="--ob-status-size:18px">${STATUS_SVG}</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  `).join("");
+}
+
+function renderFFmpegCompare() {
+  const wrap = document.getElementById("ffmpeg-split");
+  const dirs = [
+    { file: "ffmpeg-a.svg", file24: "ffmpeg-a-24.svg", title: "方向 A · 切片转码流", desc: "胶片原片穿过红帽切片线，输出蓝/橙成片，呼应 CuTable 竖线", rec: false },
+    { file: "ffmpeg-b.svg", file24: "ffmpeg-b-24.svg", title: "方向 B · 视频处理引擎", desc: "胡桃木齿轮包裹钴蓝播放核，32–96px 轮廓最稳、一眼懂", rec: true },
+    { file: "ffmpeg-c.svg", file24: "ffmpeg-c-24.svg", title: "方向 C · 胶片转码仓", desc: "胡桃木外框 + 蓝橙双弧转码环，强调封装与转码循环", rec: false },
+  ];
+  wrap.innerHTML = ["light", "dark"].map(theme => `
+    <div class="pane theme-${theme}" data-theme="${theme}">
+      <div class="pane-head">
+        <span>${theme === "light" ? "浅色模式" : "深色模式"} · FFmpeg 三方向</span>
+        <span>左 64px / 右 24px</span>
+      </div>
+      <div class="ff-grid">
+        ${dirs.map(d => `
+          <div class="ff-card ${d.rec ? "rec" : ""}">
+            ${d.rec ? '<span class="ff-tag">推荐</span>' : '<span style="height:20px"></span>'}
+            <div class="ff-sizes">
+              <img src="./${d.file}" width="64" height="64" alt="${d.title}">
+              <img src="./${d.file24}" width="24" height="24" alt="${d.title} 24px">
+            </div>
+            <div class="ff-title">${d.title}</div>
+            <div class="ff-desc">${d.desc}</div>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `).join("");
+}
+
+function replayAnimations() {
+  const nodes = document.querySelectorAll(".ob-badge[data-state], .ob-status[data-state]");
+  nodes.forEach(el => {
+    const st = el.getAttribute("data-state");
+    el.removeAttribute("data-state");
+    void el.offsetWidth; // Force CSS animation restart via reflow
+    el.setAttribute("data-state", st);
+  });
+}
+
+document.getElementById("size-seg").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-size]");
+  if (!btn) return;
+  currentSize = Number(btn.dataset.size);
+  document.querySelectorAll("#size-seg button").forEach(b => b.classList.toggle("active", b === btn));
+  renderMatrix();
+});
+
+document.getElementById("ff-seg").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-ff]");
+  if (!btn) return;
+  currentFF = btn.dataset.ff;
+  document.querySelectorAll("#ff-seg button").forEach(b => b.classList.toggle("active", b === btn));
+  renderMatrix();
+  renderCompact();
+});
+
+document.getElementById("replay-btn").addEventListener("click", replayAnimations);
+
+const rmBtn = document.getElementById("rm-btn");
+const rmQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+function syncRmButton() {
+  const sysOn = rmQuery.matches;
+  const manualOn = document.body.classList.contains("reduced-motion");
+  if (sysOn) {
+    rmBtn.classList.add("on");
+    rmBtn.textContent = "减弱动态效果：系统已开启";
+  } else {
+    rmBtn.classList.toggle("on", manualOn);
+    rmBtn.textContent = manualOn ? "减弱动态效果：开" : "减弱动态效果：关";
+  }
+}
+rmBtn.addEventListener("click", () => {
+  if (rmQuery.matches) return;
+  document.body.classList.toggle("reduced-motion");
+  syncRmButton();
+});
+if (rmQuery.addEventListener) rmQuery.addEventListener("change", syncRmButton);
+syncRmButton();
+
+renderMatrix();
+renderCompact();
+renderFFmpegCompare();
+</script>
+</body>
+</html>

@@ -3,6 +3,10 @@ name = "cutable"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+# 仅供临时 HOME 下的引导验收。正式打包脚本不打开此开关。
+setup-test = []
+
 [build-dependencies]
 tauri-build = "2"
 

@@ -898,6 +898,9 @@ pub fn edit(d: &Arc<Desk>, b: &V) -> Res<V> {
         s.plan(b)?
     };
     let deleting = action == "delete";
+    if deleting {
+        require_trash()?;
+    }
     let rename = !deleting && undo.is_none();
     let renamed: Vec<V> = moves
         .iter()

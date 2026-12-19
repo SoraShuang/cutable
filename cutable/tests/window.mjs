@@ -305,6 +305,16 @@ try {
     await click('[data-chapter-more="'+name+'"]')
     await click('[data-ch-action='+act+']')
   }
+  // 能力在载入本章时决定。未提供系统废纸篓，先确认禁止删除，再让改名后的页面检测假工具。
+  await click('[data-chapter-more="1-开场"]')
+  assert.equal(await js('document.querySelector("[data-ch-action=delete]").disabled'),true)
+  await js('hideChapterMenu()')
+  fs.writeFileSync(home+'/trash',`#!/bin/sh
+set -eu
+[ "$3" = "$HOME/root/分章/2-新开场" ]
+mv "$3" "$HOME/recycled"
+printf '{"path":"%s/recycled"}\\n' "$HOME"
+`,{mode:0o755})
   await action('1-开场','rename')
   await js('document.querySelector("#dlg input").value="新开场"')
   await click('#dlg button.hot')
@@ -327,12 +337,6 @@ try {
   assert.equal(fs.statSync(moved).ino,stamp)
   assert.deepEqual(fs.readFileSync(moved+'/.raw-comments.json'),original)
   await sleep(200)
-  fs.writeFileSync(home+'/trash',`#!/bin/sh
-set -eu
-[ "$3" = "$HOME/root/分章/2-新开场" ]
-mv "$3" "$HOME/recycled"
-printf '{"path":"%s/recycled"}\\n' "$HOME"
-`,{mode:0o755})
   await action('2-新开场','delete')
   await wait('document.querySelector("#dlg[open] .danger")!=null')
   await click('#dlg [value=yes]')

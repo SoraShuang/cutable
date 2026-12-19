@@ -9,7 +9,7 @@ use tauri::{
 extern "C" {
     fn enable_fullscreen(view: *mut libc::c_void);
     fn show_initial_window(view: *mut libc::c_void, loaded: bool) -> bool;
-    fn confirm_stop() -> bool;
+    fn confirm_stop(installing: bool) -> bool;
     fn pick_folder() -> *mut libc::c_char;
 }
 
@@ -107,11 +107,13 @@ fn shutdown(app: &Arc<App>) {
         .as_ref()
         .is_some_and(|d| imports::busy(d) || online::uploading(d));
     drop(desk);
-    if transferring && !unsafe { confirm_stop() } {
+    let installing = app.setup.busy();
+    if (transferring || installing) && !unsafe { confirm_stop(installing) } {
         WAIT.store(false, Ordering::Release);
         return;
     }
     STOP.store(true, Ordering::Release);
+    app.setup.stop();
     let _ = w.eval("document.activeElement?.blur()");
     let app = app.clone();
     thread::spawn(move || {

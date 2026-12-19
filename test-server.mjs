@@ -51,6 +51,25 @@ try {
     return obj
   }
   const get = async name => (await fetch(base+'/api/'+name)).json()
+  // Node 和无窗口 Rust 均没有安装入口，在临时档案也不能调用。
+  for (const method of ['GET','POST']) {
+    const r = await fetch(base+'/api/app/setup',{method,headers:{origin:base,'content-type':'application/json'},
+      body:method==='POST'?JSON.stringify({action:'install',tools:['v2']}):undefined})
+    assert.equal(r.status,404)
+  }
+  const handoff = await get('video?id=c')
+  assert.equal(handoff.skillPath,null)
+  assert.equal(handoff.trashAvailable,false)
+  assert.ok(Array.isArray(handoff.toolDirs) && handoff.toolDirs.every(p=>path.isAbsolute(p)))
+  assert.deepEqual([...new Set(handoff.toolDirs)],handoff.toolDirs)
+  await fs.mkdir(file('剪辑标准'))
+  await fs.writeFile(file('剪辑标准/SKILL.md'),'只读')
+  assert.equal((await get('video?id=c')).skillPath,file('剪辑标准/SKILL.md'))
+  await fs.unlink(file('剪辑标准/SKILL.md'))
+  await fs.symlink(data,file('剪辑标准/SKILL.md'))
+  assert.equal((await get('video?id=c')).skillPath,null)
+  await fs.unlink(file('剪辑标准/SKILL.md'))
+  await fs.rmdir(file('剪辑标准'))
   for (const name of ['finish','remove','restore']) {
     for (const ids of [[],['a','a'],[' '],[1],null,Array.from({length:201},(_,i)=>String(i))]) await post(name,ids,400)
     await post(name,['a'],403,true,'https://example.org')
@@ -195,6 +214,11 @@ try {
   await fs.writeFile(file('12-06/12-06.md'),'# 主题'); await fs.writeFile(file('12-06/e.mp4'),'x')
   const bin = async (p,status=200,more) => { const s = await fs.stat(file(p)).catch(()=>({size:1,mtimeMs:1})); return send({id:'12-06',path:p,size:s.size,mtime:s.mtimeMs,...more},status,'trash') }
   for (const p of ['12-06/1-章/工程','12-06/1-章/工程/out/final.mp4','12-06/12-06.md','12-06/1-章','12-06','12-06/1-章/原片/../原片/a.mp4','12-06/1-章/原片/子','12-01/完整版/out/final.mp4','../videos.json','',null]) await bin(p ?? '',404)
+  assert.equal((await get('video?id=12-06')).trashAvailable,true)
+  await fs.rename(path.join(tmp,'trash'),path.join(tmp,'off'))
+  await bin('12-06/1-章/原片/a.mp4',503)
+  assert.equal(await fs.readFile(file('12-06/1-章/原片/a.mp4'),'utf8'),'x')
+  await fs.rename(path.join(tmp,'off'),path.join(tmp,'trash'))
   await bin('12-06/1-章/散的',400)
   await bin('12-06/1-章/原片/a.mp4',409,{size:9})
   await bin('12-06/1-章/原片/a.mp4',404,{id:'c'})
@@ -659,6 +683,9 @@ try {
     assert.equal(await inode('1-Café'),secondId)
     await check(unit)
 
+    await fs.unlink(path.join(tmp,'trash'))
+    await edit({action:'delete',unit,confirm:true},503)
+    assert.equal(await inode(unit),identity)
     await fs.mkdir(path.join(tmp,'mock/trash'),{recursive:true})
     await fs.writeFile(path.join(tmp,'trash'),`#!/bin/sh
 set -eu

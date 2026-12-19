@@ -325,7 +325,44 @@ function today() {
 }
 
 // ---------- v2 ----------
-function run(cmd, args, cwd, ms = 60_000) {
+const toolPath = ENV.PATH.split(':').filter(p => path.isAbsolute(p))
+const executable = file => { try { return fs.statSync(file).isFile() && (fs.accessSync(file, fs.constants.X_OK), true) } catch { return false } }
+const locate = name => toolPath.map(dir => path.join(dir,name)).find(executable)
+const trashBin = process.env.DESK_BIN ? path.resolve(process.env.DESK_BIN,'trash') : '/usr/bin/trash'
+function requireTrash() {
+  if (!executable(trashBin)) throw new Bad('系统不支持移到废纸篓',503)
+  return trashBin
+}
+// 系统 git 是启动器。先看实际开发者目录，扫描和后台检查都不能拉起系统安装弹窗。
+let gitProbe
+async function gitBin() {
+  const git = locate('git')
+  if (!git || await fsp.realpath(git).catch(()=>null) !== '/usr/bin/git') return git
+  if (!gitProbe || Date.now() - gitProbe.at > 5000) {
+    gitProbe = {at:Date.now(), probe:run('/usr/bin/xcode-select',['-p'],'/',2000).then(r=>{
+      const real = path.join(r.text,'usr/bin/git')
+      return r.ok && path.isAbsolute(real) && executable(real) ? real : null
+    })}
+  }
+  return gitProbe.probe
+}
+async function handoffTools() {
+  const skill = path.join(ROOT,'剪辑标准/SKILL.md')
+  const skillPath = await fsp.realpath(skill).catch(()=>null) === skill && (await stat(skill))?.isFile() ? skill : null
+  const dirs = new Set()
+  for (const name of ['v2','ffmpeg','ffprobe','git']) {
+    const file = locate(name)
+    if (!file || name==='git' && !await gitBin() || process.env.DESK_ROOT && name==='v2' && path.dirname(file)!==process.env.DESK_BIN) continue
+    dirs.add(path.dirname(file))
+  }
+  return {skillPath,toolDirs:[...dirs],trashAvailable:executable(trashBin)}
+}
+async function run(cmd, args, cwd, ms = 60_000) {
+  if (cmd === 'git' || cmd === 'v2') {
+    const git = await gitBin()
+    if (!git) return {ok:false,missing:true,text:'需要安装 Git'}
+    if (cmd === 'git') cmd=git
+  }
   return new Promise(res => execFile(cmd, args, { cwd, env: ENV, timeout: ms, maxBuffer: 8e6 }, (err, out, errout) =>
     res({ ok: !err, code: err?.code, missing: err?.code === 'ENOENT', text: (out + (errout ? '\n' + errout : '')).trim() })))
 }
@@ -405,6 +442,7 @@ async function push(rel, expected) {
   if (!version) throw new Bad('这个工程还没存过版本，先让 Agent 存一版')
   const branch = await branchOf(dir)
   if (expected.branch && (expected.branch !== branch || expected.version !== version)) throw new Bad('最新版本已变化，请重新确认上传', 409)
+  if (!await gitBin()) throw new Bad('需要安装 Git',503)
   const job = { state: 'running', text: '', at: Date.now() }
   jobs.set(rel, job)
   const p = spawn('v2', ['push'], { cwd: dir, env: ENV, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -463,6 +501,7 @@ async function refsOf(dir, branch) {
   const git = path.join(dir, '.git')
   if (!(await fsp.lstat(git).catch(() => null))?.isDirectory()) return []
   const prefix = branch === 'main' ? 'refs/tags/' : 'refs/v2/branch/' + branch + '/'
+  if (!await gitBin()) throw new Bad('需要安装 Git',503)
   const r = await run('git', [...gitRead, 'for-each-ref', '--format=%(refname) %(objectname)', prefix], dir, 10000)
   if (!r.ok) throw new Bad('读不出工程的历史版本', 500)
   return r.text.split('\n').flatMap(line => {
@@ -470,12 +509,14 @@ async function refsOf(dir, branch) {
     return ref.startsWith(prefix) && /^v\d+$/.test(v) && /^[a-f0-9]{40,64}$/.test(oid) ? [{ v, oid }] : []
   }).sort((a, b) => vnum(b.v) - vnum(a.v))
 }
-function readBatch(dir, refs) {
+async function readBatch(dir, refs) {
+  const git = await gitBin()
+  if (!git) throw new Bad('需要安装 Git',503)
   // cat-file 按字节报长度，中文不能按 JS 字符数切。每版只缓存成片对应的那一条资产。
   const requests = refs.flatMap(({oid}) => ['commit', 'assets'].map(k => oid + ':.v2/' + k + '.json\n'))
   return new Promise((resolve, reject) => {
     const fail = () => reject(new Bad('读不出版本记录', 500))
-    const proc = execFile('git', [...gitRead, 'cat-file', '--batch'], { cwd: dir, env: ENV, encoding: 'buffer', timeout: 20000, maxBuffer: 64 << 20 }, (err, out) => {
+    const proc = execFile(git, [...gitRead, 'cat-file', '--batch'], { cwd: dir, env: ENV, encoding: 'buffer', timeout: 20000, maxBuffer: 64 << 20 }, (err, out) => {
       if (err) return fail()
       let pos = 0
       function next() {
@@ -1300,7 +1341,7 @@ async function recoverChapters() {
 
 async function trashChapter(dir, identity) {
   if (process.env.DESK_ROOT && !process.env.DESK_BIN) chapterConflict('测试需要临时废纸篓')
-  const bin = process.env.DESK_BIN ? path.resolve(process.env.DESK_BIN,'trash') : '/usr/bin/trash'
+  const bin = requireTrash()
   if (await chapterIdentity(dir) !== identity) chapterConflict()
   const r = await run(bin,['-v','-s',dir])
   if (await chapterStat(dir)) chapterConflict('没能移到废纸篓，请检查权限')
@@ -1343,6 +1384,7 @@ async function editChapter(b) {
       throw new Bad('不能编辑软链',403)
   }
   const {renamed,deleted} = undo ? {renamed:[],deleted:null} : planChapters(b,s)
+  if (deleted) requireTrash()
   const changes = deleted ? [{from:deleted,to:null}] : renamed
   const moves = undo ? [{from:info.name,to:info.name,tmp:'',identity:info.identity}] :
     changes.map(({from,to}) => ({from,to:to ?? from,tmp:to ? '.chapter-'+crypto.randomUUID() : '',
@@ -1516,7 +1558,7 @@ const api = {
     for (const [k, x] of jobs) if (v.folder && (k + '/').startsWith(v.folder + '/')) j[k] = { state: x.state, version: x.version, text: x.state === 'failed' ? x.text : '' }
     return {
       id: v.id, title: displayTitle(v), mode:s.mode, folder: v.folder || null, review: v.review || null,
-      chapterRev: await chapterRev(v,s), jobs: j, free: await free(), ...s,
+      chapterRev: await chapterRev(v,s), jobs: j, free: await free(), ...s, ...await handoffTools(),
     }
   },
   'GET /api/music': music,
@@ -1579,7 +1621,7 @@ const api = {
     const full = path.join(ROOT, f.path)
     if (await inside(f.path) !== full) throw new Bad('这个素材其实放在别处，请在 Finder 里删', 403)
     if (f.size !== b.size || f.mtime !== b.mtime) throw new Bad('这个文件刚变过，可能还在拷，等一下再删', 409)
-    const r = await run('trash', ['-s', full])
+    const r = await run(requireTrash(), ['-s', full])
     if (!r.ok || await stat(full)) throw new Bad('没能移到废纸篓：' + r.text.slice(0, 300), 500)
     return { ok: true }
   },
@@ -1655,6 +1697,7 @@ http.createServer(async (req, res) => {
     // 只认本机网页自己发来的请求，别的网站碰不到
     if (!HOSTS.has(req.headers.host)) throw new Bad('只能在本机打开', 403)
     const url = new URL(req.url, `http://${req.headers.host}`)
+    if (url.pathname === '/api/app/setup') throw new Bad('没有这个页面',404)
     if (url.pathname !== '/' && ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])) throw new Bad('不接受其他网站的请求', 403)
     if (req.method === 'POST' && req.headers.origin !== `http://${req.headers.host}`) throw new Bad('不接受其他网站的请求', 403)
     if (url.pathname === '/' && req.method === 'GET') {

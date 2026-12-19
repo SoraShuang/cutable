@@ -1,0 +1,447 @@
+/* CuTable Onboarding Tool Icons & Status Animations
+ * Pure SVG + CSS · Zero JS animation libs · WKWebView safe
+ *
+ * Two ready-to-use slots:
+ *   1. .ob-badge   — Tool icon + overlaid state ring/badge (32px–96px, default 64px)
+ *                    Add data-static-tool on .ob-badge (e.g. for official V2 logo) to keep tool graphic 100% static.
+ *   2. .ob-status  — Standalone compact status icon (22px card / 18px settings row, viewBox 0 0 24 24)
+ *
+ * Supported data-state values:
+ *   - "idle" or "pending"  : 待安装（轻柔循环，不闪）
+ *   - "installing"         : 安装中（顺滑循环旋转，支持可选 data-progress + --ob-progress）
+ *   - "done"               : 安装完成（播一次停住）
+ *   - "installed"          : 本来就有（静态终态，不播动画）
+ *   - "error"              : 失败（静止）
+ */
+
+:root {
+  --ob-cutout: var(--panel, #ffffff);
+  --ob-ring-track: rgba(100, 116, 139, 0.22);
+  --ob-idle: #94a3b8;
+  --ob-idle-bg: #e2e8f0;
+  --ob-idle-fg: #475569;
+  --ob-blue: var(--blue, #367cd6);
+  --ob-green: var(--green, #16a34a);
+  --ob-red: #dc2626;
+}
+
+:root[data-theme="dark"],
+.theme-dark {
+  --ob-cutout: var(--panel, #181c25);
+  --ob-ring-track: rgba(148, 163, 184, 0.24);
+  --ob-idle: #64748b;
+  --ob-idle-bg: #334155;
+  --ob-idle-fg: #cbd5e1;
+  --ob-blue: var(--blue, #5b9df0);
+  --ob-green: var(--green, #22c55e);
+  --ob-red: #f87171;
+}
+
+/* ==========================================================================
+   SLOT 1: .ob-badge (Tool Icon + Overlaid Status Ring, 32px–96px)
+   ========================================================================== */
+.ob-badge {
+  --ob-size: 64px;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--ob-size);
+  height: var(--ob-size);
+  flex: none;
+  user-select: none;
+}
+
+.ob-badge .ob-tool {
+  width: 66%;
+  height: 66%;
+  display: block;
+  object-fit: contain;
+  transform-origin: center;
+  transition: opacity 0.24s ease, transform 0.24s ease;
+}
+
+/* Official marks (e.g. v2.svg) with data-static-tool stay 100% untouched */
+.ob-badge[data-static-tool] .ob-tool {
+  opacity: 1 !important;
+  animation: none !important;
+  transform: none !important;
+  transition: none !important;
+}
+
+.ob-badge .ob-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.ob-badge .ob-ring-base,
+.ob-badge .ob-ring-idle,
+.ob-badge .ob-ring-spin,
+.ob-badge .ob-ring-done,
+.ob-badge .ob-ring-error {
+  fill: none;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+}
+
+.ob-badge .ob-ring-base { stroke: var(--ob-ring-track); opacity: 0; }
+.ob-badge .ob-layer { opacity: 0; }
+
+/* ---- idle / pending (animations strictly scoped to active state -> zero hidden loops) ---- */
+.ob-badge[data-state="idle"] .ob-tool,
+.ob-badge[data-state="pending"] .ob-tool { opacity: 0.78; }
+
+.ob-badge[data-state="idle"] .ob-layer-idle,
+.ob-badge[data-state="pending"] .ob-layer-idle { opacity: 1; }
+
+.ob-badge .ob-ring-idle {
+  stroke: var(--ob-idle);
+  stroke-dasharray: 4.5 5.2;
+  transform-box: view-box;
+  transform-origin: 32px 32px;
+}
+.ob-badge[data-state="idle"] .ob-ring-idle,
+.ob-badge[data-state="pending"] .ob-ring-idle {
+  animation: ob-orbit-slow 24s linear infinite;
+}
+
+.ob-badge .ob-idle-pill {
+  fill: var(--ob-idle-bg);
+  stroke: var(--ob-cutout);
+  stroke-width: 2.6;
+}
+.ob-badge .ob-idle-arrow {
+  fill: none;
+  stroke: var(--ob-idle-fg);
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ob-badge[data-state="idle"] .ob-idle-arrow,
+.ob-badge[data-state="pending"] .ob-idle-arrow {
+  animation: ob-arrow-bob 1.8s ease-in-out infinite;
+}
+
+/* ---- installing ---- */
+.ob-badge[data-state="installing"] .ob-tool {
+  opacity: 1;
+  animation: ob-soft-breathe 2.2s ease-in-out infinite;
+}
+.ob-badge[data-state="installing"] .ob-ring-base,
+.ob-badge[data-state="installing"] .ob-layer-installing { opacity: 1; }
+
+.ob-badge .ob-spin-group {
+  transform-box: view-box;
+  transform-origin: 32px 32px;
+}
+.ob-badge[data-state="installing"] .ob-spin-group {
+  animation: ob-spin 1.15s linear infinite;
+}
+.ob-badge .ob-ring-spin {
+  stroke: var(--ob-blue);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0.68;
+}
+/* Optional determinate progress: data-progress + style="--ob-progress: 0.65" */
+.ob-badge[data-state="installing"][data-progress] .ob-spin-group {
+  animation: none;
+  transform: rotate(-90deg);
+}
+.ob-badge[data-state="installing"][data-progress] .ob-ring-spin {
+  stroke-dashoffset: calc(1 - var(--ob-progress, 0));
+  transition: stroke-dashoffset 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---- done (plays ONCE and holds; zero white-dot flash on WKWebView) ---- */
+.ob-badge[data-state="done"] .ob-tool {
+  opacity: 1;
+  animation: ob-settle 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ob-badge[data-state="done"] .ob-layer-done { opacity: 1; }
+.ob-badge .ob-ring-done {
+  stroke: var(--ob-green);
+  transform-box: view-box;
+  transform-origin: 32px 32px;
+  transform: rotate(-90deg);
+}
+.ob-badge[data-state="done"] .ob-ring-done {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ob-draw-once 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.ob-badge .ob-done-pill-group {
+  transform-box: view-box;
+  transform-origin: 51px 51px;
+}
+.ob-badge[data-state="done"] .ob-done-pill-group {
+  transform: scale(0.55);
+  opacity: 0;
+  animation: ob-pop-once 0.26s cubic-bezier(0.22, 1.28, 0.36, 1) 0.16s forwards;
+}
+.ob-badge .ob-done-pill {
+  fill: var(--ob-green);
+  stroke: var(--ob-cutout);
+  stroke-width: 2.6;
+}
+.ob-badge .ob-done-check {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+.ob-badge[data-state="done"] .ob-done-check {
+  animation: ob-check-draw 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both;
+}
+
+/* ---- installed (本来就有 · 静态终态不播) ---- */
+.ob-badge[data-state="installed"] .ob-tool { opacity: 1; }
+.ob-badge[data-state="installed"] .ob-layer-done { opacity: 1; }
+.ob-badge[data-state="installed"] .ob-ring-done {
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+}
+.ob-badge[data-state="installed"] .ob-done-pill-group {
+  transform: scale(1);
+  opacity: 1;
+}
+.ob-badge[data-state="installed"] .ob-done-check {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+
+/* ---- error (静止) ---- */
+.ob-badge[data-state="error"] .ob-tool { opacity: 0.86; }
+.ob-badge[data-state="error"] .ob-layer-error { opacity: 1; }
+.ob-badge .ob-ring-error { stroke: var(--ob-red); }
+.ob-badge .ob-error-pill {
+  fill: var(--ob-red);
+  stroke: var(--ob-cutout);
+  stroke-width: 2.6;
+}
+.ob-badge .ob-error-mark { fill: #ffffff; }
+
+
+/* ==========================================================================
+   SLOT 2: .ob-status (Standalone 22x22 / 18x18 Status Icon, viewBox 0 0 24 24)
+   ========================================================================== */
+.ob-status {
+  --ob-status-size: 22px;
+  display: inline-block;
+  width: var(--ob-status-size);
+  height: var(--ob-status-size);
+  flex: none;
+  vertical-align: middle;
+  color: var(--ob-idle-fg);
+}
+.ob-status svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ob-status .st-layer { opacity: 0; }
+
+/* idle / pending */
+.ob-status[data-state="idle"] .st-idle,
+.ob-status[data-state="pending"] .st-idle { opacity: 1; }
+.ob-status .st-idle-ring {
+  fill: none;
+  stroke: var(--ob-idle);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 3 3.4;
+}
+.ob-status .st-idle-arrow {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ob-status[data-state="idle"] .st-idle-arrow,
+.ob-status[data-state="pending"] .st-idle-arrow {
+  animation: ob-arrow-bob-sm 1.8s ease-in-out infinite;
+}
+
+/* installing */
+.ob-status[data-state="installing"] .st-installing { opacity: 1; }
+.ob-status .st-track {
+  fill: none;
+  stroke: var(--ob-ring-track);
+  stroke-width: 2.2;
+}
+.ob-status .st-arc-group {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+}
+.ob-status[data-state="installing"] .st-arc-group {
+  animation: ob-spin 1.1s linear infinite;
+}
+.ob-status .st-arc {
+  fill: none;
+  stroke: var(--ob-blue);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0.56;
+}
+
+/* done (plays ONCE and holds: 260ms pop + 280ms check draw; zero WKWebView white dot) */
+.ob-status[data-state="done"] .st-done { opacity: 1; }
+.ob-status .st-done-circle {
+  fill: var(--ob-green);
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+}
+.ob-status[data-state="done"] .st-done-circle {
+  transform: scale(0.5);
+  opacity: 0;
+  animation: ob-pop-once 0.26s cubic-bezier(0.22, 1.28, 0.36, 1) forwards;
+}
+.ob-status .st-done-check {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+.ob-status[data-state="done"] .st-done-check {
+  animation: ob-check-draw 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+/* installed (本来就有 · 静态终态不播) */
+.ob-status[data-state="installed"] .st-done { opacity: 1; }
+.ob-status[data-state="installed"] .st-done-circle { transform: scale(1); opacity: 1; }
+.ob-status[data-state="installed"] .st-done-check { stroke-dashoffset: 0; opacity: 1; }
+
+/* error (静止) */
+.ob-status[data-state="error"] .st-error { opacity: 1; }
+.ob-status .st-error-circle { fill: var(--ob-red); }
+.ob-status .st-error-mark { fill: #ffffff; }
+
+
+/* ==========================================================================
+   KEYFRAMES (ONLY transform / opacity / stroke-dashoffset — WKWebView safe)
+   ========================================================================== */
+@keyframes ob-orbit-slow {
+  to { transform: rotate(360deg); }
+}
+@keyframes ob-arrow-bob {
+  0%, 100% { transform: translateY(-0.8px); }
+  50%      { transform: translateY(1.4px); }
+}
+@keyframes ob-arrow-bob-sm {
+  0%, 100% { transform: translateY(-0.6px); }
+  50%      { transform: translateY(1.4px); }
+}
+@keyframes ob-soft-breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.03); }
+}
+@keyframes ob-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes ob-draw-once {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes ob-check-draw {
+  0%   { opacity: 0; stroke-dashoffset: 1; }
+  8%   { opacity: 1; }
+  100% { opacity: 1; stroke-dashoffset: 0; }
+}
+@keyframes ob-pop-once {
+  0%   { transform: scale(0.5); opacity: 0; }
+  72%  { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes ob-settle {
+  0%   { transform: scale(0.94); }
+  55%  { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+
+/* ==========================================================================
+   REDUCED MOTION (WKWebView 显式静止版：animation: none !important)
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .ob-badge .ob-tool,
+  .ob-badge .ob-ring-idle,
+  .ob-badge .ob-idle-arrow,
+  .ob-badge .ob-spin-group,
+  .ob-badge .ob-ring-spin,
+  .ob-badge .ob-ring-done,
+  .ob-badge .ob-done-pill-group,
+  .ob-badge .ob-done-check,
+  .ob-status .st-idle-arrow,
+  .ob-status .st-arc-group,
+  .ob-status .st-done-circle,
+  .ob-status .st-done-check {
+    animation: none !important;
+    transition: none !important;
+  }
+  .ob-badge[data-state="installing"] .ob-spin-group,
+  .ob-status[data-state="installing"] .st-arc-group {
+    transform: rotate(-90deg);
+  }
+  .ob-badge[data-state="installing"] .ob-ring-spin,
+  .ob-status[data-state="installing"] .st-arc {
+    stroke-dashoffset: 0.30;
+  }
+  .ob-badge[data-state="done"] .ob-ring-done,
+  .ob-badge[data-state="done"] .ob-done-check,
+  .ob-status[data-state="done"] .st-done-check {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  .ob-badge[data-state="done"] .ob-done-pill-group,
+  .ob-status[data-state="done"] .st-done-circle {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.reduced-motion .ob-badge .ob-tool,
+.reduced-motion .ob-badge .ob-ring-idle,
+.reduced-motion .ob-badge .ob-idle-arrow,
+.reduced-motion .ob-badge .ob-spin-group,
+.reduced-motion .ob-badge .ob-ring-spin,
+.reduced-motion .ob-badge .ob-ring-done,
+.reduced-motion .ob-badge .ob-done-pill-group,
+.reduced-motion .ob-badge .ob-done-check,
+.reduced-motion .ob-status .st-idle-arrow,
+.reduced-motion .ob-status .st-arc-group,
+.reduced-motion .ob-status .st-done-circle,
+.reduced-motion .ob-status .st-done-check {
+  animation: none !important;
+  transition: none !important;
+}
+.reduced-motion .ob-badge[data-state="installing"] .ob-spin-group,
+.reduced-motion .ob-status[data-state="installing"] .st-arc-group {
+  transform: rotate(-90deg);
+}
+.reduced-motion .ob-badge[data-state="installing"] .ob-ring-spin,
+.reduced-motion .ob-status[data-state="installing"] .st-arc {
+  stroke-dashoffset: 0.30;
+}
+.reduced-motion .ob-badge[data-state="done"] .ob-ring-done,
+.reduced-motion .ob-badge[data-state="done"] .ob-done-check,
+.reduced-motion .ob-status[data-state="done"] .st-done-check {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+.reduced-motion .ob-badge[data-state="done"] .ob-done-pill-group,
+.reduced-motion .ob-status[data-state="done"] .st-done-circle {
+  transform: scale(1);
+  opacity: 1;
+}

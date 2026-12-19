@@ -28,6 +28,7 @@ struct Ticket {
 }
 pub struct App {
     pub port: u16,
+    pub setup: Arc<setup::Setup>,
     guard: Option<u16>,
     web: Mutex<bool>,
     pub window: OnceLock<WebviewWindow>,
@@ -43,6 +44,7 @@ impl App {
     pub fn new(port: u16, guard: Option<u16>) -> Self {
         Self {
             port,
+            setup: Arc::default(),
             guard,
             web: Mutex::new(true),
             window: OnceLock::new(),
@@ -95,6 +97,9 @@ impl App {
                 None
             }
         };
+        if self.window.get().is_some() {
+            self.setup.begin();
+        }
         Ok(true)
     }
     pub fn ticket(&self, paths: Vec<PathBuf>, confirm: bool) -> String {
@@ -135,14 +140,18 @@ impl App {
         Ok(t)
     }
     pub fn busy(&self) -> bool {
-        self.readers.load(Ordering::Acquire) > 0
+        self.setup.busy()
+            || self.readers.load(Ordering::Acquire) > 0
             || self.picking.try_lock().is_err()
             || self
                 .desk
                 .try_write()
                 .map_or(true, |d| d.as_ref().is_some_and(active))
     }
-    fn tools() -> V {
+    fn tools(&self) -> V {
+        if let Some(v) = self.setup.flags() {
+            return v;
+        }
         V::Object(
             ["v2", "ffmpeg", "ffprobe", "git", "trash"]
                 .into_iter()
@@ -187,7 +196,7 @@ impl App {
                 }
             })
             .unwrap_or_default();
-        json!({"app":true,"libraryId":id,"state":if web{"web"}else if desk.is_none(){"pick"}else{"ready"},"root":root,"rootName":root.file_name().unwrap_or_default().to_string_lossy(),"tools":Self::tools()})
+        json!({"app":true,"libraryId":id,"state":if web{"web"}else if desk.is_none(){"pick"}else{"ready"},"root":root,"rootName":root.file_name().unwrap_or_default().to_string_lossy(),"tools":self.tools()})
     }
     fn window(&self) -> Res<&WebviewWindow> {
         self.window
@@ -228,6 +237,7 @@ impl App {
             return Err(bad(409, "正在上传或导入，请稍后再换"));
         }
         *d = Some(library::choose(root)?);
+        self.setup.picked();
         self.tickets
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -259,7 +269,13 @@ impl App {
             {
                 return Err(bad(503, "网页版正开着"))
             }
-            ("POST", "/api/app/tools") => Self::tools(),
+            ("GET" | "POST", "/api/app/setup") => self.setup.api(self.window()?, m, b)?,
+            ("POST", "/api/app/tools") => {
+                if self.window.get().is_some() {
+                    self.setup.check()?;
+                }
+                self.tools()
+            }
             ("POST", "/api/app/pick") => return self.pick(b),
             _ => {
                 let desk = self

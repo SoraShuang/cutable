@@ -8,6 +8,7 @@ mod imports;
 mod library;
 mod media;
 mod online;
+mod setup;
 mod versions;
 mod window;
 
@@ -123,15 +124,33 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
     }
     let path = parts.uri.path().to_owned();
     let method = parts.method.as_str().to_owned();
-    // 正式模式下连未选库、被网页版占用、请求体无效时也必须是 404。
+    // 无窗口时不开放安装，非测试应用不开放驱动。先于读取请求体判断。
+    let setup = path == "/api/app/setup";
+    if setup && (app.window.get().is_none() || !matches!(method.as_str(), "GET" | "POST")) {
+        return Err(bad(404, "没有这个页面"));
+    }
     let driver = path == "/api/app/test";
     if driver && (!testing || method != "POST") {
         return Err(bad(404, "没有这个页面"));
     }
     if path != "/" && matches!(hdr("sec-fetch-site"), "cross-site" | "same-site")
-        || method == "POST" && hdr("origin") != format!("http://{host}")
+        || (method == "POST" || setup && !hdr("origin").is_empty())
+            && hdr("origin") != format!("http://{host}")
     {
         return Err(bad(403, "不接受其他网站的请求"));
+    }
+    if setup {
+        if !query.is_empty()
+            || method == "POST"
+                && !hdr("content-type")
+                    .split(';')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .eq_ignore_ascii_case("application/json")
+        {
+            return Err(bad(400, "请求格式不对"));
+        }
     }
     if method == "GET" {
         if let Some(r) = asset(&path) {
@@ -141,7 +160,9 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
     let b = if method == "POST" {
         parse_body(
             body,
-            if path == "/api/comments" {
+            if setup {
+                2048
+            } else if path == "/api/comments" {
                 24_000_000
             } else {
                 4_000_000
@@ -186,18 +207,19 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
             let _reader = Reader(&app);
             let owned = d.clone();
             drop(guard);
-            return dispatch(&owned, &method, &path, &query, &b, &headers);
+            return dispatch(&app.setup, &owned, &method, &path, &query, &b, &headers);
         }
         if method == "POST" && path == "/api/chapter/edit" {
             return chapters::edit(d, &b).map(json_response);
         }
         let _view = chapters::view(d)?;
-        dispatch(d, &method, &path, &query, &b, &headers)
+        dispatch(&app.setup, d, &method, &path, &query, &b, &headers)
     })
     .await
     .map_err(|_| bad(500, "请求处理失败"))?
 }
 fn dispatch(
+    setup: &setup::Setup,
     d: &Arc<Desk>,
     m: &str,
     p: &str,
@@ -205,7 +227,7 @@ fn dispatch(
     b: &V,
     headers: &HeaderMap,
 ) -> Res<Response> {
-    let v = match (m, p) {
+    let mut v = match (m, p) {
         ("GET", "/api/versions" | "/api/version") | ("GET" | "POST", "/api/comments") => {
             versions::api(d, m, p, query, b)?
         }
@@ -226,6 +248,9 @@ fn dispatch(
         }
         _ => archive::api(d, m, p, query, b)?,
     };
+    if p == "/api/video" && m == "GET" {
+        v["toolDirs"] = json!(setup.tool_dirs());
+    }
     Ok(json_response(v))
 }
 
@@ -261,7 +286,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = Arc::new(App::new(port, guard));
     let task = {
         let _guard = rt.enter();
-        app.acquire()?;
+        if app.acquire()? && !headless {
+            app.setup.begin();
+        }
         let listener = tokio::net::TcpListener::from_std(socket)?;
         let router = Router::new().fallback(handle).with_state(app.clone());
         rt.spawn(async move { axum::serve(listener, router).await })

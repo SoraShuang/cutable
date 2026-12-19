@@ -337,6 +337,9 @@ fn refs_of(dir: &Path, br: &str) -> Res<Vec<(String, String)>> {
         "--format=%(refname) %(objectname)",
         prefix.as_str(),
     ]);
+    if find_tool("git").is_none() {
+        return Err(bad(503, "需要安装 Git"));
+    }
     let text = run("git", &args, dir, 10).map_err(|_| bad(500, "读不出工程的历史版本"))?;
     let mut out: Vec<(String, String)> = text
         .split('\n')

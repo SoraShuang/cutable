@@ -268,22 +268,24 @@ fn no_window_driver_in_production() {
         .build()
         .unwrap();
     let app = Arc::new(App::new(4800, None));
-    for (method, body) in [
-        ("POST", r#"{"eval":"1"}"#),
-        ("POST", r#"{"appearance":"dark"}"#),
-        ("POST", "{"),
-        ("GET", ""),
-    ] {
-        let req = Request::builder()
-            .method(method)
-            .uri("/api/app/test")
-            .header("host", "127.0.0.1:4800")
-            .header("origin", "http://127.0.0.1:4800")
-            .body(Body::from(body))
-            .unwrap();
-        let err = rt
-            .block_on(handle_request(app.clone(), Q::new(), req, false))
-            .unwrap_err();
-        assert_eq!(err.status, 404);
+    for path in ["/api/app/test", "/api/app/setup"] {
+        for (method, body) in [
+            ("POST", r#"{"eval":"1"}"#),
+            ("POST", r#"{"appearance":"dark"}"#),
+            ("POST", "{"),
+            ("GET", ""),
+        ] {
+            let req = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("host", "127.0.0.1:4800")
+                .header("origin", "http://127.0.0.1:4800")
+                .body(Body::from(body))
+                .unwrap();
+            let err = rt
+                .block_on(handle_request(app.clone(), Q::new(), req, false))
+                .unwrap_err();
+            assert_eq!(err.status, 404);
+        }
     }
 }
