@@ -74,6 +74,25 @@ async function run(cmd){
  await edit({action:'reorder',order:['3-中段','1-开头']})
  await edit({action:'reorder',order:['3-开头','1-中段']})
  await edit({action:'rename',unit:'1-开头',newName:'Intro'})
+ // 历史键、分支、毫秒、原版 OID 与落盘 JSON 必须互通。
+ const folder=project+'/.v2/comments', rel=path.relative(root,project)
+ await fs.mkdir(folder)
+ try {
+   const file=folder+'/comments.json', q='comments?project='+encodeURIComponent(rel)
+   const row={id:'c6',version:'v1',at:0.127,text:'第一行\n第二行',created_at:'2026-01-01T00:00:00Z'}
+   await fs.writeFile(file,JSON.stringify([row]))
+   assert.equal((await call(q)).historyPending,true)
+   const sync=()=>call('comments',{project:rel,branch:'main',action:'sync'})
+   await sync()
+   assert.deepEqual((await call(q)).history,[])
+   await fs.writeFile(file,JSON.stringify([{...row,done_in:'v1'}]))
+   const seen=await call(q)
+   assert.equal(seen.history[0].state,'resolved')
+   await sync()
+   await fs.writeFile(file,'null\n')
+   assert.deepEqual((await call(q)).history,seen.history)
+   results.push(['history/index.json',200,await snapshot(folder+'/cutable-history/index.json')])
+ } finally { await fs.rm(folder,{recursive:true}) }
  return results
  } finally{if(child.exitCode==null){child.kill();await once(child,'exit')}}
 }

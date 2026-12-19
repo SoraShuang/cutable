@@ -237,29 +237,40 @@ fn image(path: &Path, mime: &str) -> Res<Response> {
     )
 }
 
-fn drawing(d: &Desk, query: &Q) -> Res<Response> {
-    let dir = project_dir(d, q(query, "project"))?;
-    let name = q(query, "name");
-    let missing = || bad(404, "没有这张图");
-    let stem = name.strip_suffix(".png").ok_or_else(missing)?;
-    if !(1..=80).contains(&stem.len())
-        || !stem
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-    {
-        return Err(missing());
-    }
-    versions::check_notes(&dir)?;
-    let file = dir.join(".v2/comments").join(name);
+fn drawing(d: &Arc<Desk>, query: &Q) -> Res<Response> {
+    let file = if query.contains_key("history") {
+        versions::history_image(d, query)?
+    } else {
+        let dir = versions::comment_project(d, q(query, "project"))?;
+        let name = q(query, "name");
+        let missing = || bad(404, "没有这张图");
+        let stem = name.strip_suffix(".png").ok_or_else(missing)?;
+        if !(1..=80).contains(&stem.len())
+            || !stem
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        {
+            return Err(missing());
+        }
+        versions::check_notes(&dir)?;
+        dir.join(".v2/comments").join(name)
+    };
     let stat = fs::symlink_metadata(&file)
         .ok()
-        .filter(fs::Metadata::is_file)
-        .ok_or_else(missing)?;
-    if q(query, "small") == "1" {
-        image(&shrink(d, &file, &stat, false)?, "image/jpeg")
+        .filter(|m| m.is_file() && m.nlink() == 1)
+        .ok_or_else(|| bad(404, "没有这张图"))?;
+    let mut response = if q(query, "small") == "1" {
+        image(&shrink(d, &file, &stat, false)?, "image/jpeg")?
     } else {
-        image(&file, "image/png")
+        image(&file, "image/png")?
+    };
+    if query.contains_key("history") {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("no-store"),
+        );
     }
+    Ok(response)
 }
 
 fn file_key(file: &Path, stat: &fs::Metadata) -> String {

@@ -97,7 +97,10 @@ async function loadFonts(wait) {
   await job
   if (my === fontJob) drawAll()
 }
-const copyBtn = (g, cls = '') => h('button.btn' + cls, { type: 'button', 'aria-label': `复制给 Agent：${g.name}`, onclick: attempt(() => copy(graphicText(g))) }, ic('copy'), '复制给 Agent')
+const copyBtn = (g, cls = '') => {
+  const b = h('button.btn' + cls, { type: 'button', 'aria-label': `复制给 Agent：${g.name}`, onclick: attempt(() => copy(graphicText(g), b)) }, copyIcon(), '复制给 Agent')
+  return b
+}
 let cat = 'all', listY = 0, row = 0 // 列表页看的分类、滚到哪儿、分类那一行多高
 /** 列表和单个图形来回换时，样子控件和字体列从原来的位置滑过去；位置没变就一点不动 */
 function stay() {

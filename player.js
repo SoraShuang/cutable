@@ -177,7 +177,7 @@ function make(d, c, p) {
   const toggle = () => {
     if (loading || unavailable) return
     if (!v.paused) return v.pause()
-    if (opened && empty()) close()
+    if (opened) close()
     setPen(false); fine = false
     if (cur >= total() - 1) seek(0)
     v.play().catch(() => {})
@@ -196,11 +196,11 @@ function make(d, c, p) {
   }
   on(v, 'seeked', () => { jump(); buffered() })
   on(v, 'pause', () => { if (loading || unavailable) return; if (want === null && !dragging) seek(v.seeking ? cur : seen ?? cur); wake(); update() })
-  on(v, 'play', () => { anchor = null; wake(); update() })
+  on(v, 'play', () => { anchor = null; if (opened) close(); wake(); update() })
   on(v, 'progress timeupdate', () => buffered())
 
   // ---------- 画面和笔 ----------
-  const sheet = h('canvas', { 'aria-hidden': 'true' }), shown = h('img', { alt: '', hidden: true })
+  const sheet = h('canvas', { 'aria-hidden': 'true' }), shown = h('img', { alt: '', hidden: true, onerror: () => { shown.hidden = true } })
   const pic = h('div.p-pic', null, v, shown, sheet)
   let pen = false, sending = false, again = false, stroke = null, opened = false, dragging = false, resume = false, fine = false // fine：刚逐帧走过，时间多显示两位
   const redraw = () => { const g = sheet.getContext('2d'); g.clearRect(0, 0, sheet.width, sheet.height); ink(g, draft.strokes, sheet.width, sheet.height) }
@@ -235,15 +235,27 @@ function make(d, c, p) {
     return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = () => rej(r.error); r.readAsDataURL(blob) })
   }
 
-  // ---------- 写评论：平时是画面上的小胶囊，点一下变成输入框 ----------
+  // ---------- 写评论：平时是画面上的小胶囊，点一下变成画面浮层输入框 ----------
   const button = (icon, label, run, cls = '') => h('button.p-btn' + cls, { type: 'button', title: label, 'aria-label': label, onclick: run }, ic(icon))
-  const capTime = h('span.num'), capLead = document.createTextNode('在 '), cap = h('button.p-cap', { type: 'button', onclick: () => open() }, ic('message-circle'), h('span', null, capLead, capTime, ' 评论'))
-  const penBtn = button('pencil', '在画面上画', () => setPen(!pen)), undoBtn = button('undo-2', '退一笔', undo), clearBtn = button('trash', '画的全清掉', clear)
-  const chip = h('span.n-at.num'), box = h('textarea', { rows: 1, maxlength: 4000, placeholder: '写评论', 'aria-label': '写评论' })
-  const sendBtn = button('arrow-right', '发送', () => send(), '.go')
-  const say = h('div.p-say', { hidden: true }, penBtn, button('chevron-left', '上一帧', () => step(-1), '.by'), chip, button('chevron-right', '下一帧', () => step(1), '.by'), box, undoBtn, clearBtn, sendBtn, button('x', '收起', () => close(), '.by'))
+  const sbtn = (icon, label, run, cls = '') => h('button.s-btn' + cls, { type: 'button', title: label, 'aria-label': label, onclick: run }, typeof icon === 'string' ? ic(icon) : icon)
+  const capTime = h('span.num'), capLead = document.createTextNode('在 '), cap = h('button.p-cap', { type: 'button', onclick: e => { e.stopPropagation(); open() } }, ic('message-circle'), h('span', null, capLead, capTime, ' 评论'))
+  const penBtn = sbtn('pencil', '在画面上画', () => setPen(!pen), '.s-pen'), undoBtn = sbtn('undo-2', '退一笔', undo, '.s-undo'), clearBtn = sbtn('trash', '画的全清掉', clear, '.s-clear')
+  const chip = h('span.n-at.num'), box = h('textarea', { rows: 1, maxlength: 4000, placeholder: '写评论…（Enter 发送，Shift+Enter 换行）', 'aria-label': '写评论' })
+  const dockBtn = sbtn(dockIcon(), '移到画面上方 / 放回底部', () => {
+    const top = say.classList.toggle('dock-top')
+    dockBtn.title = dockBtn.ariaLabel = top ? '放回画面下方' : '移到画面上方'
+  }, '.s-dock')
+  const sendBtn = h('button.s-go', { type: 'button', title: '发送 (Enter)', 'aria-label': '发送', onclick: () => send() }, sendIcon())
+  const closeBtn = sbtn('x', '收起 (Esc)', () => close(), '.s-close')
+  const say = h('div.p-say', { hidden: true, onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation() },
+    h('div.s-top', null, box, closeBtn),
+    h('div.s-bot', null,
+      h('span.s-time-grp.num', null, sbtn('chevron-left', '上一帧', () => step(-1), '.by'), chip, sbtn('chevron-right', '下一帧', () => step(1), '.by')),
+      penBtn, undoBtn, clearBtn, h('span.grow'), dockBtn, sendBtn))
+  let openedAt = 0
   function open(quiet) {
     if (loading || unavailable) return
+    openedAt = performance.now()
     hideCap(); v.pause(); opened = draft.open = true
     if (empty()) seek(cur, anchor)
     else seek(frameAt(draft.at)) // 有没发的字或画，就回到当时那一帧
@@ -259,7 +271,7 @@ function make(d, c, p) {
   })
   on(document, 'pointerdown', e => { if (opened && empty() && !stroke && !root.contains(e.target)) close() }) // 空着点别处就收回去。点控制条是在找画面，不收
   on(pic, 'click', () => {
-    if (pen) return
+    if (pen || performance.now() - openedAt < 260) return
     if (opened && empty()) return close()
     if (document.activeElement !== document.body) document.activeElement?.blur()
     toggle()
@@ -278,12 +290,12 @@ function make(d, c, p) {
       await settled()
       const at = stamp(cur), drawing = draft.strokes.length ? await snapshot() : undefined
       saved = await post('add', { at, text, version:selected.v, branch:p.branch, oid:selected.oid, mtime:selected.final?.mtime, drawing })
-      chosen = saved.id
       await pull()
+      const savedKey = chosen = notes.find(n => n.id === saved.id)?.key ?? null // 接口只回编号，键要从回读的列表里取
       if (root.isConnected) {
         paintChosen(); showNotes(); showChosen()
         // 先让列表滚到新条目。飞行和落点反馈自己结束，不阻塞下一条。
-        requestAnimationFrame(() => fly(saved.id, from, at, !!drawing))
+        requestAnimationFrame(() => fly(savedKey, from, at, !!drawing))
         if (drawing && !shown.hidden) await Promise.race([shown.decode().catch(() => {}), sleep(1500)])
       }
     } catch (e) {
@@ -304,24 +316,35 @@ function make(d, c, p) {
   const range = h('input', { type: 'range', min: 0, max: 0, step: 1, value: 0, 'aria-label': '进度' }), marks = h('div.p-marks'), loaded = h('i'), tip = h('div.p-tip', { 'aria-hidden': 'true' })
   const line = h('div.p-line', null, h('div.p-track', null, loaded, h('i.p-done')), h('i.p-knob'), marks, range, tip)
   fit.observe(line) // 竖屏视频可能一直等高等宽，进度条仍会跟着右栏收放。
-  let groups = [], down = null
-  const near = e => { // 鼠标旁边的那个评论点
+  let groups = [], prevGroups = [], down = null
+  const near = e => { // 鼠标旁边的那个评论点：同一位置白点优先于灰点
     const x = e.clientX - line.getBoundingClientRect().left, far = g => Math.abs(g.x - x)
-    const g = groups.length && groups.reduce((a, b) => far(b) < far(a) ? b : a)
-    return g && far(g) < 9 ? g : null
+    const hit = list => {
+      const g = list.length && list.reduce((a, b) => far(b) < far(a) ? b : a)
+      return g && far(g) < 9 ? g : null
+    }
+    return hit(groups) || hit(prevGroups)
   }
   function hover(e) { // 进度条上方的小气泡：指着的时间，指着评论就是那条评论
     const r = line.getBoundingClientRect(), moved = down && Math.abs(e.clientX - down.x) > 4, g = moved ? null : near(e)
     for (const x of groups) x.el.classList.toggle('near', x === g)
-    if (g) {
-      const i = g.ns.findIndex(n => n.id === chosen), n = g.ns[Math.max(0, i)], many = g.ns.length > 1
+    for (const x of prevGroups) x.el.classList.toggle('near', x === g)
+    tip.classList.toggle('was', !!g?.prev)
+    if (g?.prev) {
+      const n = g.ns[g.idx % g.ns.length], many = g.ns.length > 1
+      tip.replaceChildren(h('b.num', null, `${V(g.ver)} · ${clock(n.at, 0)}`), many ? `${g.ns.length} 条 · ${n.text}` : n.text)
+    } else if (g) {
+      const i = g.ns.findIndex(n => n.key === chosen), n = g.ns[Math.max(0, i)], many = g.ns.length > 1
       tip.replaceChildren(h('b.num', null, clock(n.at, 2)), many ? i < 0 ? `${g.ns.length} 条评论` : `第 ${i + 1}/${g.ns.length} 条　${n.text}` : n.text)
     } else tip.replaceChildren(h('span.num', null, clock(stamp(Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (total() - 1))), 2)))
     const half = tip.offsetWidth / 2 - 8
     tip.style.left = Math.max(half, Math.min(r.width - half, g ? g.x : e.clientX - r.left)) + 'px'
   }
   on(line, 'pointermove pointerenter', hover)
-  on(line, 'pointerleave', () => { for (const g of groups) g.el.classList.remove('near') })
+  on(line, 'pointerleave', () => {
+    for (const g of groups) g.el.classList.remove('near')
+    for (const g of prevGroups) g.el.classList.remove('near')
+  })
   on(range, 'pointerdown', e => { if (e.button) return; down = { x: e.clientX, g: near(e) }; dragging = true; resume = !v.paused; v.pause(); line.classList.add('held') })
   on(range, 'input', e => { v.pause(); fine = false; seek(+range.value) })
   const drop = () => { if (dragging && resume) v.play().catch(() => {}); dragging = resume = false; line.classList.remove('held') }
@@ -347,7 +370,7 @@ function make(d, c, p) {
   const full = button('maximize', '全屏', () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen().then(() => navigator.keyboard?.lock?.(['Escape'])).catch(() => {})) // 全屏里按 Esc 先收输入框，再按才退出
   on(document, 'fullscreenchange', () => { const x = document.fullscreenElement === root; face(full, x ? 'minimize' : 'maximize', x ? '退出全屏' : '全屏'); wake() })
   const old = h('button.old-pill', {type:'button', hidden:true, onclick:() => select(latest().v)})
-  const bar = h('div.p-bar', null, line, h('div.p-row', null, play, button('back-10', '退 10 秒', () => skip(-10), '.skip'), button('ahead-10', '进 10 秒', () => skip(10), '.skip'), h('span.p-vol', null, mute, loud), time, old, h('div.p-mid', null, say), speed, full))
+  const bar = h('div.p-bar', null, line, h('div.p-row', null, play, button('back-10', '退 10 秒', () => skip(-10), '.skip'), button('ahead-10', '进 10 秒', () => skip(10), '.skip'), h('span.p-vol', null, mute, loud), time, old, h('div.p-mid'), speed, full))
   // 点这些按钮不把光标从输入框带走；鼠标点过的按钮也不留焦点，接着按空格就是播放
   on(root, 'mousedown', e => { if (e.target.closest('button')) e.preventDefault() })
   // 全屏播放时，鼠标不动就收起控制条。
@@ -377,17 +400,51 @@ function make(d, c, p) {
   })
 
   // ---------- 列表 ----------
-  let notes = [], chosen = null, editing = null, raw = '', asked = 0
-  const picUrl = (n, small) => `/drawing?project=${encodeURIComponent(p.path)}&name=${encodeURIComponent(n.drawing)}&t=${encodeURIComponent(n.created_at)}${small ? '&small=1' : ''}`
+  // notes 只放未处理评论（给计数与复制）；allNotes = 未处理 + history（给当前版白点、右栏和上一版灰点，已去重）
+  let notes = [], allNotes = [], chosen = null, editing = null, raw = '', asked = 0
+  let historySyncing = false, historySyncAt = 0
+  const liveKey = n => n.key || `live:${n.id}@${n.created_at || ''}`
+  const picUrl = (n, small) => n.archived
+    ? `/drawing?project=${encodeURIComponent(p.path)}&history=${encodeURIComponent(n.key)}${small ? '&small=1' : ''}`
+    : `/drawing?project=${encodeURIComponent(p.path)}&name=${encodeURIComponent(n.drawing)}&t=${encodeURIComponent(n.created_at)}${small ? '&small=1' : ''}`
+  let copying = false
   const count = h('span.mute.num'), copyBtn = h('button.btn', { type: 'button', onclick: attempt(async () => {
-    const load = async () => { await editing?.(); await pull(); return notes.length ? prompt() : '' }
-    if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
-      let fail, done = false, has = false
-      const blob = load().then(t => { done = true; has = !!t; return has ? new Blob([t], { type: 'text/plain' }) : Promise.reject() }, e => { fail = e; return Promise.reject(e) })
-      try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]); toast('复制好了，粘贴给 Agent 就行') }
-      catch (e) { if (fail) throw fail; if (!done || has) throw e }
-    } else { const t = await load(); if (t) await copy(t) }
-  }) }, ic('copy'), '复制给 Agent')
+    if (copying) return
+    copying = true
+    const busyTimer = setTimeout(() => { if (copying) copyBtn.dataset.copying = '1' }, 200)
+    const load = async () => {
+      await editing?.()
+      await sent
+      const now = await pull()
+      if (!root.isConnected) return ''
+      const list = (now.notes || []).filter(n => !n.done_in)
+      return list.length ? prompt(now, list) : ''
+    }
+    try {
+      if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+        let fail, done = false, has = false
+        const blob = load().then(t => { done = true; has = !!t; return has ? new Blob([t], { type: 'text/plain' }) : Promise.reject(new Error('EMPTY')) }, e => { fail = e; return Promise.reject(e) })
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
+          if (has && root.isConnected) {
+            flashCopied(copyBtn)
+            toast('复制好了，粘贴给 Agent 就行')
+          }
+        } catch (e) {
+          if (fail) throw fail
+          if (done && !has) return
+          throw e instanceof Error ? e : new Error(String(e || '复制失败'))
+        }
+      } else {
+        const t = await load()
+        if (t && root.isConnected) await copy(t, copyBtn)
+      }
+    } finally {
+      clearTimeout(busyTimer)
+      delete copyBtn.dataset.copying
+      copying = false
+    }
+  }) }, copyIcon(), '复制给 Agent')
   const live = h('ol')
   const scroll = h('div.n-scroll', { 'data-scroll': true }, live)
   const panel = h('section.n-list.panel', { hidden: true, 'data-keep': `notes-${id}` }, h('div.n-lhead', null, h('h3', null, '评论'), count, h('span.grow'), copyBtn), scroll)
@@ -397,24 +454,24 @@ function make(d, c, p) {
   const choose = n => {
     if (loading || unavailable) return
     if (opened) close()
-    v.pause(); chosen = n.id; seek(frameAt(n.at)); paintChosen()
+    v.pause(); chosen = n.key; seek(frameAt(n.at)); paintChosen()
     const docked = matchMedia('(min-width:1180px)').matches && panel.closest('.side-col')
     const r = pic.getBoundingClientRect()
     if (!docked && (r.top < 72 || r.bottom > innerHeight)) root.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' }) // 列表在下面，画面滚出去或被切掉就带回眼前
   }
   function paintChosen() {
-    for (const el of scroll.querySelectorAll('li')) el.classList.toggle('on', el.dataset.id === chosen)
-    for (const g of groups) g.el.classList.toggle('on', g.ns.some(n => n.id === chosen))
+    for (const el of scroll.querySelectorAll('li')) el.classList.toggle('on', el.dataset.key === chosen)
+    for (const g of groups) g.el.classList.toggle('on', g.ns.some(n => n.key === chosen))
   }
   function showChosen() { // 选中的那条露出来。只滚列表，窄屏时列表在下面，不把整页带走
     const el = scroll.querySelector('li.on'), a = el?.getBoundingClientRect(), b = scroll.getBoundingClientRect()
     if (el) scroll.scrollTop += Math.min(0, a.top - b.top) || Math.max(0, a.bottom - b.bottom)
   }
-  function fly(id, from, at, drawn) {
+  function fly(key, from, at, drawn) {
     if (!root.isConnected || document.hidden) return
     const full = document.fullscreenElement === root
     const mini = panel.closest('.side-col')?.querySelector('.side-mini [data-open-tab=notes]')
-    const item = cards.get(id)?.el, mark = groups.find(g => g.ns.some(n => n.id === id))?.el
+    const item = cards.get(key)?.el, mark = groups.find(g => g.ns.some(n => n.key === key))?.el
     const visible = el => {
       const r = el?.getBoundingClientRect()
       return r?.width && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility === 'visible'
@@ -451,22 +508,29 @@ function make(d, c, p) {
   }
   const identity = n => ({id:n.id, branch:p.branch, version:n.version, at:n.at, created_at:n.created_at, before:n.text})
   const removeNote = n => attempt(async () => {
-    if (editing?.id === n.id) await editing()
+    if (editing?.id === n.key) await editing()
     const { token } = await post('delete', identity(n))
-    if (chosen === n.id) chosen = null
+    if (chosen === n.key) chosen = null
     await pull()
     toast('评论删掉了', 7000, { label: '撤销', run: attempt(async () => { await post('undo', { token }); await pull() }) })
   })
   function card(n) {
     const here = !unavailable, tool = (icon, label, run, cls = '') => h('button' + cls, { type: 'button', title: label, 'aria-label': `${label}：${n.text}`, onclick: e => { e.stopPropagation(); run() } }, ic(icon))
     const text = h('p', null, n.text)
-    const remove = tool('trash', '删除', removeNote(n), '.bad')
-    return h('li' + (here ? '.here' : ''), { 'data-id': n.id, onclick: here && (() => { if (getSelection().isCollapsed) choose(n) }) },
+    const doneVer = n.resolved && n.done_in && /^v\d+$/i.test(n.done_in) ? V(n.done_in) + ' 已改' : null
+    const tools = !n.resolved && h('div.n-tools', null, tool('pencil', '改文字', () => edit(n, text)), tool('trash', '删除', removeNote(n), '.bad'))
+    const sketchImg = () => h('img', { src: picUrl(n, true), alt: '', style: `aspect-ratio:${v.videoWidth / v.videoHeight || 16 / 9}`, onerror: e => {
+      const img = e.currentTarget
+      if (!img.dataset.fb) { img.dataset.fb = '1'; img.src = picUrl(n, false); return }
+      img.closest('.n-sketch')?.remove()
+    } })
+    return h('li' + (here ? '.here' : '') + (n.resolved ? '.done' : ''), { 'data-key': n.key, onclick: here && (() => { if (getSelection().isCollapsed) choose(n) }) },
       h('div.n-top', null,
         here ? h('button.n-at.num', { type: 'button', onclick: e => { e.stopPropagation(); choose(n) } }, clock(n.at, 2)) : h('span.n-at.num', null, clock(n.at, 2)),
-        h('span.grow'), h('div.n-tools', null, tool('pencil', '改文字', () => edit(n, text)), remove)),
-      text, n.drawing && (here ? h('button.n-sketch', { type: 'button', 'aria-label': '跳到这一帧', onclick: e => { e.stopPropagation(); choose(n) } }, h('img', { src: picUrl(n, true), alt: '', style: `aspect-ratio:${v.videoWidth / v.videoHeight || 16 / 9}` }))
-        : h('a.n-sketch', { href: picUrl(n), target: '_blank', 'aria-label': '看大图' }, h('img', { src: picUrl(n, true), alt: '' }))))
+        doneVer && h('span.n-done', null, doneVer),
+        h('span.grow'), tools),
+      text, n.hasDrawing && (here ? h('button.n-sketch', { type: 'button', 'aria-label': '跳到这一帧', onclick: e => { e.stopPropagation(); choose(n) } }, sketchImg())
+        : h('a.n-sketch', { href: picUrl(n), target: '_blank', 'aria-label': '看大图' }, sketchImg())))
   }
   async function edit(n, text) { // 就地改：回车或点别处保存，Esc 不改
     await editing?.()
@@ -494,73 +558,118 @@ function make(d, c, p) {
     }
     field.onblur = e => { if (!e.relatedTarget?.closest('.side-head')) quiet() }
     editing = save
-    editing.id = n.id
+    editing.id = n.key
     editing.close = close
     text.replaceWith(field); field.focus({ preventScroll: true }); field.select()
   }
   const cards = new Map()
   function fill(ol, list) { // 没变的那几条原样留着，不重画
     list.forEach((n, i) => {
-      const sig = JSON.stringify(n), was = cards.get(n.id)
-      if (!was || was.sig !== sig && editing?.id !== n.id) cards.set(n.id, { sig, el: card(n) })
-      const el = cards.get(n.id).el
+      const sig = JSON.stringify(n), was = cards.get(n.key)
+      if (!was || was.sig !== sig && editing?.id !== n.key) cards.set(n.key, { sig, el: card(n) })
+      const el = cards.get(n.key).el
       if (ol.children[i] !== el) ol.insertBefore(el, ol.children[i] || null)
     })
     while (ol.children.length > list.length) ol.lastChild.remove()
   }
-  function markers() { // 进度条上的评论点。挨得太近就并成一个，再点换下一条
-    const wide = line.clientWidth, end = Math.max(1, total() - 1)
-    groups = []
-    for (const n of notes.filter(n => n.here && !loading && !unavailable).sort(byTime)) {
-      const x = frameAt(n.at) / end * wide, last = groups.at(-1)
-      last && x - last.x < 14 ? last.ns.push(n) : groups.push({ x, ns: [n] })
-    }
-    for (const g of groups) g.el = h('button' + (g.ns.length > 1 ? '.many' : ''), { type: 'button', style: `--x:${g.x / (wide || 1)}`, 'aria-label': `跳到 ${clock(g.ns[0].at, 2)} 的评论`, onclick: () => pick(g) })
-    marks.replaceChildren(...groups.map(g => g.el))
+  function prevVersion() { // 灰点只看紧挨着的上一版；未存成片和分支第一版不借
+    if (!selected?.oid) return null
+    const saved = p.versions.filter(x => x.oid)
+    const idx = saved.findIndex(x => x.v === selected.v)
+    return idx >= 0 && idx + 1 < saved.length ? saved[idx + 1].v : null
   }
-  function pick(g) { choose(g.ns[(g.ns.findIndex(n => n.id === chosen) + 1) % g.ns.length]); showNotes?.(); showChosen() }
+  function markers() { // 进度条上的评论点：本版白点 + 上一版灰点。挨得太近并成一个，同位置白点优先
+    const wide = line.clientWidth, end = Math.max(1, total() - 1)
+    groups = []; prevGroups = []
+    if (!loading && !unavailable) {
+      for (const n of allNotes.filter(n => n.here).sort(byTime)) {
+        const x = frameAt(n.at) / end * wide, last = groups.at(-1)
+        last && x - last.x < 14 ? last.ns.push(n) : groups.push({ x, ns: [n] })
+      }
+      const prevVer = prevVersion(), dur = v.duration || 0
+      if (prevVer && dur > 0) {
+        const rawPrev = []
+        for (const n of allNotes.filter(n => n.version === prevVer && n.at >= 0 && n.at <= dur).sort(byTime)) {
+          const x = frameAt(n.at) / end * wide, last = rawPrev.at(-1)
+          last && x - last.x < 14 ? last.ns.push(n) : rawPrev.push({ x, prev: true, ver: prevVer, ns: [n], idx: 0 })
+        }
+        prevGroups = rawPrev.filter(pg => !groups.some(wg => Math.abs(wg.x - pg.x) < 8))
+      }
+    }
+    for (const g of prevGroups) g.el = h('button.prev' + (g.ns.length > 1 ? '.many' : ''), { type: 'button', style: `--x:${g.x / (wide || 1)}`, 'aria-label': `${V(g.ver)} · ${clock(g.ns[0].at, 0)} 的评论` })
+    for (const g of groups) g.el = h('button' + (g.ns.length > 1 ? '.many' : ''), { type: 'button', style: `--x:${g.x / (wide || 1)}`, 'aria-label': `跳到 ${clock(g.ns[0].at, 2)} 的评论`, onclick: () => pick(g) })
+    marks.replaceChildren(...prevGroups.map(g => g.el), ...groups.map(g => g.el))
+  }
+  function pick(g) {
+    if (g.prev) {
+      const n = g.ns[g.idx % g.ns.length]
+      g.idx = (g.idx + 1) % g.ns.length
+      if (loading || unavailable) return
+      if (opened) close()
+      v.pause(); chosen = null; seek(frameAt(n.at)); paintChosen()
+      return
+    }
+    choose(g.ns[(g.ns.findIndex(n => n.key === chosen) + 1) % g.ns.length]); showNotes?.(); showChosen()
+  }
   function render() {
-    for (const n of notes) n.here = n.version === selected.v
-    const here = notes.filter(n => n.here).sort(byTime)
-    fill(live, here)
-    panel.hidden = !notes.length
-    panel.toggleAttribute('data-empty', !here.length)
-    for (const id of cards.keys()) if (!here.some(n => n.id === id)) cards.delete(id)
-    count.textContent = here.length || ''
+    for (const n of allNotes) n.here = n.version === selected.v
+    const hereAll = allNotes.filter(n => n.here).sort(byTime)
+    const herePending = notes.filter(n => n.version === selected.v)
+    fill(live, hereAll)
+    panel.hidden = !notes.length && !hereAll.length
+    panel.toggleAttribute('data-empty', !hereAll.length)
+    for (const key of cards.keys()) if (!hereAll.some(n => n.key === key)) cards.delete(key)
+    count.textContent = herePending.length || ''
     copyBtn.hidden = !notes.length
-    copyBtn.lastChild.data = '复制给 Agent' + (notes.length === here.length ? '' : ' ' + notes.length)
+    copyBtn.lastChild.data = '复制给 Agent' + (notes.length === herePending.length ? '' : ' ' + notes.length)
     const counts = new Map()
     for (const n of notes) counts.set(n.version, (counts.get(n.version) || 0) + 1)
-    if (raw && root.isConnected) counted(d.id, c.name, p.path, notes.length, here.length, counts)
+    if (raw && root.isConnected) counted(d.id, c.name, p.path, notes.length, herePending.length, counts)
     markers(); paintChosen(); update()
   }
   async function pull() {
     const my = ++asked, now = await call('/api/comments?project=' + encodeURIComponent(p.path))
     if (now.branch !== p.branch) throw new Error('工程已经切换分支')
-    if (my !== asked || JSON.stringify(now) === raw) return
+    if (now.historyPending && !historySyncing && performance.now() >= historySyncAt) {
+      historySyncing = true
+      post('sync', { branch: p.branch }).then(
+        () => {},
+        () => { historySyncAt = performance.now() + 30000 }
+      ).finally(() => { historySyncing = false })
+    }
+    if (my !== asked || JSON.stringify(now) === raw) return now
     raw = JSON.stringify(now); data = now
-    // 列表、计数、进度条和给 Agent 的提示词只用还没处理的评论。
-    notes = now.notes.filter(n => !n.done_in)
-    if (editing && !notes.some(n => n.id === editing.id)) editing.close()
-    if (chosen && !notes.some(n => n.id === chosen)) chosen = null
+    const rawNotes = now.notes || []
+    // 计数、角标和给 Agent 的提示词只用还没处理的评论；history 永不进复制文字。
+    const livePending = rawNotes.filter(n => !n.done_in).map(n => ({ ...n, key: liveKey(n), archived: false, resolved: false, hasDrawing: !!n.drawing }))
+    // 后端提供 history 时已包含所有已处理记录（含原件仍在与原件已清），只读且去重；旧后端无 history 字段时退回 notes 里带 done_in 的条目
+    const histList = Array.isArray(now.history)
+      ? now.history.map(x => ({ ...x, key: x.key, archived: true, resolved: true, hasDrawing: !!x.hasDrawing, done_in: x.done_in || null }))
+      : rawNotes.filter(n => !!n.done_in).map(n => ({ ...n, key: liveKey(n), archived: false, resolved: true, hasDrawing: !!n.drawing }))
+    notes = livePending
+    allNotes = [...livePending, ...histList]
+    if (editing && !notes.some(n => n.key === editing.id)) editing.close()
+    if (chosen && !allNotes.some(n => n.key === chosen)) chosen = null
     render()
+    return now
   }
-  function prompt() {
-    const line = n => `${n.id}  ${clock(n.at, 3)}  ${n.text.replace(/\n/g, '\n    ')}` + (n.drawing ? `\n    标记图：${data.dir}/${n.drawing}` : '')
-    const groups = Map.groupBy(notes, n => n.version)
+  function prompt(srcData = data, list = notes) {
+    const line = n => `${n.id}  ${clock(n.at, 3)}  ${n.text.replace(/\n/g, '\n    ')}` + (n.drawing ? `\n    标记图：${srcData.dir}/${n.drawing}` : '')
+    const groups = Map.groupBy(list, n => n.version)
     const dirs = (d.toolDirs?.length ? d.toolDirs : ['~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin']).join(':')
     return [
       '我在工作台给这支视频留了评论，请在最新版本上改。各条时间对应标明的版本。', '',
-      `工程：${data.project}`, `分支：${p.branch}`,
+      `工程：${srcData.project}`, `分支：${p.branch}`,
       ...[...groups].sort((a, b) => vnum(b[0]) - vnum(a[0])).flatMap(([k, ns]) => ['', label(k), ...ns.sort(byTime).map(line)]), '',
-      `改完重新渲染，再用 v2 save 存一版，每改好一条就加一个 --resolves，比如 ${notes.slice(0, 2).map(n => '--resolves ' + n.id).join(' ')}。没改的不要加，告诉我原因。`,
+      `改完重新渲染，再用 v2 save 存一版，每改好一条就加一个 --resolves，比如 ${list.slice(0, 2).map(n => '--resolves ' + n.id).join(' ')}。没改的不要加，告诉我原因。`,
+      '存版时 --prompt 和说明里只写一句总结，不要放上面的评论原文。评论只留在这台电脑上，存进版本的文字上传时会一起带走。',
       `本次命令先把 ${dirs} 加进 PATH，以便找到工具。`,
       '只在本地存版，没让你上传就不要登录或上传。',
     ].join('\n')
   }
 
   // ---------- 拼起来 ----------
-  const box0 = h('div.p-box', null, pic, cap)
+  const box0 = h('div.p-box', null, pic, cap, say)
   // 只在画面下沿正中显示评论入口。离开时多留一圈，指针在边缘移动也不会反复开关。
   const hideCap = () => cap.classList.remove('near')
   on(box0, 'pointerenter pointermove', e => {
@@ -574,7 +683,7 @@ function make(d, c, p) {
   on(window, 'blur scroll resize', hideCap)
   function update() {
     const t = stamp(cur), x = cur / Math.max(1, total() - 1), drawn = opened && !!draft.strokes.length
-    const n = v.paused && !pen && (sending || !drawn) ? notes.find(x => x.id === chosen) : null // 选中那条存过的画
+    const n = v.paused && !pen && (sending || !drawn) ? allNotes.find(x => x.key === chosen) : null // 选中那条存过的画
     if (+range.value !== cur) range.value = cur
     line.style.setProperty('--at', x); range.setAttribute('aria-valuetext', clock(t, 2))
     now.textContent = clock(t, fine ? 2 : 0); all.data = ` / ${clock(v.duration || 0)}`; chip.textContent = (earlier() ? V(selected.v) + ' · ' : '') + clock(t, 2)
@@ -585,7 +694,7 @@ function make(d, c, p) {
     undoBtn.hidden = clearBtn.hidden = !draft.strokes.length
     sheet.hidden = !v.paused || !(opened || sending)
     sendBtn.disabled = empty()
-    const image = n?.drawing && n.here && frameAt(n.at) === cur ? picUrl(n) : ''
+    const image = n?.hasDrawing && n.here && frameAt(n.at) === cur ? picUrl(n) : ''
     if (image && shown.getAttribute('src') !== image) shown.src = image
     shown.hidden = !image
     bar.inert = box0.inert = loading
@@ -713,7 +822,7 @@ function make(d, c, p) {
       still.getContext('2d').drawImage(v,0,0,still.width,still.height)
       pic.append(still)
     }
-    if (selected) { close(); stroke = null; hideCap() }
+    if (selected) { close(); stroke = null; hideCap(); say.classList.remove('dock-top') }
     pendingAt = t
     selected = x
     draft = drafts.get(spec(x)) || {text:'', strokes:[], at:0, open:false}

@@ -456,7 +456,7 @@ try {
   now = await see(); assert.deepEqual([now.notes.some(n => n.id === id),now.notes.some(n => n.id === side.id)],[true,false])
   await fs.rm(path.join(dir,'.git'),{recursive:true})
   // 文件坏了、位置不对：报错，不覆盖
-  for (const bad of ['[{"id":','{}','[1]']) {
+  for (const bad of ['', '[{"id":','{}','[1]']) {
     await fs.writeFile(notesFile,bad)
     await ask({action:'add',at:1,text:'x',mtime},500); assert.equal(await fs.readFile(notesFile,'utf8'),bad)
   }
@@ -537,6 +537,182 @@ try {
     const doc = await read(commentFile);doc[0].done_in='v3'
     await fs.writeFile(commentFile,JSON.stringify(doc))
     assert.deepEqual((await versions()).map(x=>x.notes),[0,0,0,1,0])
+    const recover = (folder,...args) => JSON.parse(execFileSync(process.execPath,
+      [path.join(import.meta.dirname,'cutable/recover-comments.mjs'),folder,...args],{stdio:'pipe'}))
+    { // 交接粘贴后续行可能不带缩进。单独用一个从未留档的工程，模拟 v2 已清掉原件。
+      const project = 'history-paragraphs', folder = file(project), comments = folder+'/.v2/comments'
+      await fs.mkdir(comments,{recursive:true})
+      await fs.cp(dir+'/.git',folder+'/.git',{recursive:true})
+      await fs.writeFile(comments+'/comments.json','null\n')
+      const first = '这两个字消音，前面的话保留。', second = '说完以后再恢复声音。'
+      const footer = '改完重新渲染，再用 v2 save 存一版，每改好一条就加一个 --resolves，比如 --resolves c1。没改的不要加，告诉我原因。'
+      const prompt = ['我在工作台给这支视频留了评论，请在最新版本上改。各条时间对应标明的版本。','',
+        '工程：'+folder,'分支：main','','V1','c1  1:17.766  '+first,'',second,'',footer,
+        '本次命令先把 ~/.local/bin 加进 PATH，以便找到工具。','','额外补充','V1','c8  0:00.200  结尾以后的内容',footer].join('\n')
+      const invalid = prompt.replace('c1  ','c7  ')
+      const prompts = [prompt,invalid.split(footer)[0],invalid.replace(second,'c7  0:00.001  编号重复'),
+        invalid.replace('分支：main','分支：trial'),invalid.replace('1:17.766','1:77.766')]
+      const tag = async (version, prompts) => {
+        await fs.writeFile(folder+'/.v2/commit.json',JSON.stringify({version,prompts}))
+        const git = (...args) => execFileSync('git',['-c','user.name=test','-c','user.email=test@local',...args],{cwd:folder})
+        git('add','.v2/commit.json')
+        git('commit','-qm',version)
+        git('tag',version)
+      }
+      await tag('v12',prompts)
+      const index = comments+'/cutable-history/index.json'
+      const {candidates} = recover(folder)
+      const body = first+'\n\n'+second
+      assert.deepEqual(candidates.map(n=>[n.id,n.version,n.at,n.text,n.seenIn]),[['c1','v1',77.766,body,['v12']]])
+      await assert.rejects(fs.stat(index),{code:'ENOENT'})
+      assert.deepEqual(recover(folder,'--confirm',candidates[0].confirm).imported,[candidates[0].key])
+      const view = await get('comments?project='+project)
+      assert.deepEqual(view.notes,[])
+      assert.equal(view.historyPending,false)
+      assert.deepEqual(view.history,[{key:candidates[0].key,id:'c1',version:'v1',oid:a.oid,at:77.766,
+        text:body,source:'prompt',state:'unknown',hasDrawing:false}])
+      assert.deepEqual((await read(index)).entries[0].seenIn,['v12'])
+      assert.equal(await fs.readFile(comments+'/comments.json','utf8'),'null\n')
+      const multi = prompt.replace('c1  1:17.766  '+first+'\n\n'+second,[
+        'c2  0:00.001  ','','    续行','','    第二段','标记图：'+comments+'/c2.png','',
+        'c3  0:00.002  同版下一条','V2','c4  0:00.003  新版第一条','    标记图：'+comments+'/c4.png'].join('\n'))
+      await tag('v13',[multi])
+      assert.deepEqual(recover(folder).candidates.map(n=>[n.id,n.version,n.text]),[
+        ['c2','v1','续行\n\n第二段'],['c3','v1','同版下一条'],['c4','v2','新版第一条']])
+    }
+    { // 同一套历史、图和提示词找回，Node 与 Rust 分别跑
+      const project = 'history-test', pathH = file(project), at = pathH+'/.v2/comments'
+      await fs.cp(dir,pathH,{recursive:true})
+      const localGit = (...args) => execFileSync('git',['-c','user.name=test','-c','user.email=test@local',...args],{cwd:pathH,encoding:'utf8'}).trim()
+      await fs.rm(at,{recursive:true})
+      await fs.mkdir(at)
+      const history = at+'/cutable-history', index = history+'/index.json', live = at+'/comments.json'
+      const png = await fs.readFile(file('pic.png'))
+      const rows = [
+        {id:'c1',version:'v1',text:'已改\n第二行',at:77.766,created_at:'2026-01-01T00:00:00Z',drawing:'c1.png',done_in:'v2'},
+        {id:'c2',version:'v2',text:'手动',at:0,done_in:'you'},
+        {id:'c3',version:'v1',text:'还没改',at:1.5,extra:'保留'},
+        {id:'c4',version:'v1',text:'另一分支',at:1,branch:'demo',done_in:'you'}
+      ]
+      await fs.symlink(pathH,file('history-alias'))
+      await send({action:'sync',project:'history-alias'},403,'comments')
+      await fs.unlink(file('history-alias'))
+      const orig = JSON.stringify(rows)
+      await fs.writeFile(live,orig)
+      await fs.writeFile(at+'/c1.png',png)
+      const view = () => get('comments?project='+project)
+      const op = (action,fields={},status=200) => send({project,action,...fields},status,'comments')
+      const sync = () => op('sync',{branch:'main'})
+      const image = (key,more='') => fetch(base+'/drawing?project='+project+'&history='+encodeURIComponent(key)+more)
+      let h = await view()
+      assert.equal(h.historyPending,true)
+      assert.deepEqual(h.notes.map(x=>x.id),['c1','c2','c3'])
+      assert.deepEqual(h.history.map(n=>[n.id,n.version,n.oid,n.state,n.done_in,n.hasDrawing]),
+        [['c1','v1',a.oid,'resolved','v2',true],['c2','v2',b.oid,'manual','you',false]])
+      const key = h.history[0].key
+      assert.match(key,/^[a-f0-9]{32}$/)
+      assert.deepEqual(Buffer.from(await (await image(key)).arrayBuffer()),png)
+      await assert.rejects(fs.stat(history),{code:'ENOENT'})
+      await op('sync',{branch:'demo'},409)
+      assert.equal((await fetch(base+'/api/comments',{method:'POST',headers:{origin:'https://example.org'},body:JSON.stringify({action:'sync',project})})).status,403)
+      assert.deepEqual(await sync(),{ok:true})
+      assert.equal(await fs.readFile(live,'utf8'),orig)
+      assert.equal((await fs.readFile(history+'/.gitignore','utf8')).trim(),'*')
+      assert.deepEqual((await view()).history,h.history)
+      assert.equal((await view()).historyPending,false)
+      const firstTime = (await fs.stat(index,{bigint:true})).mtimeNs
+      await sync()
+      assert.equal((await fs.stat(index,{bigint:true})).mtimeNs,firstTime)
+      assert.equal(localGit('ls-files','--others','--exclude-standard','.v2/comments/cutable-history'),'')
+      localGit('update-ref','refs/v2/branch/demo/v1',b.oid)
+      localGit('switch','-qc','demo')
+      assert.deepEqual((await view()).history.map(n=>n.id),['c4'])
+      assert.equal((await image(key)).status,404)
+      await op('sync',{branch:'demo'})
+      localGit('switch','-q','main')
+      await op('edit',{id:'c3',text:'改过了'})
+      assert.equal((await read(index)).entries.find(n=>n.id==='c3').text,'改过了')
+      await op('done',{id:'c3'})
+      assert.equal((await view()).history.find(n=>n.id==='c3').state,'manual')
+      await op('reopen',{id:'c3'})
+      assert.ok(!(await view()).history.some(n=>n.id==='c3'))
+      const {token} = await op('delete',{id:'c3'})
+      assert.ok(!(await view()).history.some(n=>n.id==='c3'))
+      assert.ok(!(await fs.readFile(index,'utf8')).includes('改过了'))
+      await op('undo',{token})
+      assert.equal((await read(live)).find(n=>n.id==='c3').extra,'保留')
+      await fs.writeFile(live,'null\n'); await fs.unlink(at+'/c1.png')
+      h = await view()
+      assert.equal(h.notes.length,0)
+      assert.equal(h.history[0].key,key)
+      assert.deepEqual(h.history.map(n=>n.state),['resolved','manual','unknown'])
+      assert.ok(!('done_in' in h.history[2]))
+      assert.deepEqual(Buffer.from(await (await image(key)).arrayBuffer()),png)
+      assert.equal((await image(key,'&small=1')).headers.get('content-type'),'image/jpeg')
+      for (const bad of ['','../c1.png','a'.repeat(32)]) assert.equal((await image(bad)).status,404)
+      assert.equal((await image(key,'&name=c1.png')).status,404)
+      assert.equal((await fetch(base+'/drawing?project='+encodeURIComponent('12-10/1-甲/工程')+'&history='+key)).status,404)
+      const sendNew = () => op('add',{branch:'main',version:'v1',oid:a.oid,text:'后来发的',at:0,drawing:png.toString('base64')})
+      await restart()
+      assert.equal((await sendNew()).id,'c5')
+      const added = (await read(index)).entries.find(n=>n.id==='c5')
+      assert.deepEqual(await fs.readFile(history+'/'+added.key+'.png'),png)
+      await op('delete',{id:'c5'})
+      await assert.rejects(fs.stat(history+'/'+added.key+'.png'),{code:'ENOENT'})
+      assert.ok(!(await view()).history.some(n=>n.id==='c5'))
+      // 外部程序可以重新用 c1，但旧图不能被它替换
+      await fs.writeFile(live,JSON.stringify([{...rows[0],at:.1,created_at:'2026-01-02T00:00:00Z',text:'新 c1',done_in:undefined,drawing:undefined}]))
+      await sync()
+      assert.equal((await view()).history.filter(n=>n.id==='c1').length,1)
+      assert.equal((await view()).history[0].text,rows[0].text)
+      const intact = await fs.readFile(index), liveBefore = await fs.readFile(live)
+      const ignore = history+'/.gitignore'
+      await fs.writeFile(ignore,'!index.json')
+      await op('edit',{id:'c1',text:'不能在忽略失效时改写'},403)
+      assert.deepEqual(await fs.readFile(live),liveBefore)
+      await fs.writeFile(ignore,'*\n')
+      await fs.writeFile(index,'{')
+      await op('sync',{},500)
+      await op('edit',{id:'c1',text:'不能覆盖'},500)
+      assert.equal(await fs.readFile(index,'utf8'),'{')
+      assert.deepEqual(await fs.readFile(live),liveBefore)
+      await fs.writeFile(index,intact)
+      await fs.writeFile(live,'{')
+      await op('sync',{},500)
+      assert.deepEqual(await fs.readFile(index),intact)
+      await fs.writeFile(live,liveBefore)
+      for (const target of [index,history+'/'+key+'.png',history]) {
+        await fs.rename(target,target+'.old'); await fs.symlink(target+'.old',target)
+        assert.equal((await image(key)).status,403)
+        await fs.unlink(target); await fs.rename(target+'.old',target)
+      }
+      // 只取完整模板。截断、跨工程、跨分支、已删和已存条目均不找回，图路径永不跟随。
+      const prompt = ['我在工作台给这支视频留了评论，请在最新版本上改。各条时间对应标明的版本。','',
+        '工程：'+pathH,'分支：main','','V1','c1  1:17.766  旧字','c5  0:00.000  已主动删除','c9  0:01.234  找回我',
+        '    c11  0:00.600  续行','    标记图：'+at+'/c9.png','','改完重新渲染，再用 v2 save 存一版，每改好一条就加一个 --resolves。'].join('\n')
+      const otherPrompt = prompt.replace('c9  ','c18  ')
+      for (const version of ['v12','v13']) {
+        const record = {version,prompts:[prompt,otherPrompt.replace(pathH,'别的工程'),otherPrompt.replace('main','trial'),otherPrompt.split('改完重新')[0]]}
+        await fs.writeFile(pathH+'/.v2/commit.json',JSON.stringify(record))
+        localGit('add','.v2/commit.json'); localGit('commit','-qm',version); localGit('tag',version)
+      }
+      const cli = (...args) => recover(pathH,...args)
+      const {candidates} = cli()
+      assert.deepEqual(candidates.map(n=>[n.id,n.text,n.at,n.seenIn]),[['c9','找回我\nc11  0:00.600  续行',1.234,['v12','v13']]])
+      assert.deepEqual(await fs.readFile(index),intact)
+      await fs.writeFile(live,'[]')
+      assert.throws(()=>cli('--confirm',candidates[0].confirm))
+      await fs.writeFile(live,liveBefore)
+      assert.equal(cli('--confirm',candidates[0].confirm).imported.length,1)
+      assert.deepEqual(cli().candidates,[])
+      assert.deepEqual(await fs.readFile(live),liveBefore)
+      const restored = (await view()).history.find(n=>n.source==='prompt')
+      assert.equal(restored.state,'unknown'); assert.equal(restored.hasDrawing,false)
+      assert.ok(!('done_in' in restored))
+      await restart()
+      assert.equal((await sendNew()).id,'c10')
+      console.log('通过：评论历史、只读补录、图片留档、外部清理、编号、改删撤销、分支、坏档与软链、交接预览和确认')
+    }
     git('update-ref','refs/v2/branch/demo/v1',b.oid)
     git('switch','-qc','demo')
     assert.deepEqual((await versions()).map(x=>[x.v,x.oid]),[['v1',b.oid]])
@@ -569,12 +745,24 @@ try {
     const res = await fetch(base+'/api/comments',{method:'POST',headers:{origin:base},body:JSON.stringify(request)})
     assert.equal(res.status,200)
     const {id} = await res.json()
+    const vanished = await send({...request,at:3.045,text:'未存时写，清理后补录'},200,'comments')
+    await fs.writeFile(commentFile,JSON.stringify((await read(commentFile)).filter(n=>n.id!==vanished.id)))
+    const lost = async () => (await get('comments?'+q)).history.find(n=>n.id===vanished.id)
+    assert.equal((await lost()).version,'detached') // 没有原件，也没有存档，不能当成当前的未存版
     await make('v12','tall.mp4')
     await make('v13','tall.mp4')
     assert.equal((await notes()).find(n=>n.id===id).version,'v12')
     assert.equal((await versions()).find(x=>x.v==='v12').notes,1)
     assert.equal((await versions()).find(x=>x.v==='v13').notes,0)
     assert.equal((await read(commentFile)).find(n=>n.id===id).version,'unsaved') // 读评论不回写
+    const currentHistory = path.join(rootV,'comments/cutable-history/index.json')
+    const entry = async () => (await read(currentHistory)).entries.filter(n=>n.id===id)
+    const recent = await lost()
+    assert.deepEqual([recent.version,recent.oid,recent.state],['v12',git('rev-parse','v12'),'unknown'])
+    const keyBefore = (await entry())[0].key
+    await send({action:'sync',project,branch:'main'},200,'comments')
+    assert.deepEqual((await entry()).map(n=>[n.key,n.version,n.oid]),[[keyBefore,'v12',git('rev-parse','v12')]])
+    assert.equal((await read(commentFile)).find(n=>n.id===id).version,'unsaved')
     console.log('通过：版本排序、独立分支、旧版评论、空表、改动与切口、历史媒体 Range、帧表、同成片跨版本和跨工程、未存后连存两版、软链接和缺片')
     { // 备用工程的 v1 对象仍在，原工程的同一对象已换成软链。工作成片另用竖版。
       const thumb = versionThumb

@@ -1,6 +1,7 @@
 // 版本列表、版本详情、历史成片、评论。对照 server.mjs 425–770 行逐条移植。
 // 评论直接用 v2 自己的 .v2/comments/comments.json，v2 也会写，所以每次都重新读，写完再看一眼有没有被盖掉。
 use crate::*;
+mod history;
 use std::collections::VecDeque;
 
 type Obj = serde_json::Map<String, V>;
@@ -199,7 +200,9 @@ pub(crate) fn read_notes(dir: &Path) -> Res<(Vec<u8>, Vec<V>)> {
     let file = at.join(NOTES);
     let d = lkind(&at)?;
     let f = lkind(&file)?;
-    if d.as_ref().map_or(false, |m| !m.is_dir()) || f.as_ref().map_or(false, |m| !m.is_file()) {
+    if d.as_ref().map_or(false, |m| !m.is_dir())
+        || f.as_ref().map_or(false, |m| !m.is_file() || m.nlink() != 1)
+    {
         return Err(bad(403, "评论文件的位置不对，没有动它"));
     }
     let raw = if f.is_some() {
@@ -210,7 +213,7 @@ pub(crate) fn read_notes(dir: &Path) -> Res<(Vec<u8>, Vec<V>)> {
         vec![]
     };
     let text = String::from_utf8_lossy(&raw).into_owned();
-    let parsed = if js_trim(&text).is_empty() {
+    let parsed = if f.is_none() {
         Some(json!([]))
     } else {
         serde_json::from_str::<V>(&text)
@@ -926,8 +929,15 @@ fn versions_for(d: &Arc<Desk>, project: &str) -> Res<V> {
         json!({"branch": br, "versions": versions, "savedWork": saved}),
     ))
 }
-fn comments(d: &Arc<Desk>, query: &Q) -> Res<V> {
-    let dir = project_dir(d, q(query, "project"))?;
+pub fn comment_project(d: &Desk, project: &str) -> Res<PathBuf> {
+    let dir = project_dir(d, project)?;
+    if rel(&d.root, &dir) != project {
+        return Err(bad(403, "评论工程的位置不对"));
+    }
+    Ok(dir)
+}
+fn comment_view(d: &Arc<Desk>, query: &Q) -> Res<(V, HashMap<String, PathBuf>)> {
+    let dir = comment_project(d, q(query, "project"))?;
     let (_, mut l) = read_notes(&dir)?;
     let pic = picture(d, &dir)?;
     let br = match &pic {
@@ -935,6 +945,7 @@ fn comments(d: &Arc<Desk>, query: &Q) -> Res<V> {
         None => branch(&dir)?,
     };
     let detached = match_unsaved(d, &dir, &br, &mut l, pic.as_ref(), None)?;
+    let plan = history::reconcile(d, &dir, &br, &history::read(&dir)?, &l, &[], false)?;
     let notes: Vec<V> = l
         .iter()
         .enumerate()
@@ -952,9 +963,31 @@ fn comments(d: &Arc<Desk>, query: &Q) -> Res<V> {
             V::Object(m)
         })
         .collect();
-    Ok(normed(
-        json!({"dir": text_of(&notes_dir(&dir)), "project": text_of(&dir), "branch": br, "final": pic.as_ref().map_or(V::Null, Pic::json), "notes": notes}),
+    Ok((
+        normed(
+            json!({"dir": text_of(&notes_dir(&dir)), "project": text_of(&dir), "branch": br,
+        "final": pic.as_ref().map_or(V::Null, Pic::json), "notes": notes,
+        "history": plan.history, "historyPending":plan.pending}),
+        ),
+        plan.images,
     ))
+}
+pub fn history_image(d: &Arc<Desk>, query: &Q) -> Res<PathBuf> {
+    let missing = || bad(404, "没有这张图");
+    let key = q(query, "history");
+    if query.contains_key("name") || !history::valid_key(key) {
+        return Err(missing());
+    }
+    let (reply, mut images) = comment_view(d, query)?;
+    if !reply["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|n| n["key"] == key && tget(n, "hasDrawing"))
+    {
+        return Err(missing());
+    }
+    images.remove(key).ok_or_else(missing)
 }
 
 // ---------- 写评论 ----------
@@ -971,6 +1004,14 @@ fn edit_notes(
     d: &Arc<Desk>,
     dir: &Path,
     step: &mut dyn FnMut(&mut Vec<V>, Option<&Pic>, &str) -> Res<(V, Kept)>,
+) -> Res<V> {
+    update_notes(d, dir, Some(step), None)
+}
+fn update_notes(
+    d: &Arc<Desk>,
+    dir: &Path,
+    mut step: Option<&mut dyn FnMut(&mut Vec<V>, Option<&Pic>, &str) -> Res<(V, Kept)>>,
+    expected: Option<&str>,
 ) -> Res<V> {
     static LANES: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
     let lane = lock(LANES.get_or_init(Default::default))
@@ -989,7 +1030,34 @@ fn edit_notes(
             None => branch(dir)?,
         };
         match_unsaved(d, dir, &br, &mut l, pic.as_ref(), None)?;
-        let (out, mut kept) = step(&mut l, pic.as_ref(), &br)?;
+        if expected.is_some_and(|v| !v.is_empty() && v != br) {
+            return Err(bad(409, "工程已经切换分支"));
+        }
+        let book = history::read(dir)?;
+        let max = top(dir).max(history::high_water(&book));
+        lock(highest()).insert(dir.to_owned(), max);
+        let Some(change) = step.as_mut() else {
+            let plan = history::reconcile(d, dir, &br, &book, &l, &[], true)?;
+            if plan.commit(dir, &book, || Ok(read_notes(dir)?.0 == text))? {
+                return Ok(json!({"ok":true}));
+            }
+            pause(10);
+            continue;
+        };
+        let before = l.clone();
+        let (out, mut kept) = change(&mut l, pic.as_ref(), &br)?;
+        let removed = if before.len() > l.len() {
+            before
+                .into_iter()
+                .filter(|n| {
+                    !l.iter()
+                        .any(|x| x["id"] == n["id"] && x["branch"] == n["branch"])
+                })
+                .collect()
+        } else {
+            vec![]
+        };
+        let plan = history::reconcile(d, dir, &br, &book, &l, &removed, true)?;
         fs::create_dir_all(&at)?;
         match fs::OpenOptions::new()
             .write(true)
@@ -1003,11 +1071,13 @@ fn edit_notes(
         let body = serde_json::to_string_pretty(&normed(V::Array(l)))? + "\n";
         let done = (|| -> Res<bool> {
             write_new(&tmp, body.as_bytes())?;
-            if read_notes(dir)?.0 != text {
-                return Ok(false);
-            } // 刚好有人在写，拿新的重来
-            fs::rename(&tmp, &file)?;
-            Ok(true)
+            plan.commit(dir, &book, || {
+                if read_notes(dir)?.0 != text {
+                    return Ok(false);
+                }
+                fs::rename(&tmp, &file)?;
+                Ok(true)
+            })
         })();
         let _ = fs::remove_file(&tmp);
         if !done? {
@@ -1051,6 +1121,10 @@ fn png_of(v: &V) -> Res<Vec<u8>> {
         _ => return Err(bad(413, "图片太大")),
     };
     let b = base64(s);
+    check_png(&b)?;
+    Ok(b)
+}
+fn check_png(b: &[u8]) -> Res<()> {
     if b.len() > 16_000_000 {
         return Err(bad(413, "图片太大"));
     }
@@ -1066,7 +1140,7 @@ fn png_of(v: &V) -> Res<Vec<u8>> {
     if w == 0 || h == 0 || w > 4096 || h > 4096 {
         return Err(bad(415, "图片尺寸不对"));
     }
-    Ok(b)
+    Ok(())
 }
 fn say(v: Option<&V>) -> Res<String> {
     let s = v
@@ -1165,6 +1239,9 @@ fn add(d: &Arc<Desk>, dir: &Path, b: &V) -> Res<V> {
             .fold(top(dir), f64::max)
             .max(was.as_ref().map_or(0.0, |w| num_of(w.get("id")) - 1.0))
             + 1.0;
+        if n >= 9007199254740992. {
+            return Err(bad(500, "评论编号不对"));
+        }
         let scaled = at * 1000.0;
         let rounded = if scaled - scaled.floor() >= 0.5 {
             scaled.floor() + 1.0
@@ -1474,10 +1551,11 @@ pub fn api(d: &Arc<Desk>, method: &str, path: &str, query: &Q, b: &V) -> Res<V> 
                 json!({"v": x.v, "oid": x.oid, "text": x.text, "at": num(x.at), "prompts": x.prompts, "model": x.model, "changes": x.changes}),
             ))
         }
-        ("GET", "/api/comments") => comments(d, query),
+        ("GET", "/api/comments") => Ok(comment_view(d, query)?.0),
         ("POST", "/api/comments") => {
-            let dir = project_dir(d, strv(b, "project"))?;
+            let dir = comment_project(d, strv(b, "project"))?;
             match b.get("action").and_then(V::as_str) {
+                Some("sync") => update_notes(d, &dir, None, b.get("branch").and_then(V::as_str)),
                 Some("add") => add(d, &dir, b),
                 Some("edit") => edit(d, &dir, b),
                 Some("done") => done(d, &dir, b),

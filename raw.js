@@ -21,18 +21,30 @@ const Raw = (() => {
   }
 
   function make(d,c,f,key) {
-    const id = ++serial
+    const id = ++serial, audioOnly = f.kind === 'audio', off = new AbortController()
+    const on = (el, types, fn) => types.split(' ').forEach(t => el.addEventListener(t, e => root.isConnected ? fn(e) : off.abort(), { signal: off.signal }))
     const video = h('video.raw.big',{preload:'metadata',playsinline:true,src:src(f.path)+'&t='+encodeURIComponent(key)})
     const btn = (icon,title,fn,cls='') => h('button.p-btn'+cls,{type:'button',title,'aria-label':title,onclick:attempt(fn)},ic(icon))
+    const sbtn = (icon,title,fn,cls='') => h('button.s-btn'+cls,{type:'button',title,'aria-label':title,onclick:fn},typeof icon === 'string' ? ic(icon) : icon)
     const toggle = () => video.paused ? play() : video.pause()
     const playBtn = btn('play','播放',toggle)
     const time = h('span.p-time.num'), chip = h('span.n-at.num'), marks = h('div.p-marks')
     const range = h('input',{type:'range',min:0,max:0,step:.01,value:0,'aria-label':'进度'})
     const line = h('div.p-line',null,h('div.p-track',null,h('i.p-done')),h('i.p-knob'),range,marks)
     const badge = h('span.raw-pill',{title:f.name},h('span',null,'原片 · '+f.name))
-    const box = h('textarea',{'data-raw-input':true,rows:1,maxlength:4000,placeholder:'写原片评论…','aria-label':'原片评论'})
-    const go = btn('arrow-right','发送',send,'.go')
-    const say = h('div.p-say',null,chip,box,go)
+    const capTime = h('span.num'), capLead = document.createTextNode('在 ')
+    const cap = h('button.p-cap',{type:'button',hidden:audioOnly,onclick:e => { e.stopPropagation(); open() }},ic('message-circle'),h('span',null,capLead,capTime,' 评论'))
+    const box = h('textarea',{'data-raw-input':true,rows:1,maxlength:4000,placeholder:'写原片评论…（Enter 发送，Shift+Enter 换行）','aria-label':'原片评论'})
+    const dockBtn = sbtn(dockIcon(),'移到画面上方 / 放回底部',() => {
+      const top = say.classList.toggle('dock-top')
+      dockBtn.title = dockBtn.ariaLabel = top ? '放回画面下方' : '移到画面上方'
+    },'.s-dock')
+    const closeBtn = sbtn('x','收起 (Esc)',() => close(),'.s-close')
+    const go = h('button.s-go',{type:'button',title:'发送 (Enter)','aria-label':'发送',onclick:send},sendIcon())
+    dockBtn.hidden = closeBtn.hidden = audioOnly
+    const say = h('div.p-say',{hidden:!audioOnly,onclick:e => e.stopPropagation(),onpointerdown:e => e.stopPropagation()},
+      h('div.s-top',null,box,closeBtn),
+      h('div.s-bot',null,h('span.s-time-grp.num',null,chip),h('span.grow'),dockBtn,go))
     const vol = h('input',{type:'range',min:0,max:1,step:.05,'aria-label':'音量'})
     const mute = btn('volume-2','静音',() => { video.muted = !video.muted; if (!video.muted && !video.volume) video.volume=.5 })
     const rates = [1,1.25,1.5,2,.5]
@@ -43,17 +55,53 @@ const Raw = (() => {
     const full = btn('maximize','全屏',() => document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : root.requestFullscreen?.().catch(() => {}))
     const bar = h('div.p-bar',null,line,h('div.p-row',null,playBtn,
       btn('back-10','退 10 秒',()=>seek(video.currentTime-10),'.skip'),btn('ahead-10','进 10 秒',()=>seek(video.currentTime+10),'.skip'),
-      h('span.p-vol',null,mute,vol),time,badge,h('div.p-mid',null,say),speed,full))
-    const stage = h('div.p-box.bars',{onclick:toggle},video,f.kind === 'audio' && ic('music'))
+      h('span.p-vol',null,mute,vol),time,badge,h('div.p-mid'),speed,full))
+    let notes = [], signature, editing, sending = false, dragging = false, chosen, opened = audioOnly, openedAt = 0, broken = false
+    const onMediaClick = () => {
+      if (broken || performance.now() - openedAt < 260) return
+      if (!audioOnly && opened && !box.value.trim()) return close()
+      if (document.activeElement !== document.body) document.activeElement?.blur()
+      toggle()
+    }
+    const media = h('div.p-media',{onclick:onMediaClick},video,audioOnly && ic('music'))
+    const stage = h('div.p-box.bars',null,media,cap,say)
     const root = h('section.player.raw-player',{'data-keep':'raw-'+id,'aria-label':'原片'},stage,bar)
     const scroll = h('div.n-scroll',{'data-scroll':true})
     const panel = h('div.n-list.panel',{'data-keep':'raw-notes-'+id},scroll)
-    let notes = [], signature, editing, sending = false, dragging = false, chosen
     const duration = () => Number.isFinite(video.duration) ? video.duration : 0
     const second = () => Math.floor(video.currentTime)
     let draft = drafts.get(key) || {text:'',at:0}
     box.value = draft.text
+    const hideCap = () => cap.classList.remove('near')
+    function syncOverlay() {
+      root.classList.toggle('writing', opened)
+      say.hidden = broken || !opened
+      cap.hidden = broken || audioOnly || opened
+    }
+    function open(quiet) {
+      if (broken || box.disabled) return
+      openedAt = performance.now()
+      hideCap(); video.pause(); opened = true
+      if (draft.text) seek(draft.at)
+      syncOverlay(); tick()
+      if (!quiet) box.focus({preventScroll:true})
+    }
+    function close() {
+      if (audioOnly) return
+      opened = false; box.blur(); syncOverlay(); tick()
+    }
+    on(stage, 'pointerenter pointermove', e => {
+      if (audioOnly || broken || e.pointerType === 'touch' || opened || dragging) return
+      const r = stage.getBoundingClientRect(), pad = cap.classList.contains('near') ? 24 : 0
+      const half = Math.min(150, Math.max(120, r.width * .16))
+      cap.classList.toggle('near', Math.abs(e.clientX - r.left - r.width / 2) <= half + pad && r.bottom - e.clientY <= 72 + pad)
+    })
+    on(stage, 'pointerleave pointercancel', hideCap)
+    on(document, 'fullscreenchange', hideCap)
+    on(window, 'blur scroll resize', hideCap)
+    on(document, 'pointerdown', e => { if (!audioOnly && opened && !box.value.trim() && !root.contains(e.target)) close() })
     function play() {
+      if (!audioOnly && opened) close()
       document.querySelectorAll('video,audio').forEach(m => { if (m !== video) m.pause() })
       video.play().catch(() => {})
     }
@@ -68,8 +116,13 @@ const Raw = (() => {
       range.max = end
       range.value = t
       line.style.setProperty('--at',end ? t/end : 0)
-      const at = '原片 · '+rawTime(draft.text ? draft.at : second())
+      const hasDraft = !!draft.text.trim()
+      const atSec = hasDraft ? draft.at : second()
+      const at = '原片 · '+rawTime(atSec)
       if (chip.textContent !== at) chip.textContent = at
+      capTime.textContent = rawTime(atSec)
+      capLead.data = hasDraft && !sending ? '继续在 ' : '在 '
+      cap.classList.toggle('kept', hasDraft && !sending)
       go.disabled = sending || pending.has(draft) || box.disabled || !end || !box.value.trim()
     }
     function face(button,icon,title) {
@@ -87,21 +140,24 @@ const Raw = (() => {
     video.onvolumechange = volume
     video.volume = Number(localStorage.volume ?? 1)
     video.onpause = () => face(playBtn,'play','播放')
-    video.onplay = () => face(playBtn,'pause','暂停')
+    video.onplay = () => { if (!audioOnly && opened) close(); face(playBtn,'pause','暂停') }
     video.ontimeupdate = tick
     video.ondurationchange = () => {tick(); markers()}
     video.onloadedmetadata = () => {
       // 只预载元数据时，WebKit 要定位一次才会解出开头的画面。
       box.disabled = false
       if (draft.text || video.readyState === 1) seek(draft.text ? draft.at : 0)
-      tick()
+      syncOverlay(); tick()
     }
     video.onerror = () => {
+      broken = true
       video.pause()
       box.disabled = go.disabled = true
       range.disabled = playBtn.disabled = true
-      stage.onclick = null
-      stage.replaceChildren(h('div.p-missing',null,'浏览器无法播放',h('button.btn',{onclick:reveal(f.path)},ic('folder'),'在访达显示')))
+      opened = false
+      media.onclick = null
+      media.replaceChildren(h('div.p-missing',null,'浏览器无法播放',h('button.btn',{onclick:reveal(f.path)},ic('folder'),'在访达显示')))
+      syncOverlay()
     }
     let dragX = null, dragId = null
     range.onpointerdown = e => {
@@ -135,7 +191,7 @@ const Raw = (() => {
     box.onkeydown = e => {
       if (typing(e)) return
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go.click() }
-      if (e.key === 'Escape') box.blur()
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); audioOnly ? box.blur() : close() }
     }
     async function send() {
       if (go.disabled || pending.has(draft)) return
@@ -150,6 +206,7 @@ const Raw = (() => {
           if (current?.key===key) current.clear()
         }
         chosen = id
+        if (!audioOnly) close()
         await refresh(true,true)
         if (root.isConnected) show(id)
       } finally {
@@ -232,18 +289,19 @@ const Raw = (() => {
         h('div.side-mini',{'aria-label':'原片评论数'},h('span.side-stat',{title:'原片评论'},ic('message-circle'),h('span.num',null,count))),
         h('div.side-body',null,h('div.side-pane',{'data-pane':'raw'},panel.isConnected ? placeholder(panel) : panel)))
     }
-    tick(); volume()
+    syncOverlay(); tick(); volume()
     const clear = () => { draft = {text:'',at:0}; box.value = ''; tick() }
-    return {root,key,play,toggle,box,video,sync,clear,tick,busy:()=>editing || sending || dragging || document.activeElement===box || document.fullscreenElement===root}
+    return {root,key,play,toggle,open,close,box,video,sync,clear,tick,busy:()=>editing || sending || dragging || (!audioOnly && opened) || document.activeElement===box || document.fullscreenElement===root}
   }
   function placeholder(el) {return h('div',{'data-keep':el.dataset.keep,'data-same':true})}
   document.addEventListener('keydown',e => {
     if (!current?.root.isConnected || typing(e) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey ||
         e.target.closest?.('input,textarea,button,select,a,summary,[contenteditable]') || $('dialog[open],#menu:popover-open,#ch-menu:popover-open') ||
         [...document.querySelectorAll('video,audio')].some(m=>m!==current.video && !m.paused)) return
+    if (e.key==='Escape') { current.close(); return }
     if (e.key===' ' || e.code==='KeyC') {
       e.preventDefault()
-      if (!e.repeat) e.key===' ' ? current.toggle() : current.box.focus({preventScroll:true})
+      if (!e.repeat) e.key===' ' ? current.toggle() : current.open()
     }
   })
   return {

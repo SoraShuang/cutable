@@ -29,6 +29,7 @@ const song = dir => (t, i) => {
   a.onplay = () => { document.querySelectorAll('audio').forEach(x => x !== a && x.pause()); face(); tick() }
   a.onpause = () => { face(); show() }
   a.onerror = () => toast(`《${t.title}》放不出来，看看文件还在不在`)
+  const cp = h('button.btn.hot', { type: 'button', onclick: attempt(() => copy(text(dir, t), cp)) }, copyIcon(), '复制给 Agent')
   const el = h('section.panel.song.rise', { style: '--i:' + i }, btn,
     h('div', { style: 'min-width:0' }, h('h2', null, t.title), h('p.mute.num', { style: 'margin-top:2px' }, [t.genre, ...facts(t)].filter(Boolean).join(' · '))),
     h('div', { style: 'grid-column:1/-1;min-width:0' }, wave, h('div.row.small.mute.num', { style: 'justify-content:space-between;margin-top:4px' }, now, h('span', null, clock(total)))),
@@ -37,7 +38,7 @@ const song = dir => (t, i) => {
       t.notes && h('p', { style: 'max-width:56em' }, t.notes),
       !t.exists && h('p.tip.bad', null, '音频文件不见了：' + t.file),
       t.license && h('p.small' + (/待确认/.test(t.license) ? '.warn' : '.mute'), null, '授权：' + t.license.replace(/^待确认[:：]/, '还没确认。')),
-      h('div.row', null, h('button.btn.hot', { onclick: attempt(() => copy(text(dir, t))) }, ic('copy'), '复制给 Agent'), h('button.btn', { onclick: reveal(t.path) }, ic('folder'), '在 Finder 里显示'))), a)
+      h('div.row', null, cp, h('button.btn', { onclick: reveal(t.path) }, ic('folder'), '在 Finder 里显示'))), a)
   face()
   return el
 }

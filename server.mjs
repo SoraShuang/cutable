@@ -1,6 +1,7 @@
-// 视频工作台：一个文件的本机服务，没有依赖。
+// 视频工作台：本机服务，没有第三方依赖。
 // 真正的内容都在文件夹里（原片、剪辑工程），这里只负责扫描和显示。
 // videos.json 只记文件夹里看不出来的东西：标题、是不是做完了、审片链接。
+import { readHistory, highWater, reconcile, readRegular, checkPNG, HistoryError } from './cutable/history.mjs'
 import http from 'node:http'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -465,13 +466,18 @@ async function push(rel, expected) {
 const notesDir = dir => path.join(dir, '.v2/comments')
 const NOTES = 'comments.json', PNG = /^[\w-]{1,80}\.png$/
 const open = n => !n.done_in
+async function commentProject(rel) {
+  const dir = await projectDir(rel)
+  if (path.relative(ROOT,dir) !== rel) throw new Bad('评论工程的位置不对',403)
+  return dir
+}
 async function readNotes(dir) {
   const at = notesDir(dir), file = path.join(at, NOTES), kind = async p => fsp.lstat(p).catch(e => { if (e.code === 'ENOENT') return null; throw e })
   const [d, f] = [await kind(at), await kind(file)]
   if (d && !d.isDirectory() || f && !f.isFile()) throw new Bad('评论文件的位置不对，没有动它', 403)
-  const text = f ? await fsp.readFile(file, 'utf8') : ''
+  const text = f ? (await readRegular(file)).toString('utf8') : ''
   let list
-  try { list = text.trim() ? JSON.parse(text) ?? [] : [] } catch {}
+  try { list = f ? JSON.parse(text) ?? [] : [] } catch {}
   if (!Array.isArray(list) || list.some(n => !n || typeof n !== 'object' || typeof n.id !== 'string')) throw new Bad('评论文件读不出来，没有动它：' + file, 500)
   return { text, list }
 }
@@ -684,24 +690,62 @@ const about = (n, pic) => !!pic && on(pic.branch)(n) && versionOf(n) === pic.ver
 
 const lanes = new Map(), highest = new Map() // 每个工程排一条队；用过的编号不再用，免得 Agent 拿着旧编号销错
 const pause = ms => new Promise(r => setTimeout(r, ms))
-// step(list, pic) 改 list，返回 { out, kept }。kept(list)：之后再读，改动还在不在。可能会重来几次
-function editNotes(dir, step) {
+// 只取标签和分支引用，不打开各版的 Git 对象。没有评论时也不用查引用。
+async function mergeNotes(dir, branch, list, book, removed = [], write = false) {
+  const refs = list.length || book.entries.length || removed.length ? await refsOf(dir,branch).catch(e => {
+    if (e.code === 503) return [] // 未装 Git 也能读当前评论
+    throw e
+  }) : []
+  // 未存成片可能在两次轮询间既存版、又清了评论。只有原有的指纹能证明归属。
+  const saved = async n => {
+    const hint = await fsp.readFile(unsavedKey(dir,n),'utf8').then(JSON.parse).catch(()=>null)
+    if (!hint?.hash) return
+    const later = refs.filter(r=>vnum(r.v)>vnum(hint.after))
+    return (await records(dir,later)).reverse().find(r=>r.hash===hint.hash)?.v
+  }
+  return reconcile(dir,branch,new Map(refs.map(r=>[r.v,r.oid])),book,list,removed,write,saved)
+}
+async function commentView(dir) {
+  const {list} = await readNotes(dir), pic = await picture(dir)
+  const branch = pic?.branch ?? await branchOf(dir)
+  await matchUnsaved(dir,branch,list,pic)
+  const {history,historyPending,images} = await mergeNotes(dir,branch,list,await readHistory(dir))
+  return {images, reply:{dir:notesDir(dir), project:dir, branch, final:pic, history, historyPending,
+    notes:list.filter(on(branch)).map(n => ({...n,version:versionOf(n),here:about(n,pic)}))}}
+}
+// 补录和所有写操作共用一条队列。sync 只写历史，绝不重写 v2 原件。
+function editNotes(dir, step, expectedBranch) {
   const run = (lanes.get(dir) || Promise.resolve()).then(async () => {
     const at = notesDir(dir), file = path.join(at, NOTES), tmp = path.join(at, '.' + crypto.randomUUID() + '.tmp')
     for (let i = 0; i < 40; i++) {
       const { text, list } = await readNotes(dir), pic = await picture(dir)
       const branch = pic?.branch ?? await branchOf(dir)
+      if (expectedBranch && expectedBranch !== branch) throw new Bad('工程已经切换分支',409)
       await matchUnsaved(dir, branch, list, pic)
-      const { out, kept } = await step(list, pic, branch)
+      const book = await readHistory(dir), before = list.slice()
+      highest.set(dir,Math.max(highest.get(dir) || 0,highWater(book.entries)))
+      const result = step && await step(list, pic, branch)
+      const removed = before.filter(n=>!list.includes(n))
+      const archive = await mergeNotes(dir,branch,list,book,removed,true)
+      const unchanged = async () => (await readNotes(dir)).text === text
+      if (!step) {
+        if (await archive.commit(unchanged)) return {ok:true}
+        await pause(10)
+        continue
+      }
       await fsp.mkdir(at, { recursive: true })
       await fsp.writeFile(path.join(at, '.gitignore'), '*\n', { flag: 'wx' }).catch(e => { if (e.code !== 'EEXIST') throw e })
       try {
         await fsp.writeFile(tmp, JSON.stringify(list, null, 2) + '\n', { flag: 'wx', flush: true })
-        if ((await readNotes(dir)).text !== text) { await pause(10); continue } // 刚好有人在写，拿新的重来
-        await fsp.rename(tmp, file)
+        const saved = await archive.commit(async () => {
+          if (!await unchanged()) return false
+          await fsp.rename(tmp,file)
+          return true
+        })
+        if (!saved) { await pause(10); continue }
       } finally { await fsp.rm(tmp, { force: true }) }
       await pause(120)
-      if (kept((await readNotes(dir)).list)) return out
+      if (result.kept((await readNotes(dir)).list)) return result.out
     }
     throw new Bad('评论没存上，v2 正在写同一个文件，等一下再试', 409)
   })
@@ -711,11 +755,7 @@ function editNotes(dir, step) {
 function pngOf(b64) {
   if (typeof b64 !== 'string' || b64.length > 22_000_000) throw new Bad('图片太大', 413)
   const b = Buffer.from(b64, 'base64')
-  if (b.length > 16_000_000) throw new Bad('图片太大', 413)
-  if (b.length < 57 || b.toString('latin1', 0, 8) !== '\x89PNG\r\n\x1a\n' || b.toString('latin1', 12, 16) !== 'IHDR' || b.toString('latin1', b.length - 8, b.length - 4) !== 'IEND') throw new Bad('只收 PNG 图片', 415)
-  const w = b.readUInt32BE(16), h = b.readUInt32BE(20)
-  if (!w || !h || w > 4096 || h > 4096) throw new Bad('图片尺寸不对', 415)
-  return b
+  return checkPNG(b)
 }
 const say = (s, max = 4000) => {
   if (typeof s !== 'string') throw new Bad('请写点什么')
@@ -725,6 +765,7 @@ const say = (s, max = 4000) => {
 const BIN = path.join(CACHE, '删掉的评论') // 删掉的在这里留一天，给「撤销」用
 const numOf = id => Number(/^c(\d+)$/.exec(id)?.[1] || 0)
 const noteActions = {
+  sync: (dir,b) => editNotes(dir,null,b.branch),
   async add(dir, b) {
     const png = b.drawing ? pngOf(b.drawing) : null, text = say(b.text ?? '') || (png ? '看图上的标记' : '')
     if (!text) throw new Bad('请写点什么')
@@ -742,6 +783,7 @@ const noteActions = {
         if (pic.mtime !== b.mtime) throw new Bad('成片刚换了新的，看过新的再评论', 409)
       }
       const n = Math.max(highest.get(dir) || 0, ...list.map(x => numOf(x.id)), was ? numOf(was.id) - 1 : 0) + 1
+      if (!Number.isSafeInteger(n)) throw new Bad('评论编号不对',500)
       const note = { id: 'c' + n, version: pic.version, at: Math.round(b.at * 1000) / 1000, text, ...(png && { drawing: `c${n}.png` }), created_at, ...(pic.branch !== 'main' && { branch: pic.branch }) }
       if (note.version === 'unsaved') await rememberUnsaved(dir, pic, note)
       if (png) {
@@ -783,7 +825,10 @@ const noteActions = {
         gone = list.splice(i, 1)[0]
         await fsp.mkdir(bin, { recursive: true })
         await fsp.writeFile(path.join(bin, 'note.json'), JSON.stringify({ dir, chapterIdentity: await chapterIdentity(dir), note: gone, next: list[i]?.id }))
-        if (PNG.test(gone.drawing)) await fsp.copyFile(path.join(notesDir(dir), gone.drawing), path.join(bin, 'drawing.png')).catch(() => {})
+        if (PNG.test(gone.drawing)) {
+          const src = path.join(notesDir(dir),gone.drawing)
+          if ((await fsp.lstat(src).catch(()=>null))?.isFile()) await fsp.writeFile(path.join(bin,'drawing.png'),await readRegular(src,16_000_000))
+        }
       }
       return { out: { token }, kept: now => !now.some(x => x.id === b.id) }
     })
@@ -803,7 +848,10 @@ const noteActions = {
       if (PNG.test(note.drawing) && await stat(path.join(bin, 'drawing.png'))) {
         back.drawing = list.some(x => x.drawing === note.drawing) ? back.id + '.png' : note.drawing
         await fsp.mkdir(notesDir(dir), { recursive: true })
-        await fsp.copyFile(path.join(bin, 'drawing.png'), path.join(notesDir(dir), back.drawing))
+        const dest = path.join(notesDir(dir),back.drawing), data = await readRegular(path.join(bin,'drawing.png'),16_000_000)
+        try { await fsp.writeFile(dest,data,{flag:'wx',flush:true}) } catch(e) {
+          if (e.code !== 'EEXIST' || !(await readRegular(dest,16_000_000)).equals(data)) throw new Bad('标记图已经被占用',409)
+        }
       }
       const i = list.findIndex(x => x.id === next)
       list.splice(i < 0 ? list.length : i, 0, back)
@@ -873,8 +921,15 @@ async function probeFrames(file, ext, key) {
   if (timing.size > 128) timing.delete(timing.keys().next().value)
   return timing.get(key)
 }
-async function drawing(rel, name, small) {
-  const dir = await projectDir(rel)
+async function drawing(rel, name, small, key) {
+  const dir = await commentProject(rel)
+  if (key !== null) {
+    if (!/^[0-9a-f]{32}$/.test(key) || name !== null) throw new Bad('没有这张图',404)
+    const {images,reply} = await commentView(dir)
+    const file = images.get(key)
+    if (!file || !reply.history.some(n=>n.key===key && n.hasDrawing)) throw new Bad('没有这张图',404)
+    return small ? [await shrink(file,await fsp.lstat(file)), 'image/jpeg'] : [file,'image/png']
+  }
   if (!PNG.test(name || '')) throw new Bad('没有这张图', 404)
   await readNotes(dir) // 顺便确认文件夹不是软链接
   const file = path.join(notesDir(dir), name), s = await fsp.lstat(file).catch(() => null)
@@ -1614,14 +1669,10 @@ const api = {
     return { link }
   },
   async 'GET /api/comments'(q) {
-    const dir = await projectDir(q.get('project')), { list } = await readNotes(dir), pic = await picture(dir)
-    const branch = pic?.branch ?? await branchOf(dir)
-    await matchUnsaved(dir, branch, list, pic)
-    return { dir: notesDir(dir), project: dir, branch, final: pic,
-      notes: list.filter(on(branch)).map(n => ({ ...n, version:versionOf(n), here:about(n, pic) })) }
+    return (await commentView(await commentProject(q.get('project')))).reply
   },
   async 'POST /api/comments'(_, b) {
-    const dir = await projectDir(b.project)
+    const dir = await commentProject(b.project)
     if (!Object.hasOwn(noteActions, b.action)) throw new Bad('没有这个操作')
     return noteActions[b.action](dir, b)
   },
@@ -1767,9 +1818,10 @@ http.createServer(async (req, res) => {
       return res.end(data)
     }
     if (url.pathname === '/drawing' && req.method === 'GET') {
-      const [file, type] = await drawing(url.searchParams.get('project'), url.searchParams.get('name'), url.searchParams.get('small') === '1')
-      const data = await fsp.readFile(file)
-      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' })
+      const [file, type] = await drawing(url.searchParams.get('project'), url.searchParams.get('name'), url.searchParams.get('small') === '1',url.searchParams.get('history'))
+      const data = await readRegular(file,16_000_000)
+      const cache = url.searchParams.has('history') ? 'no-store' : 'private, max-age=300'
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' })
       return res.end(data)
     }
     if (url.pathname === '/version/frames' && req.method === 'GET') return json(200, (await versionFrames(await versionQuery(url.searchParams, true))).info)
@@ -1783,7 +1835,7 @@ http.createServer(async (req, res) => {
     if (!fn) throw new Bad('没有这个页面', 404)
     json(200, await callApi(fn, url.searchParams, req.method === 'POST' ? await body(req, url.pathname === '/api/comments' ? 24_000_000 : undefined) : null))
   } catch (e) {
-    if (!(e instanceof Bad)) console.error(e)
+    if (!(e instanceof Bad || e instanceof HistoryError)) console.error(e)
     if (res.headersSent) res.destroy()
     else json(e.code >= 400 && e.code < 600 ? e.code : 500, { error: e.message })
   }
