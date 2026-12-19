@@ -22,7 +22,11 @@ const Raw = (() => {
 
   function make(d,c,f,key) {
     const id = ++serial, audioOnly = f.kind === 'audio', off = new AbortController()
-    const on = (el, types, fn) => types.split(' ').forEach(t => el.addEventListener(t, e => root.isConnected ? fn(e) : off.abort(), { signal: off.signal }))
+    let mounted = false
+    const on = (el, types, fn) => types.split(' ').forEach(t => el.addEventListener(t, e => {
+      if (root.isConnected) { mounted = true; fn(e) }
+      else if (mounted) off.abort()
+    }, { signal: off.signal }))
     const video = h('video.raw.big',{preload:'metadata',playsinline:true,src:src(f.path)+'&t='+encodeURIComponent(key)})
     const btn = (icon,title,fn,cls='') => h('button.p-btn'+cls,{type:'button',title,'aria-label':title,onclick:attempt(fn)},ic(icon))
     const sbtn = (icon,title,fn,cls='') => h('button.s-btn'+cls,{type:'button',title,'aria-label':title,onclick:fn},typeof icon === 'string' ? ic(icon) : icon)
@@ -36,15 +40,17 @@ const Raw = (() => {
     const cap = h('button.p-cap',{type:'button',hidden:audioOnly,onclick:e => { e.stopPropagation(); open() }},ic('message-circle'),h('span',null,capLead,capTime,' 评论'))
     const box = h('textarea',{'data-raw-input':true,rows:1,maxlength:4000,placeholder:'写原片评论…（Enter 发送，Shift+Enter 换行）','aria-label':'原片评论'})
     const dockBtn = sbtn(dockIcon(),'移到画面上方 / 放回底部',() => {
+      morph?.finish()
       const top = say.classList.toggle('dock-top')
       dockBtn.title = dockBtn.ariaLabel = top ? '放回画面下方' : '移到画面上方'
     },'.s-dock')
     const closeBtn = sbtn('x','收起 (Esc)',() => close(),'.s-close')
     const go = h('button.s-go',{type:'button',title:'发送 (Enter)','aria-label':'发送',onclick:send},sendIcon())
     dockBtn.hidden = closeBtn.hidden = audioOnly
-    const say = h('div.p-say',{hidden:!audioOnly,onclick:e => e.stopPropagation(),onpointerdown:e => e.stopPropagation()},
+    const body = h('div.s-in',null,
       h('div.s-top',null,box,closeBtn),
       h('div.s-bot',null,h('span.s-time-grp.num',null,chip),h('span.grow'),dockBtn,go))
+    const say = h('div.p-say',{hidden:!audioOnly,onclick:e => e.stopPropagation(),onpointerdown:e => e.stopPropagation()},body)
     const vol = h('input',{type:'range',min:0,max:1,step:.05,'aria-label':'音量'})
     const mute = btn('volume-2','静音',() => { video.muted = !video.muted; if (!video.muted && !video.volume) video.volume=.5 })
     const rates = [1,1.25,1.5,2,.5]
@@ -65,6 +71,7 @@ const Raw = (() => {
     }
     const media = h('div.p-media',{onclick:onMediaClick},video,audioOnly && ic('music'))
     const stage = h('div.p-box.bars',null,media,cap,say)
+    const morph = audioOnly ? null : capMorph({ stage, cap, say, body })
     const root = h('section.player.raw-player',{'data-keep':'raw-'+id,'aria-label':'原片'},stage,bar)
     const scroll = h('div.n-scroll',{'data-scroll':true})
     const panel = h('div.n-list.panel',{'data-keep':'raw-notes-'+id},scroll)
@@ -73,22 +80,27 @@ const Raw = (() => {
     let draft = drafts.get(key) || {text:'',at:0}
     box.value = draft.text
     const hideCap = () => cap.classList.remove('near')
-    function syncOverlay() {
+    function syncOverlay(instant) {
       root.classList.toggle('writing', opened)
-      say.hidden = broken || !opened
-      cap.hidden = broken || audioOnly || opened
+      if (audioOnly) {
+        say.hidden = broken
+        cap.hidden = true
+      } else morph.to(broken ? 'none' : opened ? 'say' : 'cap', instant)
     }
     function open(quiet) {
       if (broken || box.disabled) return
       openedAt = performance.now()
-      hideCap(); video.pause(); opened = true
+      video.pause(); opened = true
       if (draft.text) seek(draft.at)
-      syncOverlay(); tick()
-      if (!quiet) box.focus({preventScroll:true})
+      tick(); syncOverlay(!!quiet); hideCap()
+      if (!quiet) {
+        box.focus({preventScroll:true})
+        if (stage.scrollTop || stage.scrollLeft) stage.scrollTop = stage.scrollLeft = 0
+      }
     }
     function close() {
       if (audioOnly) return
-      opened = false; box.blur(); syncOverlay(); tick()
+      opened = false; box.blur(); tick(); syncOverlay()
     }
     on(stage, 'pointerenter pointermove', e => {
       if (audioOnly || broken || e.pointerType === 'touch' || opened || dragging) return
@@ -97,8 +109,9 @@ const Raw = (() => {
       cap.classList.toggle('near', Math.abs(e.clientX - r.left - r.width / 2) <= half + pad && r.bottom - e.clientY <= 72 + pad)
     })
     on(stage, 'pointerleave pointercancel', hideCap)
-    on(document, 'fullscreenchange', hideCap)
-    on(window, 'blur scroll resize', hideCap)
+    on(document, 'fullscreenchange', () => { morph?.finish(); hideCap() })
+    on(window, 'resize', () => { morph?.finish(); hideCap() })
+    on(window, 'blur scroll', hideCap)
     on(document, 'pointerdown', e => { if (!audioOnly && opened && !box.value.trim() && !root.contains(e.target)) close() })
     function play() {
       if (!audioOnly && opened) close()
@@ -157,7 +170,7 @@ const Raw = (() => {
       opened = false
       media.onclick = null
       media.replaceChildren(h('div.p-missing',null,'浏览器无法播放',h('button.btn',{onclick:reveal(f.path)},ic('folder'),'在访达显示')))
-      syncOverlay()
+      syncOverlay(true)
     }
     let dragX = null, dragId = null
     range.onpointerdown = e => {
@@ -201,6 +214,7 @@ const Raw = (() => {
       pending.add(sent)
       try {
         const {id} = await writeRaw(d,c,'add',{file:f.name,fileId:f.fileId,size:f.size,mtimeMs:f.mtimeMs,at:draft.at,text:draft.text})
+        if (!audioOnly) morph.snap({ text: 0 })
         if (drafts.get(key) === sent) {
           drafts.delete(key)
           if (current?.key===key) current.clear()
@@ -289,7 +303,7 @@ const Raw = (() => {
         h('div.side-mini',{'aria-label':'原片评论数'},h('span.side-stat',{title:'原片评论'},ic('message-circle'),h('span.num',null,count))),
         h('div.side-body',null,h('div.side-pane',{'data-pane':'raw'},panel.isConnected ? placeholder(panel) : panel)))
     }
-    syncOverlay(); tick(); volume()
+    syncOverlay(true); tick(); volume()
     const clear = () => { draft = {text:'',at:0}; box.value = ''; tick() }
     return {root,key,play,toggle,open,close,box,video,sync,clear,tick,busy:()=>editing || sending || dragging || (!audioOnly && opened) || document.activeElement===box || document.fullscreenElement===root}
   }

@@ -142,8 +142,12 @@ function make(d, c, p) {
   const id = ++serial, off = new AbortController()
   const post = (action, more) => call('/api/comments', { project: p.path, action, ...more })
   const root = h('section.player', { 'aria-label': '成片', 'data-keep': `player-${id}` })
-  // 离开以后，留在整页上的监听自己撤掉
-  const on = (el, types, fn) => types.split(' ').forEach(t => el.addEventListener(t, e => root.isConnected ? fn(e) : off.abort(), { signal: off.signal }))
+  // 离开以后，留在整页上的监听自己撤掉（还没挂进页面时不提前撤）
+  let mounted = false
+  const on = (el, types, fn) => types.split(' ').forEach(t => el.addEventListener(t, e => {
+    if (root.isConnected) { mounted = true; fn(e) }
+    else if (mounted) off.abort()
+  }, { signal: off.signal }))
   const v = h('video.big', { preload:'auto' })
   v.volume = volume; v.muted = muted; v.defaultPlaybackRate = v.playbackRate = rate
   const empty = () => !box.value.trim() && !draft.strokes.length
@@ -242,24 +246,31 @@ function make(d, c, p) {
   const penBtn = sbtn('pencil', '在画面上画', () => setPen(!pen), '.s-pen'), undoBtn = sbtn('undo-2', '退一笔', undo, '.s-undo'), clearBtn = sbtn('trash', '画的全清掉', clear, '.s-clear')
   const chip = h('span.n-at.num'), box = h('textarea', { rows: 1, maxlength: 4000, placeholder: '写评论…（Enter 发送，Shift+Enter 换行）', 'aria-label': '写评论' })
   const dockBtn = sbtn(dockIcon(), '移到画面上方 / 放回底部', () => {
+    morph.finish()
     const top = say.classList.toggle('dock-top')
     dockBtn.title = dockBtn.ariaLabel = top ? '放回画面下方' : '移到画面上方'
   }, '.s-dock')
   const sendBtn = h('button.s-go', { type: 'button', title: '发送 (Enter)', 'aria-label': '发送', onclick: () => send() }, sendIcon())
   const closeBtn = sbtn('x', '收起 (Esc)', () => close(), '.s-close')
-  const say = h('div.p-say', { hidden: true, onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation() },
+  const body = h('div.s-in', null,
     h('div.s-top', null, box, closeBtn),
     h('div.s-bot', null,
       h('span.s-time-grp.num', null, sbtn('chevron-left', '上一帧', () => step(-1), '.by'), chip, sbtn('chevron-right', '下一帧', () => step(1), '.by')),
       penBtn, undoBtn, clearBtn, h('span.grow'), dockBtn, sendBtn))
+  const say = h('div.p-say', { hidden: true, onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation() }, body)
   let openedAt = 0
   function open(quiet) {
     if (loading || unavailable) return
     openedAt = performance.now()
-    hideCap(); v.pause(); opened = draft.open = true
+    v.pause(); opened = draft.open = true
+    if (quiet) morph.to('say', true)
     if (empty()) seek(cur, anchor)
     else seek(frameAt(draft.at)) // 有没发的字或画，就回到当时那一帧
-    if (!quiet) box.focus({ preventScroll: true })
+    hideCap()
+    if (!quiet) {
+      box.focus({ preventScroll: true })
+      if (box0.scrollTop || box0.scrollLeft) box0.scrollTop = box0.scrollLeft = 0
+    }
   }
   function close() { opened = draft.open = pen = false; box.blur(); update() }
   on(box, 'beforeinput compositionstart', () => v.pause()) // 一打字就停住，锁在这一帧
@@ -283,6 +294,7 @@ function make(d, c, p) {
     let finish
     sent = new Promise(resolve => finish = resolve)
     const from = box.getBoundingClientRect()
+    morph.snap({ text: 0 })
     sending = true; stroke = null
     box.value = draft.text = ''; close()
     let saved
@@ -664,12 +676,12 @@ function make(d, c, p) {
       `改完重新渲染，再用 v2 save 存一版，每改好一条就加一个 --resolves，比如 ${list.slice(0, 2).map(n => '--resolves ' + n.id).join(' ')}。没改的不要加，告诉我原因。`,
       '存版时 --prompt 和说明里只写一句总结，不要放上面的评论原文。评论只留在这台电脑上，存进版本的文字上传时会一起带走。',
       `本次命令先把 ${dirs} 加进 PATH，以便找到工具。`,
-      '只在本地存版，没让你上传就不要登录或上传。',
     ].join('\n')
   }
 
   // ---------- 拼起来 ----------
   const box0 = h('div.p-box', null, pic, cap, say)
+  const morph = capMorph({ stage: box0, cap, say, body })
   // 只在画面下沿正中显示评论入口。离开时多留一圈，指针在边缘移动也不会反复开关。
   const hideCap = () => cap.classList.remove('near')
   on(box0, 'pointerenter pointermove', e => {
@@ -679,8 +691,9 @@ function make(d, c, p) {
     cap.classList.toggle('near', Math.abs(e.clientX - r.left - r.width / 2) <= half + pad && r.bottom - e.clientY <= 72 + pad)
   })
   on(box0, 'pointerleave pointercancel', hideCap)
-  on(document, 'fullscreenchange', hideCap)
-  on(window, 'blur scroll resize', hideCap)
+  on(document, 'fullscreenchange', () => { morph.finish(); hideCap() })
+  on(window, 'resize', () => { morph.finish(); hideCap() })
+  on(window, 'blur scroll', hideCap)
   function update() {
     const t = stamp(cur), x = cur / Math.max(1, total() - 1), drawn = opened && !!draft.strokes.length
     const n = v.paused && !pen && (sending || !drawn) ? allNotes.find(x => x.key === chosen) : null // 选中那条存过的画
@@ -690,7 +703,7 @@ function make(d, c, p) {
     capTime.textContent = clock(empty() ? t : draft.at); cap.classList.toggle('kept', !empty() && !sending); capLead.data = (!empty() && !sending ? '继续在 ' : '在 ') + (earlier() ? V(selected.v) + ' ' : '')
     v.paused ? face(play, 'play', '播放') : face(play, 'pause', '暂停')
     root.classList.toggle('writing', opened); root.classList.toggle('pen', pen)
-    say.hidden = !opened; cap.hidden = opened; penBtn.setAttribute('aria-pressed', pen)
+    morph.to(opened ? 'say' : 'cap'); penBtn.setAttribute('aria-pressed', pen)
     undoBtn.hidden = clearBtn.hidden = !draft.strokes.length
     sheet.hidden = !v.paused || !(opened || sending)
     sendBtn.disabled = empty()
@@ -750,7 +763,7 @@ function make(d, c, p) {
     reveal()
   }
   function showMissing() {
-    unavailable = true; still.remove()
+    morph.finish(); unavailable = true; still.remove()
     const back = latest()
     missing.replaceChildren(h('p',null,'本地找不到 ' + (selected.oid ? V(selected.v) + ' ' : '') + '成片'),
       h('div.row', null, back && back.v !== selected.v && h('button.btn', {onclick:() => select(back.v)},'回到最新 ' + V(back.v)),
@@ -822,7 +835,7 @@ function make(d, c, p) {
       still.getContext('2d').drawImage(v,0,0,still.width,still.height)
       pic.append(still)
     }
-    if (selected) { close(); stroke = null; hideCap(); say.classList.remove('dock-top') }
+    if (selected) { close(); morph.finish(); stroke = null; hideCap(); say.classList.remove('dock-top') }
     pendingAt = t
     selected = x
     draft = drafts.get(spec(x)) || {text:'', strokes:[], at:0, open:false}
