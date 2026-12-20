@@ -25,9 +25,87 @@ struct Check {
 }
 
 enum Job {
-    Running,
+    Running(u64, Arc<Mutex<Progress>>),
     Failed(String),
     Ok(String),
+}
+
+impl Job {
+    fn view(&self) -> V {
+        match self {
+            Self::Running(at, progress) => {
+                let mut job = json!({"state":"running","text":"","at":at});
+                if let Some(step) = &progress
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .step
+                {
+                    job["step"] = step.clone();
+                }
+                job
+            }
+            Self::Failed(text) => json!({"state":"failed","text":text}),
+            Self::Ok(version) => json!({"state":"ok","version":version,"text":""}),
+        }
+    }
+}
+
+// 与 upload-progress.mjs 一致。v2 在 stdout 报批次，store.Progress 在 stderr 单独一行报百分比。
+// 两者共用一根管道，先解析再截断错误日志。每批只认这一批自己报出的数字。
+#[derive(Default)]
+struct Progress {
+    n: u64,
+    batch: u64,
+    step: Option<V>,
+    tail: String,
+}
+
+impl Progress {
+    fn next(&self, bytes: &[u8]) -> Self {
+        static MARKER: OnceLock<Regex> = OnceLock::new();
+        let marker = MARKER.get_or_init(|| {
+            Regex::new(concat!(
+                r"making a 1080p copy|uploading[ \t]+[0-9]+[ \t]+file(?:\(s\)|s)?,",
+                r"[ \t]*([0-9]+(?:\.[0-9]+)?)[ \t]+MB|[\r\n][ \t]*(100|[1-9]?[0-9])%[ \t]*"
+            ))
+            .unwrap()
+        });
+        let text = self.tail.clone() + &String::from_utf8_lossy(bytes);
+        let (mut n, mut batch, mut step) = (self.n, self.batch, self.step.clone());
+        let mut end = 0;
+        for m in marker.captures_iter(&text) {
+            let stop = m.get(0).unwrap().end();
+            if let Some(p) = m.get(2) {
+                // 末尾可能只是一次 read 的边界，等行尾再采信。保留换行供下一条匹配。
+                if !matches!(text.as_bytes().get(stop), Some(b'\r' | b'\n')) {
+                    continue;
+                }
+                if let Some(s) = step.as_mut().filter(|s| s["phase"] == "send") {
+                    let pct = p.as_str().parse::<u64>().unwrap().min(99);
+                    if s["pct"].as_u64().is_none_or(|prev| pct > prev) {
+                        s["pct"] = json!(pct);
+                    }
+                }
+            } else if let Some(size) = m.get(1) {
+                let mb = size.as_str().parse::<f64>().unwrap();
+                if mb.is_finite() {
+                    batch += 1;
+                    step = Some(json!({"phase":"send","mb":mb,"batch":batch}));
+                }
+            } else {
+                n += 1;
+                step = Some(json!({"phase":"prep","n":n}));
+            }
+            end = stop;
+        }
+        let start = text.ceil_char_boundary(end.max(text.len().saturating_sub(128)));
+        Self {
+            n,
+            batch,
+            step,
+            tail: text[start..].to_owned(),
+        }
+    }
 }
 
 pub fn uploading(d: &Arc<Desk>) -> bool {
@@ -36,14 +114,14 @@ pub fn uploading(d: &Arc<Desk>) -> bool {
         .unwrap()
         .jobs
         .values()
-        .any(|job| matches!(job, Job::Running))
+        .any(|job| matches!(job, Job::Running(..)))
 }
 pub fn busy(d: &Arc<Desk>) -> bool {
     let s = d
         .online
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    s.checking || s.jobs.values().any(|job| matches!(job, Job::Running))
+    s.checking || s.jobs.values().any(|job| matches!(job, Job::Running(..)))
 }
 
 fn under(path: &str, folder: &str) -> bool {
@@ -63,11 +141,7 @@ pub fn jobs(d: &Arc<Desk>, folder: &str) -> V {
         .jobs
     {
         if under(path, folder) {
-            out[path] = match job {
-                Job::Running => json!({"state":"running","text":""}),
-                Job::Failed(text) => json!({"state":"failed","text":text}),
-                Job::Ok(version) => json!({"state":"ok","version":version,"text":""}),
-            };
+            out[path] = job.view();
         }
     }
     out
@@ -155,11 +229,11 @@ fn push_tail(text: &str) -> &str {
     text
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Action {
+#[derive(Clone, Copy)]
+enum Action<'a> {
     People,
     Sync,
-    Push,
+    Push(&'a Mutex<Progress>),
 }
 
 fn allow_push() -> Res<()> {
@@ -191,11 +265,12 @@ fn v2_bin() -> Res<String> {
 // 两路输出都要持续读，防止子进程写满 stderr 后卡住。
 fn capture(
     child: &mut Child,
-    action: Action,
+    action: Action<'_>,
     mut pipes: [io::PipeReader; 2],
     data: &mut [Vec<u8>; 2],
 ) -> io::Result<Option<ExitStatus>> {
-    let deadline = (action != Action::Push).then(|| Instant::now() + Duration::from_secs(20));
+    let deadline =
+        (!matches!(action, Action::Push(_))).then(|| Instant::now() + Duration::from_secs(20));
     let mut fds = pipes.each_ref().map(|p| libc::pollfd {
         fd: p.as_raw_fd(),
         events: libc::POLLIN,
@@ -246,7 +321,11 @@ fn capture(
             let out = &mut data[i];
             let before = out.len();
             out.extend_from_slice(&buf[..n]);
-            if action == Action::Push {
+            if let Action::Push(progress) = action {
+                let mut state = progress
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                *state = state.next(&buf[..n]);
                 // 最后 4000 个 UTF-16 码元最多占 12000 字节，按字符截断留到最后。
                 if out.len() > 16_000 {
                     out.drain(..out.len() - 16_000);
@@ -255,7 +334,7 @@ fn capture(
                 if out.len() > 8_000_000 {
                     return Err(io::Error::other("v2 输出过长"));
                 }
-                if action == Action::Sync && history(out, before) {
+                if matches!(action, Action::Sync) && history(out, before) {
                     return Ok(None);
                 }
             }
@@ -263,7 +342,7 @@ fn capture(
     }
 }
 
-fn invoke(dir: &Path, action: Action) -> Res<(bool, String)> {
+fn invoke(dir: &Path, action: Action<'_>) -> Res<(bool, String)> {
     if stopping() {
         return Err(bad(503, "正在退出"));
     }
@@ -273,7 +352,7 @@ fn invoke(dir: &Path, action: Action) -> Res<(bool, String)> {
     let arg = match action {
         Action::People => "people",
         Action::Sync => "sync",
-        Action::Push => {
+        Action::Push(_) => {
             allow_push()?;
             "push"
         }
@@ -281,7 +360,7 @@ fn invoke(dir: &Path, action: Action) -> Res<(bool, String)> {
     // people 按 stdout、stderr 顺序找链接，其他两个命令按写入顺序合并。
     let (stdout, writer) = io::pipe()?;
     let (stderr, err_writer) = io::pipe()?;
-    let error = if action == Action::People {
+    let error = if matches!(action, Action::People) {
         err_writer
     } else {
         drop(err_writer);
@@ -315,7 +394,7 @@ fn invoke(dir: &Path, action: Action) -> Res<(bool, String)> {
         output.extend(error);
     }
     let text = String::from_utf8_lossy(&output);
-    let text = if action == Action::Push {
+    let text = if matches!(action, Action::Push(_)) {
         push_tail(&text).to_owned()
     } else {
         text.into_owned()
@@ -493,7 +572,7 @@ pub fn check(d: &Arc<Desk>, p: &mut V) {
         || p["uploaded"] == true
         || find_tool("git").is_none()
         || find_tool("v2").is_none()
-        || matches!(s.jobs.get(&path), Some(Job::Running))
+        || matches!(s.jobs.get(&path), Some(Job::Running(..)))
     {
         return;
     }
@@ -552,8 +631,15 @@ fn review(d: &Arc<Desk>, path: &str) -> Res<V> {
     Ok(json!({"link":null}))
 }
 
-fn upload(d: &Arc<Desk>, path: &str, dir: &Path, version: String, branch: &str) -> Job {
-    let (ok, text) = match invoke(dir, Action::Push) {
+fn upload(
+    d: &Arc<Desk>,
+    path: &str,
+    dir: &Path,
+    version: String,
+    branch: &str,
+    progress: &Mutex<Progress>,
+) -> Job {
+    let (ok, text) = match invoke(dir, Action::Push(progress)) {
         Ok(pair) => pair,
         Err(e) => return Job::Failed(e.msg),
     };
@@ -577,7 +663,7 @@ fn push(d: &Arc<Desk>, expected: &V) -> Res<()> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .jobs
             .get(path),
-        Some(Job::Running)
+        Some(Job::Running(..))
     ) {
         return Ok(());
     }
@@ -605,17 +691,21 @@ fn push(d: &Arc<Desk>, expected: &V) -> Res<()> {
         .online
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if matches!(s.jobs.get(path), Some(Job::Running)) {
+    if matches!(s.jobs.get(path), Some(Job::Running(..))) {
         return Ok(());
     }
-    s.jobs.insert(path.into(), Job::Running);
+    let progress = Arc::new(Mutex::new(Progress::default()));
+    s.jobs
+        .insert(path.into(), Job::Running(now(), progress.clone()));
     let desk = Arc::clone(d);
     let key = path.to_owned();
     let start = thread::Builder::new()
         .name("v2-push".into())
         .spawn(move || {
-            let job = std::panic::catch_unwind(|| upload(&desk, &key, &dir, version, &branch))
-                .unwrap_or_else(|_| Job::Failed("上传中断".to_owned()));
+            let job = std::panic::catch_unwind(|| {
+                upload(&desk, &key, &dir, version, &branch, &progress)
+            })
+            .unwrap_or_else(|_| Job::Failed("上传中断".to_owned()));
             desk.online
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -661,6 +751,59 @@ mod tests {
     }
 
     #[test]
+    fn upload_progress_matches_node_at_every_split() {
+        let trace: Vec<(String, Option<V>)> =
+            serde_json::from_str(include_str!("../tests/upload-progress.json")).unwrap();
+        let at = 1797700000123;
+        let mut state = Progress::default();
+        for (chunk, step) in trace {
+            let mut expected = json!({"state":"running","text":"","at":at});
+            if let Some(step) = step {
+                expected["step"] = step;
+            }
+            let bytes = chunk.as_bytes();
+            for i in 0..=bytes.len() {
+                let next = state.next(&bytes[..i]).next(&bytes[i..]);
+                let job = Job::Running(at, Arc::new(Mutex::new(next)));
+                assert_eq!(job.view(), expected, "{chunk:?} split at {i}");
+            }
+            state = state.next(bytes);
+        }
+        assert_eq!(
+            Job::Ok("v7".into()).view(),
+            json!({"state":"ok","text":"","version":"v7"})
+        );
+        assert_eq!(
+            Job::Failed("err".into()).view(),
+            json!({"state":"failed","text":"err"})
+        );
+    }
+
+    #[test]
+    fn upload_capture_counts_before_truncating() {
+        // 直接写测试管道，不执行上传命令，不需要放宽 allow_push。
+        let (stdout, mut writer) = io::pipe().unwrap();
+        let (stderr, unused) = io::pipe().unwrap();
+        drop(unused);
+        let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
+        let feeder = thread::spawn(move || {
+            for _ in 0..2 {
+                writer.write_all(b"making a 1080p copy\r").unwrap();
+                writer.write_all(&vec![b'x'; 100_000]).unwrap();
+            }
+        });
+        let mut data = [vec![], vec![]];
+        let state = Mutex::new(Progress::default());
+        let result = capture(&mut child, Action::Push(&state), [stdout, stderr], &mut data);
+        feeder.join().unwrap();
+        assert!(result.unwrap().unwrap().success());
+        assert_eq!(data[0].len(), 16_000);
+        let progress = state.into_inner().unwrap();
+        assert!(progress.tail.len() <= 128);
+        assert_eq!(progress.step, Some(json!({"phase":"prep","n":2})));
+    }
+
+    #[test]
     fn push_uses_final_output_and_canonical_review_url() {
         let link = "https://v2.video/demo-a/_123";
         assert_eq!(review_link(&format!("see {link}?x=3")), Some(link));
@@ -678,7 +821,7 @@ pub fn folder_busy(d: &Desk, folder: &str) -> bool {
     s.checks.iter().any(|(k, x)| x.busy && under(k, folder))
         || s.jobs
             .iter()
-            .any(|(k, x)| matches!(x, Job::Running) && under(k, folder))
+            .any(|(k, x)| matches!(x, Job::Running(..)) && under(k, folder))
 }
 
 pub fn forget(d: &Desk, folder: &str) {

@@ -43,7 +43,10 @@ async function run(cmd){
   results.push(stable([p,r.status,x,await snapshot(data),await snapshot(trash),await snapshot(book)]))
   return x
  }
- await call('videos');await call('folder?name=样例');await call('video?id=a')
+ await call('videos');await call('folder?name=样例')
+ assert.deepEqual((await call('video?id=a')).jobs,{})
+ assert.equal((await call('push',{project:path.relative(root,project)})).error,'测试模式下不能上传')
+ assert.deepEqual((await call('video?id=a')).jobs,{})
  await call('title',{id:'a',title:'    测试  中文  '});await call('finish',{ids:['a'],finished:true})
  const u={id:'a',unit:'.'},notes=(action,p)=>call('raw',{...u,action,...p})
  const [f]=(await call('raw?id=a&unit=.')).files

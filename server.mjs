@@ -2,6 +2,7 @@
 // 真正的内容都在文件夹里（原片、剪辑工程），这里只负责扫描和显示。
 // videos.json 只记文件夹里看不出来的东西：标题、是不是做完了、审片链接。
 import { readHistory, highWater, reconcile, readRegular, checkPNG, HistoryError } from './cutable/history.mjs'
+import { uploadJob, uploadProgress } from './cutable/upload-progress.mjs'
 import http from 'node:http'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -439,6 +440,7 @@ function checkOnline(p) { // 知道这一版已经在线上就不再查；没传
 }
 const jobs = new Map() // 上传进度，只放内存
 async function push(rel, expected) {
+  if (process.env.DESK_BIN !== undefined || process.env.DESK_APP_DATA !== undefined) throw new Bad('测试模式下不能上传', 403)
   const dir = await projectDir(rel)
   if (jobs.get(rel)?.state === 'running') return
   const { version } = JSON.parse(await fsp.readFile(path.join(dir, '.v2/commit.json'), 'utf8').catch(() => '{}'))
@@ -446,11 +448,17 @@ async function push(rel, expected) {
   const branch = await branchOf(dir)
   if (expected.branch && (expected.branch !== branch || expected.version !== version)) throw new Bad('最新版本已变化，请重新确认上传', 409)
   if (!await gitBin()) throw new Bad('需要安装 Git',503)
+  if (jobs.get(rel)?.state === 'running') return
   const job = { state: 'running', text: '', at: Date.now() }
   jobs.set(rel, job)
-  const p = spawn('v2', ['push'], { cwd: dir, env: ENV, stdio: ['ignore', 'pipe', 'pipe'] })
+  // 与 Rust 一样，子进程写入时就合并两路，避免上一批的 stderr 百分比落到下一批 stdout 之后。
+  const p = spawn('/bin/sh', ['-c', 'exec v2 push 2>&1'], { cwd: dir, env: ENV, stdio: ['ignore', 'pipe', 'pipe'] })
   const add = b => { job.text = (job.text + b).slice(-4000) }
-  p.stdout.on('data', add); p.stderr.on('data', add)
+  p.stdout.setEncoding('utf8').on('data', chunk => {
+    job.progress = uploadProgress(job.progress, chunk)
+    add(chunk)
+  })
+  p.stderr.on('data', add)
   p.on('error', e => { job.state = 'failed'; job.text += e.message })
   p.on('close', async code => {
     const link = job.text.match(LINK)?.[0]
@@ -1642,7 +1650,7 @@ const api = {
     const s = await scan(v)
     await Promise.all(s.chapters.flatMap(c => c.projects).map(async p => { p.thumbRev = await thumbRev(p) }))
     const j = {}
-    for (const [k, x] of jobs) if (v.folder && (k + '/').startsWith(v.folder + '/')) j[k] = { state: x.state, version: x.version, text: x.state === 'failed' ? x.text : '' }
+    for (const [k, x] of jobs) if (v.folder && (k + '/').startsWith(v.folder + '/')) j[k] = uploadJob(x)
     return {
       id: v.id, title: displayTitle(v), mode:s.mode, folder: v.folder || null, review: v.review || null,
       chapterRev: await chapterRev(v,s), jobs: j, free: await free(), ...s, ...await handoffTools(),

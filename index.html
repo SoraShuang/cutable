@@ -294,7 +294,7 @@ main:has(>.desk.has-side){padding-bottom:20px} /* 右列正好到窗口底，下
 .side-mini .num{font-size:12px;font-weight:600;line-height:15px;color:var(--ink)}
 }
 /* 版本和工程操作 */
-.v2-tag{font-size:12.5px;color:var(--mute)}
+.v2-tag{font-size:12.5px;color:var(--mute);white-space:nowrap}
 .v2-ic{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:9px;background:none;color:var(--mute);transition:background .15s,color .15s}
 .v2-ic:hover{background:var(--soft);color:var(--ink)}.v2-ic .ic{width:16px;height:16px}
 .ch-bar{display:flex;align-items:center;gap:8px;min-width:0}
@@ -2309,18 +2309,58 @@ function historyCard(p, back) {
       : h('p.small.mute', null, '还没有版本'))
 }
 
+const jobMb = mb => mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : Math.max(1, Math.round(mb)) + ' MB'
+const jobElapsed = ms => {
+  const s = Math.max(0, Math.floor((Date.now() - ms) / 1000))
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`
+}
+function uploadText(job) {
+  const st = job?.step
+  if (!st || typeof st !== 'object') return '正在上传…'
+  if (st.phase === 'prep') return Number.isFinite(st.n) && st.n >= 2 ? `正在压缩第 ${Math.floor(st.n)} 个…` : '正在压缩…'
+  if (st.phase === 'send') {
+    const batch = Number.isFinite(st.batch) && st.batch >= 2 ? `第 ${Math.floor(st.batch)} 批 ` : ''
+    if (Number.isFinite(st.pct)) return `正在上传${batch}${batch ? '' : ' '}${Math.max(0, Math.min(99, Math.round(st.pct)))}%`
+    if (Number.isFinite(st.mb) && st.mb > 0) return `正在上传${batch}${batch ? '' : ' '}${jobMb(st.mb)}…`
+    return batch ? `正在上传${batch.trim()}…` : '正在上传…'
+  }
+  return '正在上传…'
+}
+function uploadTitle(job) {
+  const parts = [], st = job?.step
+  if (Number.isFinite(st?.mb) && st.mb > 0) parts.push('共 ' + jobMb(st.mb))
+  if (Number.isFinite(job?.at) && job.at > 0) parts.push('已用 ' + jobElapsed(job.at))
+  return parts.join(' · ')
+}
+const actSig = (d, p) => {
+  const job = d.jobs?.[p.path]
+  return JSON.stringify([p.path, p.version, p.uploaded, p.unsaved, p.online, p.pushed, p.branch, p.checkFailed, p.url, toolMissing('v2'),
+    job?.state === 'running' ? 'running' : job?.state === 'failed' ? ['failed', job.text] : null])
+}
+function syncUploadTag(d) {
+  const row = $('.act-row[data-job]')
+  if (!row || !d?.jobs) return
+  const tag = row.querySelector('.v2-tag'), job = d.jobs[row.dataset.job]
+  if (!tag || job?.state !== 'running') return
+  const text = uploadText(job), tip = uploadTitle(job)
+  if (tag.textContent !== text) tag.textContent = text
+  if (tip) { if (tag.title !== tip) tag.title = tip }
+  else if (tag.hasAttribute('title')) tag.removeAttribute('title')
+}
 function operations(d, p, pick) {
-  const job = d.jobs[p.path], running = job?.state === 'running'
+  const job = d.jobs?.[p.path], running = job?.state === 'running'
   const need = !p.uploaded && p.version && (!p.online || p.pushed || p.branch !== 'main')
   const info = !p.uploaded && job?.state === 'failed'
     ? h('button.warn', {type:'button', onclick:() => ask('上传失败', [h('pre', null, job.text || '没有输出')], '知道了')}, '上传失败 · 查看详情')
-    : running ? '正在上传…'
+    : running ? uploadText(job)
     : p.unsaved ? h('span.warn', null, '有成片未存版本')
     : p.uploaded ? h('span.ok-tag', null, ic('check'), vnum(p.pushed) + Number(p.pushed.endsWith('+')) > vnum(p.version) ? '线上有更新的版本' : '已上传')
     : p.online && p.pushed ? '线上 ' + V(p.pushed)
     : p.checkFailed ? '没连上 V2 Video'
     : toolMissing('v2') ? (setupSupported ? h('button.link', { type: 'button', 'data-app-missing': 'v2-act', onclick: openSettings }, '未找到 v2 · 去设置') : h('span.mute', { 'data-app-missing': 'v2-act' }, '未找到 v2')) : ''
-  return h('div.act-row', null, pick, h('span.v2-tag', null, info), h('span.grow'),
+  const tag = h('span.v2-tag.num', running ? { title: uploadTitle(job) || null } : null, info)
+  return h('div.act-row', { 'data-job': p.path, 'data-act-key': actSig(d, p) }, pick, tag, h('span.grow'),
     p.url && h('a.v2-ic', { ...out(p.url), title:'去 V2 Video', 'aria-label':'去 V2 Video' }, ic('external-link')),
     h('button.v2-ic', { type:'button', title:'在访达显示', 'aria-label':'在访达显示', onclick:reveal(p.final?.path || p.path) }, ic('folder')),
     need && h('button.btn.hot', {disabled:running || toolMissing('v2'), title:'上传 ' + V(p.version) + ' 到 V2 Video', onclick:attempt(() => confirmPush(p))},
@@ -2586,7 +2626,8 @@ async function copy(text, btn) {
 
 // ---------- 换页和刷新 ----------
 let list, one, last = '', sig = '', late = false, seq = 0, loading = 0
-const sign = d => JSON.stringify({ ...d, videos: d.videos && [...d.videos].sort((a, b) => a.id < b.id ? -1 : 1), free: Math.round(d.free / 1e9) }) // 记录的先后不影响画面，不算变了
+const stableJobs = jobs => jobs && Object.fromEntries(Object.entries(jobs).map(([k, j]) => [k, j?.state === 'running' ? { state: 'running' } : j]))
+const sign = d => JSON.stringify({ ...d, jobs: stableJobs(d.jobs), videos: d.videos && [...d.videos].sort((a, b) => a.id < b.id ? -1 : 1), free: Math.round(d.free / 1e9) }) // 记录的先后和上传进度数字不影响整页重画
 function parseHash(raw) {
   const [hash, search] = (raw || '').split('?')
   const p = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x) } catch { return x } })
@@ -2603,16 +2644,23 @@ function paint(force, fresh, same) {
   // 正在换页、正在播、正在填表、菜单开着时不打断，等停下来再换
   if (!force && (moving || busy() || $('.desk[data-slide]'))) {
     late = true
-    const card = $('.ver-col')
-    if (card && one && !moving && !chapterDrag && !$('.desk[data-slide]')) {
+    if (one && !moving && !chapterDrag && !$('.desk[data-slide]')) {
       const c = one.chapters.find(x => x.name === one.activeChapter)
       const p = c?.projects.find(x => x.path === c.use)
-      if (Player.catalog(p)) {
+      const card = $('.ver-col')
+      if (card && Player.catalog(p)) {
         const row = card.querySelector('.v2-list'), next = historyCard(p)
         const pos = [row.scrollLeft, row.scrollTop]
         card.replaceWith(next)
         next.querySelector('.v2-list').scrollTo(...pos)
         applyVer(false)
+      }
+      // 按这一行自己的工程找：这一章传完后，默认章节会换到下一章，但眼前放着的还是这一章
+      const row = $('.act-row[data-job]'), rp = row && one.chapters.flatMap(x => x.projects).find(x => x.path === row.dataset.job)
+      if (rp) {
+        const key = actSig(one, rp)
+        if (row.dataset.actKey === key) syncUploadTag(one)
+        else if (!row.contains(document.activeElement)) row.replaceWith(operations(one, rp, row.querySelector('select')))
       }
     }
     return
@@ -2723,6 +2771,8 @@ async function refresh(force, pickedProject = false) {
     put()
     const s = sign(d)
     if (force || s !== sig || late) { sig = s; paint(pickedProject) }
+    else syncUploadTag(d)
+    scheduleRefresh()
   } catch (e) {
     if (my !== seq) return
     if (e.code === 503 && appState) return
@@ -2776,6 +2826,7 @@ async function visit() {
     await swap(() => { if (my === seq) paint(true, true, same) }, same)
     if (my !== seq) return
     last = key
+    scheduleRefresh()
     if (ready) refresh()
   } catch (e) {
     if (my !== seq) return
@@ -3484,7 +3535,17 @@ Promise.all([
   fetch('/icons.svg').then(r => r.text()).then(t => { icons.innerHTML = t; document.body.append(icons) }).catch(() => {}),
   probeApp(),
 ]).then(visit)
-setInterval(() => { if (!document.hidden) refresh() }, 5000)
+let pollTimer = null
+const jobRunning = () => route().page === 'desk' && !!route().id && one?.id === route().id && Object.values(one.jobs || {}).some(j => j?.state === 'running')
+function scheduleRefresh() {
+  clearTimeout(pollTimer)
+  pollTimer = setTimeout(async () => {
+    pollTimer = null
+    try { if (!document.hidden) await refresh() }
+    finally { if (!pollTimer) scheduleRefresh() } // 这一次出了错也接着问
+  }, jobRunning() ? 2000 : 5000)
+}
+scheduleRefresh()
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
 </script>
 </body>

@@ -6,6 +6,30 @@ import net from 'node:net'
 import { once } from 'node:events'
 import { createHash } from 'node:crypto'
 import { spawn, execFileSync } from 'node:child_process'
+import { uploadJob, uploadProgress } from './cutable/upload-progress.mjs'
+
+// 和 Rust 单测共用一份 v2 输出，覆盖每一种二段切法。无需启动 v2。
+{
+  const trace = JSON.parse(await fs.readFile(path.join(import.meta.dirname,'cutable/tests/upload-progress.json')))
+  const at = 1797700000123, running = {state:'running',text:'',at}
+  let progress
+  for (const [chunk, step] of trace) {
+    const expected = step ? {...running,step} : running
+    for (let i=0;i<=chunk.length;i++) {
+      const part = uploadProgress(progress,chunk.slice(0,i))
+      const next = uploadProgress(part,chunk.slice(i))
+      assert.deepEqual(uploadJob({...running,progress:next}),expected)
+    }
+    progress = uploadProgress(progress,chunk)
+  }
+  const long = 'making a 1080p copy\n'+'x'.repeat(100000)+'\rmaking a 1080p copy\n'+'x'.repeat(20000)
+  progress = uploadProgress(undefined,long)
+  assert.ok(progress.tail.length<=128)
+  assert.deepEqual(progress.step,{phase:'prep',n:2})
+  assert.deepEqual(uploadJob({state:'ok',at,progress,version:'v7'}),{state:'ok',text:'',version:'v7'})
+  assert.deepEqual(uploadJob({state:'failed',at,progress,text:'err'}),{state:'failed',text:'err'})
+  console.log('通过：上传阶段、跨块、百分比、批次、长日志和结束状态')
+}
 
 const tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'desk-test-')))
 const root = path.join(tmp, 'root'), data = path.join(tmp, 'videos.json'), trash = path.join(tmp, '已删除.json')
@@ -77,6 +101,10 @@ try {
     assert.equal(r.status,404)
   }
   const handoff = await get('video?id=c')
+  assert.deepEqual(handoff.jobs,{})
+  const blocked = await fetch(base+'/api/push',{method:'POST',headers:{origin:base},body:JSON.stringify({project:'12-01/完整版'})})
+  assert.equal(blocked.status,403)
+  assert.deepEqual((await get('video?id=c')).jobs,{})
   assert.equal(handoff.canThumb,true)
   assert.equal(handoff.skillPath,null)
   assert.equal(handoff.trashAvailable,false)

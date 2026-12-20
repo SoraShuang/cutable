@@ -1,0 +1,14 @@
+[
+  ["startup\r  20%\nwarning: no 1080p copy for slower connections, so the site plays the full-size render: ffmpeg\n", null],
+  ["making a 1080p copy for slower connections (a few minutes for a long render)\r", {"phase":"prep","n":1}],
+  ["  30%\nother output\nmaking a 1080p copy\r\nmaking a 1080p copy", {"phase":"prep","n":3}],
+  ["\nother output\nuploading 7 file(s), 4150.2 MB", {"phase":"send","mb":4150.2,"batch":1}],
+  ["\n  10% invalid\nwarning: 80%\n101%\r-5%\r0.5%\n  10%", {"phase":"send","mb":4150.2,"batch":1}],
+  ["\r", {"phase":"send","mb":4150.2,"batch":1,"pct":10}],
+  ["  20%\r\n  30%\nwarning: test\n  40%\n  30%\n", {"phase":"send","mb":4150.2,"batch":1,"pct":40}],
+  ["  100%\n", {"phase":"send","mb":4150.2,"batch":1,"pct":99}],
+  ["uploading 1 file(s), 8.0 MB\r", {"phase":"send","mb":8.0,"batch":2}],
+  ["  60%\n", {"phase":"send","mb":8.0,"batch":2,"pct":60}],
+  ["making a 1080p copy\n  90%\n", {"phase":"prep","n":4}],
+  ["uploading 2 files, 2.5 MB\r  10%\r  20%\ruploading 1 file(s), 0.0 MB\n", {"phase":"send","mb":0.0,"batch":4}]
+]
