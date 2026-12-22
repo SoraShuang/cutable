@@ -289,6 +289,28 @@ try {
   await checkPlayer(1000)
   console.log('设置重新检测、最小窗口、深色、原片拖动、全屏通过')
 
+  // ⌘+ 不按 Shift 时系统收到的是 ⌘=，两种都要接住。红绿灯不放大，标题要一直让开它。
+  await drive({size:[780,560]})
+  await wait('innerWidth===780')
+  for (const [key,shift,zoom] of [['=',false,1.1],['+',true,1.25],['=',false,1.5],['-',false,1.25],['0',false,1],['-',false,.9],['0',false,1],['=',false,1.1],['=',false,1.25],['=',false,1.5]]) {
+    assert.deepEqual(await drive({key,shift}), {hit:true})
+    await wait(`Math.abs(innerWidth-780/${zoom})<1.5`)
+    assert.equal(JSON.parse(fs.readFileSync(home+'/support/zoom.json')).zoom, zoom)
+    const left = await js(`document.querySelector('.bar .title').getBoundingClientRect().left*${zoom}`)
+    assert.ok(left > 77 && left < 83, '标题位置 '+left)
+  }
+  // WebKit 放大后会算错 @container 的 px，控制条因此挤出去过。
+  assert.deepEqual(await js(`
+    const row = document.querySelector('.raw-player .p-row').getBoundingClientRect()
+    return [...document.querySelectorAll('.raw-player .p-row button')].filter(el => {
+      const r = el.getBoundingClientRect()
+      return r.width && (r.right > row.right || r.bottom > row.bottom)
+    }).map(el => el.title)
+  `), [])
+  await drive({key:'0'})
+  await wait('innerWidth===780')
+  console.log('放大、缩小、还原和记住大小通过')
+
   // 走实际的菜单、拖动、预检和撤销路径。废纸篓替身只接受这一份假工程。
   await drive({size:[1280,820]})
   await wait('innerWidth===1280')

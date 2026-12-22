@@ -11,6 +11,8 @@ extern "C" {
     fn show_initial_window(view: *mut libc::c_void, loaded: bool) -> bool;
     fn confirm_stop(installing: bool) -> bool;
     fn pick_folder() -> *mut libc::c_char;
+    fn align_buttons(view: *mut libc::c_void, zoom: f64);
+    fn accept_plain_plus();
 }
 
 pub fn folder(window: &WebviewWindow) -> Res<Option<PathBuf>> {
@@ -43,7 +45,52 @@ pub fn settings(w: &WebviewWindow) {
     send(w, "settings", &json!({}))
 }
 
-// 真实拖放和测试驱动共享预览、凭据和事件。WKWebView 返回窗口点，与 CSS 像素一致。
+// 档位和浏览器一样。大小存在应用数据目录，下次打开沿用，不随素材库切换。
+const ZOOMS: [f64; 10] = [0.67, 0.75, 0.8, 0.9, 1., 1.1, 1.25, 1.5, 1.75, 2.];
+fn zoom_file() -> PathBuf {
+    library::support().join("zoom.json")
+}
+fn saved_zoom() -> f64 {
+    read_json(&zoom_file())
+        .ok()
+        .and_then(|v| v["zoom"].as_f64())
+        .filter(|z| ZOOMS.contains(z))
+        .unwrap_or(1.)
+}
+fn apply_zoom(w: &WebviewWindow, zoom: f64) {
+    // 顶栏标题要给红绿灯留位，红绿灯不随页面缩放，所以页面得知道倍数。
+    let _ = w.eval(format!(
+        "document.documentElement.style.setProperty('--zoom',{zoom})"
+    ));
+    let _ = w.set_zoom(zoom);
+    let _ = w.with_webview(move |v| unsafe { align_buttons(v.inner().cast(), zoom) });
+}
+pub fn zoom(app: &App, item: &str) -> bool {
+    let Some(w) = app.window.get() else {
+        return false;
+    };
+    let mut zoom = app
+        .zoom
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let next = match item {
+        "zoom-in" => ZOOMS.into_iter().find(|z| *z > *zoom),
+        "zoom-out" => ZOOMS.into_iter().rev().find(|z| *z < *zoom),
+        "zoom-reset" => Some(1.),
+        _ => return false,
+    };
+    if let Some(next) = next.filter(|z| *z != *zoom) {
+        *zoom = next;
+        apply_zoom(w, next);
+        let _ = fs::create_dir_all(library::support());
+        if let Err(e) = save(&zoom_file(), &json!({"zoom":next})) {
+            eprintln!("没记住界面大小：{e}")
+        }
+    }
+    true
+}
+
+// 真实拖放和测试驱动共享预览、凭据和事件。WKWebView 返回窗口点，除以缩放倍数才是 CSS 像素。
 pub fn drag_event(app: &App, drag: &DragDropEvent) -> Res<V> {
     let mut preview = app.drag_preview.lock().unwrap();
     let mut ticket = String::new();
@@ -63,8 +110,12 @@ pub fn drag_event(app: &App, drag: &DragDropEvent) -> Res<V> {
         DragDropEvent::Leave => ("leave", 0., 0.),
         _ => return Err(bad(400, "未知的拖放事件")),
     };
+    let zoom = *app
+        .zoom
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let detail = json!({
-        "phase":phase, "ticket":ticket, "x":x, "y":y,
+        "phase":phase, "ticket":ticket, "x":x/zoom, "y":y/zoom,
         "move":preview.1, "items":preview.0
     });
     if matches!(phase, "drop" | "leave") {
@@ -150,6 +201,8 @@ fn reveal(w: &WebviewWindow, once: Arc<Once>, loaded: bool, start: Instant) {
 
 pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
     let state = app.clone();
+    let menu_app = app.clone();
+    *app.zoom.lock().unwrap() = saved_zoom();
     let tauri = tauri::Builder::default()
         .activate_ignoring_other_apps(false)
         .menu(|handle| {
@@ -162,10 +215,23 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
                 )?;
                 first.insert(&PredefinedMenuItem::separator(handle)?, 3)?;
             }
+            for item in menu.items()? {
+                if let MenuItemKind::Submenu(view) = item {
+                    if view.text()? == "View" {
+                        let add = |id, text, key| MenuItem::with_id(handle, id, text, true, Some(key));
+                        view.prepend_items(&[
+                            &add("zoom-in", "放大", "Cmd+NumpadAdd")?,
+                            &add("zoom-out", "缩小", "Cmd+-")?,
+                            &add("zoom-reset", "实际大小", "Cmd+0")?,
+                            &PredefinedMenuItem::separator(handle)?,
+                        ])?;
+                    }
+                }
+            }
             Ok(menu)
         })
-        .on_menu_event(|handle, event| {
-            if event.id().as_ref() == "settings" {
+        .on_menu_event(move |handle, event| {
+            if !zoom(&menu_app, event.id().as_ref()) && event.id().as_ref() == "settings" {
                 if let Some(w) = handle.get_webview_window("main") {
                     settings(&w)
                 }
@@ -179,6 +245,7 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
             let initial = tauri::LogicalSize::new(1280., 820.);
             let once = Arc::new(Once::new());
             let ready = once.clone();
+            let loaded = state.clone();
             let mut builder = WebviewWindowBuilder::new(tauri, "main", url)
                 .title("CuTable")
                 .visible(false)
@@ -208,6 +275,8 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
                     {
                         return;
                     }
+                    // 换库会重新加载页面。首次加载时赶在显示窗口之前。
+                    apply_zoom(&window, *loaded.zoom.lock().unwrap());
                     if is_test() {
                         eprintln!("CuTable loaded {}ms", start.elapsed().as_millis());
                         if !ready.is_completed() && env::var_os("DESK_TEST_SKIP_READY").is_some() {
@@ -225,7 +294,11 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
                 w.set_size(initial)?;
             }
             state.window.set(w.clone()).ok();
-            w.with_webview(|v| unsafe { enable_fullscreen(v.inner().cast()) })?;
+            apply_zoom(&w, *state.zoom.lock().unwrap());
+            w.with_webview(|v| unsafe {
+                enable_fullscreen(v.inner().cast());
+                accept_plain_plus()
+            })?;
             driver::prepare_window(&w)?;
             let fallback = w.clone();
             thread::spawn(move || {

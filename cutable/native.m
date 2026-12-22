@@ -20,6 +20,50 @@ bool show_initial_window(void *webview, bool loaded) {
     return false;
 }
 
+// 页面放大后顶栏跟着变高，红绿灯要一直对着顶栏中线（页面第 38 像素）。
+// 改窗口大小、退出全屏时，AppKit 先复原标题栏并排好按钮，Tao 再把它拉到 100% 的高度（按钮高加 40）。
+// 只在 Tao 拉完后接着调整，早了会打乱 AppKit 排按钮。
+// 视频全屏时网页在另一个窗口里，所以主窗口只在启动时认一次。
+void align_buttons(void *webview, double zoom) {
+    static CGFloat base, extra;
+    static NSWindow *window;
+    static NSView *bar;
+    extra = 38 * (zoom - 1);
+    void (^place)(void) = ^{
+        if (!bar || (window.styleMask & NSWindowStyleMaskFullScreen)) return;
+        NSRect rect = bar.frame;
+        rect.size.height = base + extra;
+        rect.origin.y = NSHeight(window.frame) - rect.size.height;
+        bar.frame = rect;
+    };
+    if (!bar) {
+        window = ((__bridge WKWebView *)webview).window;
+        NSButton *close = [window standardWindowButton:NSWindowCloseButton];
+        bar = close.superview.superview;
+        base = NSHeight(close.frame) + 40;
+        bar.postsFrameChangedNotifications = YES;
+        [NSNotificationCenter.defaultCenter addObserverForName:NSViewFrameDidChangeNotification
+            object:bar queue:nil usingBlock:^(NSNotification *note) {
+                if (extra && NSHeight(bar.frame) == base) place();
+            }];
+    }
+    place();
+}
+
+// 大家按 ⌘+ 时多半不按 Shift，系统收到的是 ⌘=。菜单里只显示 ⌘+，另放一个看不见的同样接住。
+void accept_plain_plus(void) {
+    for (NSMenuItem *top in NSApp.mainMenu.itemArray) {
+        for (NSMenuItem *item in top.submenu.itemArray.copy) {
+            if (![item.keyEquivalent isEqualToString:@"+"]) continue;
+            NSMenuItem *twin = [[NSMenuItem alloc] initWithTitle:item.title action:item.action keyEquivalent:@"="];
+            twin.target = item.target;
+            twin.hidden = YES;
+            twin.allowsKeyEquivalentWhenHidden = YES;
+            [top.submenu insertItem:twin atIndex:[top.submenu indexOfItem:item] + 1];
+        }
+    }
+}
+
 char *pick_folder(void) {
     @autoreleasepool {
         NSOpenPanel *panel = [NSOpenPanel openPanel];
@@ -76,6 +120,17 @@ void driver_front(void *webview) {
     if (window.miniaturized) [window deminiaturize:nil];
     [window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+}
+
+// 直接把组合键交给本应用的菜单栏，返回有没有菜单项接住。
+bool driver_key(const char *key, bool shift) {
+    NSString *text = [NSString stringWithUTF8String:key];
+    NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+        modifierFlags:NSEventModifierFlagCommand | (shift ? NSEventModifierFlagShift : 0)
+        timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:0 context:nil
+        characters:text charactersIgnoringModifiers:text isARepeat:NO
+        keyCode:[@{@"=":@24, @"+":@24, @"-":@27, @"0":@29}[text] unsignedShortValue]];
+    return [NSApp.mainMenu performKeyEquivalent:event];
 }
 
 // 只检查语法，不执行。表达式自动取值，多条语句可显式 return。避免出错重试时点击两次。
