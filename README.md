@@ -54,7 +54,7 @@
 - `kit.js`、`music.js`：素材库的图形页、音乐页。
 - `player.js` 负责按版本播放、改动定位和评论。评论保存在剪辑工程的 `.v2/comments/`，Agent 用 `v2 comments` 就能看到，存版本时加 `--resolves c1` 标记改好。为防止同一份成片连续保存后评论跟错版本，工作台只给新写的未存评论在 `~/Library/Caches/视频工作台/未存评论/` 缓存成片哈希和当时的最新版本号，按此认出第一次存下该成片的版本。只看片时不会回写评论文件。
 - `icons.svg`：手绘图标，来自 [Looseleaf](https://github.com/kevintngo/looseleaf)（MIT 协议）。音量、全屏、退和进 10 秒、待上传这几个是照它的笔触自己画的。
-- `logo/`：logo 原稿。`t3-icon-b.png` 是美术组定的木头工作台，T3 Code 的项目图标也用它；`mark.png` 是把它抠掉底板的小图，右上角和标签页用。`icon.svg`、`icon-1024.png` 是上一版的托盘图标。`logo/models/{gpt,claude,gemini}.svg` 为浅深通用的模型图标。
+- `logo/`：logo 原稿。`t3-icon-b.png` 是美术组定的木头工作台，T3 Code 的项目图标也用它；`mark.png` 是把它抠掉底板的小图，网页版的右上角和标签页用，CuTable 右上角用 `logo/cutable-icon/mark.png`。`icon.svg`、`icon-1024.png` 是上一版的托盘图标。`logo/models/{gpt,claude,gemini}.svg` 为浅深通用的模型图标。
 - `test-server.mjs`：改完 `server.mjs` 跑一遍 `node test-server.mjs`，只用临时文件夹和假数据，不碰真素材。
 - `videos.json` 保存标题、文件夹、工程选择、V2 Video 链接、线上版本和完成状态。旧的 `outlineFile`、`headings` 和 `outline` 字段原样保留，工作台不读取这些字段。原有 `#/视频编号/大纲` 链接会打开这支视频的默认页。
 - `已删除.json`：从视频库拿掉的卡片留个底，网页上不显示，要找回就跟 Agent 说。`ino` 是当时那个文件夹的系统编号，文件夹还是同一个就不再显示。

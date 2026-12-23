@@ -2562,6 +2562,7 @@ function handoffText(info, brief, notes, d) {
     notes.length && '时间从各自原片开头算，原片只读，不把这些评论传给 --resolves。',
     '可以请子 Agent 只读分析。只有主 Agent 能改剪辑、渲染和存版本。',
     '每次完整渲完，先用 v2 save 存一版，检查通过再给我看。',
+    notes.length && '存版时 --prompt 和说明里只写一句总结，不要放上面的评论原文。评论只留在这台电脑上，存进版本的文字上传时会一起带走。',
   ].filter(Boolean).join('\n')
 }
 async function handoff(d,c) {
