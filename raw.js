@@ -15,9 +15,11 @@ const Raw = (() => {
   function missing(d,c) {
     const lost = c.rawInfo.notes.filter(n => n.missing)
     if (!lost.length) return null
-    return h('details.lost',null,h('summary',null,'原片未找到 · '+lost.length),lost.map(n =>
-      h('div',null,h('div.row',null,h('small.mute.grow',null,n.file+' · '+rawTime(n.at)),
-        h('button.btn.icon',{title:'删除',onclick:attempt(()=>remove(d,c,n))},ic('trash'))),h('p',null,n.text))))
+    return h('details.raw-miss', null, h('summary', null, '原片未找到（' + lost.length + '）'),
+      h('div.n-scroll', { style: 'padding:0' }, h('ol', null, lost.map(n => h('li', null,
+        h('div.n-top', null, h('span.n-at.num', null, rawTime(n.at)), h('span.n-ver', null, n.file), h('span.grow'),
+          h('div.n-tools', { style: 'opacity:1' }, h('button.bad', { type: 'button', title: '删除', onclick: attempt(() => remove(d, c, n)) }, ic('trash')))),
+        h('p', null, n.text))))))
   }
 
   function make(d,c,f,key) {
@@ -47,9 +49,9 @@ const Raw = (() => {
     const closeBtn = sbtn('x','收起 (Esc)',() => close(),'.s-close')
     const go = h('button.s-go',{type:'button',title:'发送 (Enter)','aria-label':'发送',onclick:send},sendIcon())
     dockBtn.hidden = closeBtn.hidden = audioOnly
-    const body = h('div.s-in',null,
-      h('div.s-top',null,box,closeBtn),
-      h('div.s-bot',null,h('span.s-time-grp.num',null,chip),h('span.grow'),dockBtn,go))
+    const body = h('div.s-in', null,
+      h('div.s-top', null, box),
+      h('div.s-bot', null, h('span.s-time-grp.num', null, ic('message-circle'), chip), !audioOnly && h('i.vr'), dockBtn, h('span.grow'), closeBtn, go))
     const say = h('div.p-say',{hidden:!audioOnly,onclick:e => e.stopPropagation(),onpointerdown:e => e.stopPropagation()},body)
     const vol = h('input',{type:'range',min:0,max:1,step:.05,'aria-label':'音量'})
     const mute = btn('volume-2','静音',() => { video.muted = !video.muted; if (!video.muted && !video.volume) video.volume=.5 })
@@ -70,11 +72,11 @@ const Raw = (() => {
       toggle()
     }
     const media = h('div.p-media',{onclick:onMediaClick},video,audioOnly && ic('music'))
-    const stage = h('div.p-box.bars',null,media,cap,say)
+    const stage = h('div.p-box',null,media,cap,say)
     const morph = audioOnly ? null : capMorph({ stage, cap, say, body })
-    const root = h('section.player.raw-player',{'data-keep':'raw-'+id,'aria-label':'原片'},stage,bar)
-    const scroll = h('div.n-scroll',{'data-scroll':true})
-    const panel = h('div.n-list.panel',{'data-keep':'raw-notes-'+id},scroll)
+    const root = h('section.player.raw-player' + (audioOnly ? '.audio-only' : ''), { 'data-keep': 'raw-' + id, 'aria-label': '原片' }, stage, bar)
+    const scroll = h('div.n-scroll', { 'data-scroll': true })
+    const panel = h('div.n-list', { 'data-keep': 'raw-notes-' + id }, scroll)
     const duration = () => Number.isFinite(video.duration) ? video.duration : 0
     const second = () => Math.floor(video.currentTime)
     let draft = drafts.get(key) || {text:'',at:0}
@@ -158,6 +160,7 @@ const Raw = (() => {
     video.ondurationchange = () => {tick(); markers()}
     video.onloadedmetadata = () => {
       // 只预载元数据时，WebKit 要定位一次才会解出开头的画面。
+      if (video.videoWidth && video.videoHeight) stage.classList.toggle('bars', Math.abs(video.videoWidth / video.videoHeight - 16 / 9) > .02)
       box.disabled = false
       if (draft.text || video.readyState === 1) seek(draft.text ? draft.at : 0)
       syncOverlay(); tick()
@@ -297,11 +300,15 @@ const Raw = (() => {
         markers()
       }
       const count = notes.length
-      return h('aside.side-col.raw-side',{'data-tab':'raw','data-ck':key},
-        h('div.side-head',null,h('h3.grow',null,'原片评论 ',h('span.raw-count.num',null,count)),
-          h('button.side-toggle',{onclick:toggleSide},ic('panel-right'))),
-        h('div.side-mini',{'aria-label':'原片评论数'},h('span.side-stat',{title:'原片评论'},ic('message-circle'),h('span.num',null,count))),
-        h('div.side-body',null,h('div.side-pane',{'data-pane':'raw'},panel.isConnected ? placeholder(panel) : panel)))
+      const topside = h('div.topside.row', null,
+        h('h3', null, '原片评论'),
+        count > 0 && h('span.count.blue.num', null, String(count)),
+        h('span.grow'),
+        h('button.icon.side-toggle', { type: 'button', onclick: toggleSide }, ic('panel-right')))
+      const sideCol = h('aside.inspector.side-col.raw-side', { 'data-tab': 'raw', 'data-ck': key },
+        h('div.side-mini', { 'aria-label': '原片评论数' }, h('span.side-stat', { title: '原片评论' }, ic('message-circle'), count > 0 && h('span.count.blue.num', null, String(count)))),
+        h('div.side-body', null, h('div.side-pane', { 'data-pane': 'raw' }, panel.isConnected ? placeholder(panel) : panel)))
+      return [topside, sideCol]
     }
     syncOverlay(true); tick(); volume()
     const clear = () => { draft = {text:'',at:0}; box.value = ''; tick() }
@@ -319,10 +326,11 @@ const Raw = (() => {
     }
   })
   return {
-    mount(d,c,f,p,choose) {
-      const key = JSON.stringify([d.id,c.name,f.path,f.fileId,f.size,f.mtimeMs])
-      if (!current?.root.isConnected || current.key!==key) current = make(d,c,f,key)
-      return [current.root.isConnected ? placeholder(current.root) : current.root,current.sync(c,p,choose)]
+    mount(d, c, f, p, choose) {
+      const key = JSON.stringify([d.id, c.name, f.path, f.fileId, f.size, f.mtimeMs])
+      if (!current?.root.isConnected || current.key !== key) current = make(d, c, f, key)
+      const [topside, sideCol] = current.sync(c, p, choose)
+      return [current.root.isConnected ? placeholder(current.root) : current.root, topside, sideCol]
     },
     play:()=>current?.play(),
     busy:()=>current?.root.isConnected && current.busy(),

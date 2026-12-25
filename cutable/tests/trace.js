@@ -41,19 +41,25 @@
     const s = getComputedStyle(root, '::view-transition-' + part)
     return s.visibility === 'hidden' || s.display === 'none' ? 0 : Math.round(+s.opacity*1000)/1000
   }
+  // 页面给顶栏、正文起了过渡名就看那一层，没起就跟着整页一起淡入淡出。
+  function layer(el) {
+    const name = el && getComputedStyle(el).viewTransitionName
+    return name && name !== 'none' ? name : 'root'
+  }
   let request
   function frame() {
     const main = document.querySelector('main'), bar = document.querySelector('.bar')
-    const page = main?.querySelector('.grid') ? 'lib' : main?.querySelector('a.clip') ? 'chapters'
+    const page = main?.querySelector('.libgrid') ? 'lib' : main?.querySelector('a.clip') ? 'chapters'
       : main?.querySelector('.raw-player') ? 'raw' : main?.querySelector('.v2-list') ? 'cut' : 'other'
     const vt = root.matches(':active-view-transition')
     if (!vt) active.clear()
+    const top = layer(bar), body = layer(main)
     data.frames.push({
-      ms:now(), hash:location.hash, page, title:bar?.querySelector('button.switch span')?.textContent || '',
+      ms:now(), hash:location.hash, page, title:bar?.querySelector('.name span')?.textContent || '',
       visible:document.visibilityState, focus:document.hasFocus(), bar:visible(bar), main:visible(main),
-      content:visible(main?.querySelector('.grid, .player, .blank, .screen')),
+      content:visible(main?.querySelector('.libgrid, .player, .blank, .screen')),
       vt, count:active.size, duration:Math.round(Math.max(0,...active.values())),
-      layers:vt ? {bar:alpha('new(bar)'), old:alpha('old(page)'), next:alpha('new(page)')} : null
+      layers:vt ? {bar:Math.max(alpha(`old(${top})`),alpha(`new(${top})`)), old:alpha(`old(${body})`), next:alpha(`new(${body})`)} : null
     })
     if (data.frames.length < 2400 && now() < 30000) request=requestAnimationFrame(frame)
     else window[key].stop()

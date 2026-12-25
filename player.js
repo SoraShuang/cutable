@@ -69,50 +69,60 @@ function changePanel(id, jump) {
     const label = (raw || '').trim()
     if (!label) return null
     const key = modelLogo(label)
-    if (!key) return ['✦ ', label]
-    return h('img.wc-logo', { src: `/logo/models/${key}.svg`, alt: raw, title: raw, width: 16, height: 16, decoding: 'async',
-      onerror: e => e.currentTarget.replaceWith(document.createTextNode('✦ ' + label)) })
+    if (!key) return [h('span', null, label)]
+    return [h('img.wc-logo', { src: `/logo/models/${key}.svg`, alt: raw, title: raw, width: 16, height: 16, decoding: 'async',
+      onerror: e => e.currentTarget.remove() }), h('span', null, label)]
   }
   function display(x, playable, duration) {
     items = []; active = null
-    const whole = [], timed = [], {prompts, changes, at, model} = x
+    const whole = [], timed = [], { prompts, changes, at, model } = x
     let request
     if (prompts.length) {
-      const meta = h('div.wc-meta', null, modelBadge(model), at ? h('span', null, new Date(at).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'})) : null)
-      const toggle = h('button.wc-label', {type:'button', 'aria-expanded':'false'}, '当时提的要求',
-        h('span', null, prompts.length > 1 ? '共 ' + prompts.length + ' 条 ' : '', '⌄'))
+      const dateStr = at ? new Date(at).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }) : ''
+      const toggle = h('button.wc-label', { type: 'button', 'aria-expanded': 'false' },
+        h('b', null, '当时提的要求'), h('span.grow'),
+        prompts.length > 1 && h('small', null, '共 ' + prompts.length + ' 条'),
+        dateStr && h('small.num', null, dateStr),
+        ic('chevron-down'))
       const words = h('div.wc-prompt', null, prompts.at(-1))
-      request = h('div.wc-card', null, toggle, meta, words)
+      request = h('div.wc-card', null, toggle, words)
       words.onclick = () => { if (getSelection().isCollapsed) toggle.click() }
       toggle.onclick = () => {
         manual()
         const open = request.classList.toggle('expanded')
         toggle.setAttribute('aria-expanded', String(open))
-        words.replaceChildren(...(open ? prompts : [prompts.at(-1)]).map(text => h('p',null,text)))
+        words.replaceChildren(...(open ? prompts : [prompts.at(-1)]).map(text => h('p', null, text)))
       }
     }
-    const title = h('div.wc-ver', null, h('small', null, 'VERSION ' + x.v.slice(1)), h('p', null, x.text))
+    const meta = (model || at) && h('div.wc-meta', null, ...(modelBadge(model) || []), h('span.grow'), at ? h('small.num', null, when(at)) : null)
+    const title = x.text && h('div.wc-ver', null, h('h2', null, x.text))
     for (const change of changes) {
-      const {from, to = from, text, removed, kind} = change
+      const { from, to = from, text, removed, kind } = change
       if (!Number.isFinite(from) || from < 0 || !Number.isFinite(to) || to < from || duration && to - from > duration * .8) {
-        whole.push(h('div.wc-item.soft', null, h('span.wc-pill', null, '全片'), h('p', null, text)))
+        whole.push(h('div.wc-whole-item', null, h('small', null, '全片'), h('p', null, text)))
       } else {
         const a = clock(from), b = clock(to)
-        const time = h('button.wc-pill.change-time', {type:'button', 'data-at':from, disabled:!playable,
-          onclick:e => { e.currentTarget.blur(); jump(from) }}, b !== a ? a + '–' + b : a)
-        const node = h('div.wc-node', null, h('div.wc-item', null, time,
-          h('p', null, kind === 'cut' && removed ? '剪掉 ' + removed + ' 秒 · ' : '', text)))
-        timed.push({node, from, span:to - from, end:to > from ? to : from + .5})
+        const time = h('button.wc-pill.change-time.num', { type: 'button', 'data-at': from, disabled: !playable,
+          onclick: e => { e.stopPropagation(); e.currentTarget.blur(); jump(from) } }, b !== a ? a + ' – ' + b : a)
+        const node = h('div.wc-node', { onclick: () => { if (playable && getSelection().isCollapsed) jump(from) } },
+          time, h('p', null, kind === 'cut' && removed ? '剪掉 ' + removed + ' 秒 · ' : '', text))
+        timed.push({ node, from, span: to - from, end: to > from ? to : from + .5 })
       }
     }
-    timed.sort((a,b) => a.from - b.from)
-    items = playable ? timed : [] // 缺片仍显示时间线，但切标签时也不参与高亮
-    root.replaceChildren(...[request, title, whole.length && h('div.wc-whole',null,whole),
-      timed.length && h('div.wc-tl',null,timed.map(x => x.node)),
-      !changes.length && h('p.mute.small',null,'这一版没有记录具体改动')].filter(Boolean))
+    timed.sort((a, b) => a.from - b.from)
+    items = playable ? timed : []
+    root.replaceChildren(...[request, meta, title, whole.length && h('div.wc-whole', null, whole),
+      timed.length && h('div.wc-tl', null, timed.map(x => x.node)),
+      !changes.length && h('p.mute.small', { style: 'margin-top:14px' }, '这一版没有记录具体改动')].filter(Boolean))
+  }
+  function step(dir) {
+    if (!items.length) return
+    const idx = items.indexOf(active)
+    const next = idx < 0 ? (dir > 0 ? 0 : items.length - 1) : (idx + dir + items.length) % items.length
+    jump(items[next].from)
   }
   return {
-    root, highlight,
+    root, highlight, step,
     bind() {
       const sc = pane()
       if (!sc) return
@@ -253,10 +263,10 @@ function make(d, c, p) {
   const sendBtn = h('button.s-go', { type: 'button', title: '发送 (Enter)', 'aria-label': '发送', onclick: () => send() }, sendIcon())
   const closeBtn = sbtn('x', '收起 (Esc)', () => close(), '.s-close')
   const body = h('div.s-in', null,
-    h('div.s-top', null, box, closeBtn),
+    h('div.s-top', null, box),
     h('div.s-bot', null,
-      h('span.s-time-grp.num', null, sbtn('chevron-left', '上一帧', () => step(-1), '.by'), chip, sbtn('chevron-right', '下一帧', () => step(1), '.by')),
-      penBtn, undoBtn, clearBtn, h('span.grow'), dockBtn, sendBtn))
+      h('span.s-time-grp.num', null, ic('message-circle'), sbtn('chevron-left', '上一帧', () => step(-1), '.by'), chip, sbtn('chevron-right', '下一帧', () => step(1), '.by')),
+      h('i.vr'), penBtn, undoBtn, clearBtn, dockBtn, h('span.grow'), closeBtn, sendBtn))
   const say = h('div.p-say', { hidden: true, onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation() }, body)
   let openedAt = 0
   function open(quiet) {
@@ -365,7 +375,7 @@ function make(d, c, p) {
   on(range, 'click', e => { if (down?.g && Math.abs(e.clientX - down.x) <= 4) { resume = false; pick(down.g); hover(e) } }) // 点在评论上：跳到那条。按住拖走就还是拖进度
   function buffered() { // 已经读进来的那几段
     const d = v.duration || 1, at = []
-    for (let i = 0; i < v.buffered.length; i++) { const a = v.buffered.start(i) / d * 100, b = v.buffered.end(i) / d * 100; at.push(`transparent ${a}%,var(--load) ${a}%,var(--load) ${b}%,transparent ${b}%`) }
+    for (let i = 0; i < v.buffered.length; i++) { const a = v.buffered.start(i) / d * 100, b = v.buffered.end(i) / d * 100; at.push(`transparent ${a}%,color-mix(in srgb,var(--ink) 14%,transparent) ${a}%,color-mix(in srgb,var(--ink) 14%,transparent) ${b}%,transparent ${b}%`) }
     loaded.style.background = at.length ? `linear-gradient(90deg,${at})` : ''
   }
   const play = button('play', '播放', toggle), now = h('b'), all = document.createTextNode(''), time = h('span.p-time.num', null, now, all)
@@ -381,8 +391,9 @@ function make(d, c, p) {
   const SPEEDS = [1, 1.25, 1.5, 2, .5], speed = h('button.p-speed.num', { type: 'button', title: '倍速', 'aria-label': '倍速', onclick: () => { v.defaultPlaybackRate = v.playbackRate = rate = SPEEDS[(SPEEDS.indexOf(rate) + 1) % SPEEDS.length]; speed.textContent = rate + '×' } }, rate + '×') // 点一下换一档
   const full = button('maximize', '全屏', () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen().then(() => navigator.keyboard?.lock?.(['Escape'])).catch(() => {})) // 全屏里按 Esc 先收输入框，再按才退出
   on(document, 'fullscreenchange', () => { const x = document.fullscreenElement === root; face(full, x ? 'minimize' : 'maximize', x ? '退出全屏' : '全屏'); wake() })
-  const old = h('button.old-pill', {type:'button', hidden:true, onclick:() => select(latest().v)})
-  const bar = h('div.p-bar', null, line, h('div.p-row', null, play, button('back-10', '退 10 秒', () => skip(-10), '.skip'), button('ahead-10', '进 10 秒', () => skip(10), '.skip'), h('span.p-vol', null, mute, loud), time, old, h('div.p-mid'), speed, full))
+  const old = h('button.old-pill', { type: 'button', hidden: true, onclick: () => select(latest().v) })
+  const opsSlot = h('span.p-ops-host', { style: 'display:contents' })
+  const bar = h('div.p-bar', null, line, h('div.p-row', null, play, button('back-10', '退 10 秒', () => skip(-10), '.skip'), button('ahead-10', '进 10 秒', () => skip(10), '.skip'), h('span.p-vol', null, mute, loud), time, old, h('div.p-mid'), speed, full, opsSlot))
   // 点这些按钮不把光标从输入框带走；鼠标点过的按钮也不留焦点，接着按空格就是播放
   on(root, 'mousedown', e => { if (e.target.closest('button')) e.preventDefault() })
   // 全屏播放时，鼠标不动就收起控制条。
@@ -420,7 +431,7 @@ function make(d, c, p) {
     ? `/drawing?project=${encodeURIComponent(p.path)}&history=${encodeURIComponent(n.key)}${small ? '&small=1' : ''}`
     : `/drawing?project=${encodeURIComponent(p.path)}&name=${encodeURIComponent(n.drawing)}&t=${encodeURIComponent(n.created_at)}${small ? '&small=1' : ''}`
   let copying = false
-  const count = h('span.mute.num'), copyBtn = h('button.btn', { type: 'button', onclick: attempt(async () => {
+  const copyCount = h('span.count.num'), copyBtn = h('button.btn', { type: 'button', onclick: attempt(async () => {
     if (copying) return
     copying = true
     const busyTimer = setTimeout(() => { if (copying) copyBtn.dataset.copying = '1' }, 200)
@@ -456,10 +467,11 @@ function make(d, c, p) {
       delete copyBtn.dataset.copying
       copying = false
     }
-  }) }, copyIcon(), '复制给 Agent')
+  }) }, copyIcon(), '复制给 Agent', copyCount)
   const live = h('ol')
   const scroll = h('div.n-scroll', { 'data-scroll': true }, live)
-  const panel = h('section.n-list.panel', { hidden: true, 'data-keep': `notes-${id}` }, h('div.n-lhead', null, h('h3', null, '评论'), count, h('span.grow'), copyBtn), scroll)
+  const foot = h('div.n-foot', null, copyBtn)
+  const panel = h('section.n-list', { hidden: true, 'data-keep': `notes-${id}` }, scroll, foot)
   on(panel, 'pointerup', () => { const el = document.activeElement; if (el?.matches('button')) el.blur() })
   const byTime = (a, b) => a.at - b.at || num(a.id) - num(b.id)
   const label = x => x === 'unsaved' ? '未存版本' : x === 'detached' ? '没存版本的旧成片' : V(x)
@@ -467,9 +479,9 @@ function make(d, c, p) {
     if (loading || unavailable) return
     if (opened) close()
     v.pause(); chosen = n.key; seek(frameAt(n.at)); paintChosen()
-    const docked = matchMedia('(min-width:1180px)').matches && panel.closest('.side-col')
+    const docked = matchMedia('(min-width:960px)').matches && panel.closest('.side-col')
     const r = pic.getBoundingClientRect()
-    if (!docked && (r.top < 72 || r.bottom > innerHeight)) root.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' }) // 列表在下面，画面滚出去或被切掉就带回眼前
+    if (!docked && (r.top < 56 || r.bottom > innerHeight)) root.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' })
   }
   function paintChosen() {
     for (const el of scroll.querySelectorAll('li')) el.classList.toggle('on', el.dataset.key === chosen)
@@ -493,8 +505,8 @@ function make(d, c, p) {
     if (!visible(target)) return
     const light = () => {
       if (!target.isConnected) return
-      const glow = target === mark ? { boxShadow: '0 0 0 6px var(--swipe)' } : { backgroundColor: 'var(--t-recorded)' }
-      target.animate([glow, glow, {}], { duration: 620, easing: 'ease-out' })
+      const glow = target === mark ? { boxShadow: '0 0 0 6px color-mix(in srgb,var(--yellow) 45%,transparent)' } : { backgroundColor: 'var(--sel)' }
+      target.animate([glow, glow, {}], { duration: 540, easing: 'ease-out' })
     }
     if (calm.matches || !from.width) return light()
     const r = target.getBoundingClientRect()
@@ -530,6 +542,7 @@ function make(d, c, p) {
     const here = !unavailable, tool = (icon, label, run, cls = '') => h('button' + cls, { type: 'button', title: label, 'aria-label': `${label}：${n.text}`, onclick: e => { e.stopPropagation(); run() } }, ic(icon))
     const text = h('p', null, n.text)
     const doneVer = n.resolved && n.done_in && /^v\d+$/i.test(n.done_in) ? V(n.done_in) + ' 已改' : null
+    const verLabel = n.version === 'unsaved' ? '未存' : V(n.version)
     const tools = !n.resolved && h('div.n-tools', null, tool('pencil', '改文字', () => edit(n, text)), tool('trash', '删除', removeNote(n), '.bad'))
     const sketchImg = () => h('img', { src: picUrl(n, true), alt: '', style: `aspect-ratio:${v.videoWidth / v.videoHeight || 16 / 9}`, onerror: e => {
       const img = e.currentTarget
@@ -538,9 +551,11 @@ function make(d, c, p) {
     } })
     return h('li' + (here ? '.here' : '') + (n.resolved ? '.done' : ''), { 'data-key': n.key, onclick: here && (() => { if (getSelection().isCollapsed) choose(n) }) },
       h('div.n-top', null,
-        here ? h('button.n-at.num', { type: 'button', onclick: e => { e.stopPropagation(); choose(n) } }, clock(n.at, 2)) : h('span.n-at.num', null, clock(n.at, 2)),
-        doneVer && h('span.n-done', null, doneVer),
-        h('span.grow'), tools),
+        here ? h('button.n-at.num', { type: 'button', onclick: e => { e.stopPropagation(); choose(n) } }, clock(n.at, 0)) : h('span.n-at.num', null, clock(n.at, 0)),
+        verLabel && h('span.n-ver.num', null, verLabel),
+        h('span.grow'),
+        doneVer && h('span.n-done', null, ic('check'), doneVer),
+        tools),
       text, n.hasDrawing && (here ? h('button.n-sketch', { type: 'button', 'aria-label': '跳到这一帧', onclick: e => { e.stopPropagation(); choose(n) } }, sketchImg())
         : h('a.n-sketch', { href: picUrl(n), target: '_blank', 'aria-label': '看大图' }, sketchImg())))
   }
@@ -568,7 +583,7 @@ function make(d, c, p) {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); quiet() }
       if (e.key === 'Escape' && !done) { e.preventDefault(); done = Promise.resolve(); close() }
     }
-    field.onblur = e => { if (!e.relatedTarget?.closest('.side-head')) quiet() }
+    field.onblur = e => { if (!e.relatedTarget?.closest('.topside')) quiet() }
     editing = save
     editing.id = n.key
     editing.close = close
@@ -609,7 +624,7 @@ function make(d, c, p) {
       }
     }
     for (const g of prevGroups) g.el = h('button.prev' + (g.ns.length > 1 ? '.many' : ''), { type: 'button', style: `--x:${g.x / (wide || 1)}`, 'aria-label': `${V(g.ver)} · ${clock(g.ns[0].at, 0)} 的评论` })
-    for (const g of groups) g.el = h('button' + (g.ns.length > 1 ? '.many' : ''), { type: 'button', style: `--x:${g.x / (wide || 1)}`, 'aria-label': `跳到 ${clock(g.ns[0].at, 2)} 的评论`, onclick: () => pick(g) })
+    for (const g of groups) g.el = h('button' + (g.ns.every(n => n.resolved) ? '.done' : '') + (g.ns.length > 1 ? '.many' : ''), { type: 'button', style: `--x:${g.x / (wide || 1)}`, 'aria-label': `跳到 ${clock(g.ns[0].at, 2)} 的评论`, onclick: () => pick(g) })
     marks.replaceChildren(...prevGroups.map(g => g.el), ...groups.map(g => g.el))
   }
   function pick(g) {
@@ -631,9 +646,8 @@ function make(d, c, p) {
     panel.hidden = !notes.length && !hereAll.length
     panel.toggleAttribute('data-empty', !hereAll.length)
     for (const key of cards.keys()) if (!hereAll.some(n => n.key === key)) cards.delete(key)
-    count.textContent = herePending.length || ''
-    copyBtn.hidden = !notes.length
-    copyBtn.lastChild.data = '复制给 Agent' + (notes.length === herePending.length ? '' : ' ' + notes.length)
+    foot.hidden = !notes.length
+    copyCount.textContent = notes.length || ''
     const counts = new Map()
     for (const n of notes) counts.set(n.version, (counts.get(n.version) || 0) + 1)
     if (raw && root.isConnected) counted(d.id, c.name, p.path, notes.length, herePending.length, counts)
@@ -758,8 +772,11 @@ function make(d, c, p) {
   }
   function labelVersion() {
     old.hidden = !earlier()
-    if (!old.hidden) old.replaceChildren(V(selected.v) + ' 旧版 · ', h('span',null,'回 ' + V(latest().v)))
+    if (!old.hidden) old.replaceChildren(V(selected.v) + ' 旧版 · ', h('strong', null, '回 ' + V(latest().v)))
     root.dataset.version = selected.v
+    const cv = document.querySelector('[data-crumb-ver]')
+    if (cv) cv.textContent = selected.v === 'unsaved' ? '未存' : V(selected.v)
+    document.querySelector('main.desk-shell')?.classList.toggle('oldview', earlier())
     reveal()
   }
   function showMissing() {
@@ -882,8 +899,19 @@ function make(d, c, p) {
     if (!root.isConnected) { clearInterval(timer2); loadOff?.abort(); off.abort(); return }
     if (!document.hidden && !sending) look()
   }, 3000)
+  function stepNote(dir, activeTab) {
+    if (activeTab === 'changes') return changes.step(dir)
+    const list = allNotes.filter(n => n.here).sort(byTime)
+    if (!list.length) return
+    const idx = list.findIndex(n => n.key === chosen)
+    const next = idx < 0 ? (dir > 0 ? 0 : list.length - 1) : (idx + dir + list.length) % list.length
+    choose(list[next]); showChosen()
+  }
   const self = {
-    path:p.path, branch:p.branch, root, nodes:[root, panel, changes.root],
+    path: p.path, branch: p.branch, root, nodes: [root, panel, changes.root],
+    setOps(el) { opsSlot.replaceChildren(el || '') },
+    earlier,
+    step: stepNote,
     // 忙的时候只更新版本列表，正在放的画面、草稿、全屏和拖动都原地保留。
     catalog(next) {
       if (!next || next.path !== p.path || next.branch !== p.branch || !next.versions) return false
@@ -916,6 +944,9 @@ return {
   },
   count:(path, v) => current?.root.isConnected && current.path === path ? current.count(v) : null,
   version:path => current?.root.isConnected && current.path === path ? current.version() : null,
+  earlier:() => !!current?.root.isConnected && current.earlier(),
+  setOps:el => current?.setOps(el),
+  step:(dir, tab) => current?.step(dir, tab),
   select:v => current?.select(v),
   reveal:() => current?.reveal(),
   highlight:() => current?.highlight(),

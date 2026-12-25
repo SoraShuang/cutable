@@ -47,24 +47,94 @@ const js = async code => (await drive({eval:code})).result
 const wait = code => until(() => js(code), code)
 const click = selector => js('document.querySelector(' + JSON.stringify(selector) + ').click()')
 const drag = (phase, ...paths) => drive({drag:phase, paths, x:380, y:240})
+
+// 跟着页面布局走的类名集中在这里，功能按钮一律用 data- 标记。
+const ui = {title:'.bar .name, .bar>b', home:'[data-home]', versions:'.versions', side:'.side-col',
+  sideToggle:'.side-toggle', thumbs:'.version .shot img', sliding:'main[data-slide]'}
+const card = id => '[data-id='+id+'] a.open'
+
+// 以页面坐标检查顶栏，以窗口坐标比对 AppKit 按钮。标题不必再卡在旧的 78–82 点。
+let lightHeight
+async function checkHeader(zoom = 1) {
+  const lights = await drive({chrome:true})
+  const header = await js(`
+    const bar = document.querySelector('.bar').getBoundingClientRect()
+    const title = document.querySelector('${ui.title}').getBoundingClientRect()
+    const out = [...document.querySelectorAll('.bar :is(button,a)')].filter(el => {
+      const r = el.getBoundingClientRect()
+      return r.width && (r.left<bar.left-1 || r.right>bar.right+1 || r.top<bar.top-1 || r.bottom>bar.bottom+1)
+    }).map(el => el.title || el.textContent)
+    return {top:bar.top, height:bar.height, left:title.left, right:title.right, end:innerWidth,
+      width:title.width, center:title.top+title.height/2, out}
+  `)
+  const why = JSON.stringify({zoom,lights,header})
+  lightHeight ??= lights.height
+  assert.ok(lights.height>0 && lights.height===lightHeight && Math.abs(lights.left-16)<=1, why)
+  assert.ok(Math.abs(header.top)<=1 && Math.abs(header.height-44)<=1, why)
+  assert.ok(Math.abs(lights.center-22*zoom)<=1 && Math.abs(header.center-22)<=1, why)
+  assert.ok(header.width>0 && header.left*zoom>=lights.right+4 && header.right<=header.end+1, why)
+  assert.deepEqual(header.out,[],why)
+}
+async function checkNav(page, vertical = false) {
+  const nav = await js(`
+    const visible = s => [...document.querySelectorAll(s)].find(el => el.getClientRects().length &&
+      el.checkVisibility({opacityProperty:true,visibilityProperty:true}))
+    const back = visible('${ui.home}')
+    const r = back?.getBoundingClientRect()
+    return {
+      old:!!visible('.bar .corner, [data-back-desk]'),
+      settings:!!visible('[data-app-settings]'), kit:!!visible('[data-nav-kit]'),
+      back:!!back, bottomLeft:!!back && r.left>=0 && r.left<32 && r.bottom<=innerHeight+1 &&
+        innerHeight-r.bottom<32 && back.textContent.trim()==='视频库' && !!back.querySelector('img'),
+      vertical:!!back && getComputedStyle(back).flexDirection==='column'
+    }
+  `)
+  const lib = page==='lib'
+  assert.deepEqual(nav, {old:false, settings:lib, kit:lib, back:!lib, bottomLeft:!lib, vertical}, page)
+}
+async function checkColumns(narrow = false, folded = false) {
+  await wait('!document.querySelector("'+ui.sliding+'")')
+  const {width, left, right, player, scroll} = await js(`
+    const rect = s => document.querySelector(s).getBoundingClientRect().toJSON()
+    const main = document.querySelector('main')
+    return {width:innerWidth, left:rect('${ui.versions}'), right:rect('${ui.side}'), player:rect('.player'),
+      scroll:main.scrollHeight-main.clientHeight}
+  `)
+  const stacked = width<960
+  const sideWidth = folded ? 50 : Math.max(296,Math.min(398,width*.225))
+  const verWidth = stacked || narrow ? 68 : Math.max(130,Math.min(176,width*.1025))
+  const why = JSON.stringify({width,left,right,player,scroll})
+  assert.ok(Math.abs(left.width-verWidth)<=1 && left.right<=player.left+1, why)
+  assert.ok(right.width>0 && right.height>0 && (stacked ? right.top>=player.bottom-1 :
+    right.left>=player.right-1 && Math.abs(right.width-sideWidth)<=1), why)
+  assert.ok(stacked || scroll<=1, '三栏时整页不能滚 '+why)
+  await checkNav('desk',stacked || narrow)
+}
 // 仅测容器边界会漏掉 WebKit 把 video 画到控件上方的情况。
-async function checkPlayer(width = 780) {
+async function checkPlayer(width = 780, zoom = 1) {
   const view = await js(`
     const root = document.querySelector('.player')
     const bounds = selector => root.querySelector(selector).getBoundingClientRect()
-    const controls = [...root.querySelectorAll('.p-row .p-btn, .p-say textarea')]
+    const row = bounds('.p-row')
+    const controls = [...root.querySelectorAll('.p-row button, .p-say textarea')]
     const blocked = controls.filter(el => {
       const r = el.getBoundingClientRect()
-      return r.width && r.height && !el.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))
+      return r.width && r.height && (
+        el.closest('.p-row') && (r.left<row.left-1 || r.right>row.right+1 || r.bottom>row.bottom+1) ||
+        !el.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)))
     })
     return {
-      bottom:root.getBoundingClientRect().bottom, width:innerWidth,
+      top:root.getBoundingClientRect().top, bottom:root.getBoundingClientRect().bottom,
+      width:innerWidth, height:innerHeight, rowBottom:row.bottom, controls:controls.length,
       over:document.documentElement.scrollWidth - document.documentElement.clientWidth, // 接了鼠标时系统常显滚动条，页面会窄 17px
+      scroll:document.documentElement.scrollHeight - document.documentElement.clientHeight,
       video:bounds('video').bottom, bar:bounds('.p-bar').top,
       blocked:blocked.map(el => el.title || el.placeholder)
     }
   `)
-  assert.ok(view.bottom <= 560 && view.width === width && view.over === 0 && view.video <= view.bar+1, JSON.stringify(view))
+  assert.ok(Math.abs(view.width-width/zoom)<1.5 && Math.abs(view.height-560/zoom)<1.5 &&
+    view.over<=0 && view.scroll<=1 && view.top>=43 && view.bottom<=view.height+1 &&
+    view.controls>0 && view.rowBottom<=view.height+1 && view.video<=view.bar+1, JSON.stringify(view))
   assert.deepEqual(view.blocked,[])
   return view.bottom
 }
@@ -118,8 +188,22 @@ try {
   assert.ok((await drag('drop',root)).ticket)
   await wait('document.documentElement.dataset.app==="ready"')
   assert.equal((await api('/api/app')).root,root)
-  await js('location.hash="#/raw"')
-  await wait('document.querySelector(".raw-player video")?.duration===75 && !loading && !moving')
+  const library = '!!document.querySelector("'+card('raw')+'") && !loading && !moving'
+  const rawReady = 'document.querySelector(".raw-player video")?.duration===75 && !loading && !moving'
+  await wait(library)
+  await checkNav('lib')
+  await checkHeader()
+  await click('[data-app-settings]')
+  await wait('!!document.querySelector("#dlg[open] [data-theme-picker]")')
+  await click('[data-app-settings-done]')
+  await wait('!document.querySelector("#dlg").open')
+  await click(card('raw'))
+  await wait(rawReady)
+  // 刷新留在当前页，不能再次走冷启动的视频库首页。
+  const start = await js('setTimeout(() => location.reload(),30); return performance.timeOrigin')
+  await until(()=>js('performance.timeOrigin!=='+start+' && '+rawReady).catch(()=>false),'刷新原片页')
+  await checkHeader()
+  await checkColumns()
   await shot('02-工作台')
   const src = home + '/second.mp4', dst = raw + '/second.mp4', ino = fs.statSync(src).ino
   assert.equal((await drag('enter',src)).items[0].move,true)
@@ -208,12 +292,20 @@ try {
   await appearance('dark')
   await theme('light','light')
   // 和文字同时换底色，防止浅色按钮在切深色后的前几帧变成白底白字。
-  assert.deepEqual(await js(`
-    const bg = () => getComputedStyle(document.querySelector('[data-open-raw]')).backgroundColor
-    const before = bg()
+  const colors = `(() => {
+    const button = getComputedStyle(document.querySelector('[data-handoff]'))
+    return [getComputedStyle(document.body).backgroundColor, button.backgroundColor, button.color]
+  })()`
+  const [beforeTheme, afterTheme] = await js(`
+    const before = ${colors}
     document.querySelector('[data-theme-choice=dark]').click()
-    return [before,bg()]
-  `), ['rgb(255, 255, 255)','rgb(24, 28, 37)'])
+    return [before,${colors}]
+  `)
+  assert.equal(beforeTheme[0],'rgb(255, 255, 255)')
+  assert.equal(afterTheme[0],'rgb(32, 32, 32)')
+  assert.notEqual(beforeTheme[2],afterTheme[2])
+  await sleep(300)
+  assert.deepEqual(afterTheme, await js(colors), '切换主题的第一帧，按钮前景和背景就应是最终颜色')
   await appearance('light')
   await theme('dark','dark')
   await click('[data-theme-choice=system]')
@@ -240,7 +332,9 @@ try {
   await wait('!document.querySelector("#dlg").open')
   await shot('06-最小窗口')
   const rawBottom = await checkPlayer()
-  await click('[data-app-settings]')
+  await checkHeader()
+  await checkColumns()
+  await drive({menu:'settings'})
   await wait('!!document.querySelector("#dlg[open] [data-theme-choice=dark]")')
   await theme('light','light')
   await click('[data-theme-choice=dark]')
@@ -274,10 +368,15 @@ try {
   await js('document.exitFullscreen()')
   await wait('!document.fullscreenElement && innerWidth===780')
   await sleep(650)
-  await js('location.hash="#/cut"')
+  await checkHeader()
+  await click(ui.home)
+  await wait(library)
+  await checkNav('lib')
+  await click(card('cut'))
   await wait('document.querySelector(".player:not(.raw-player) video")?.duration===75 && !loading && !moving')
   await shot('09-成片')
   const cutBottom = await checkPlayer()
+  await checkColumns()
   console.log('780×560 下原片、成片播放器底边', rawBottom, cutBottom)
   await click('button[data-raw]')
   await wait('document.querySelector(".raw-player video")?.duration===75 && !loading && !moving')
@@ -287,26 +386,26 @@ try {
   await wait('innerWidth===1000 && innerHeight===560')
   await shot('11-窄窗口')
   await checkPlayer(1000)
+  await checkColumns()
   console.log('设置重新检测、最小窗口、深色、原片拖动、全屏通过')
 
   // ⌘+ 不按 Shift 时系统收到的是 ⌘=，两种都要接住。红绿灯不放大，标题要一直让开它。
   await drive({size:[780,560]})
   await wait('innerWidth===780')
-  for (const [key,shift,zoom] of [['=',false,1.1],['+',true,1.25],['=',false,1.5],['-',false,1.25],['0',false,1],['-',false,.9],['0',false,1],['=',false,1.1],['=',false,1.25],['=',false,1.5]]) {
+  for (const [key,shift,zoom] of [['=',false,1.1],['+',true,1.25],['=',false,1.5],['-',false,1.25],
+    ['0',false,1],['-',false,.9],['0',false,1],['=',false,1.1],['=',false,1.25],
+    ['=',false,1.5],['=',false,1.75],['=',false,2]]) {
     assert.deepEqual(await drive({key,shift}), {hit:true})
     await wait(`Math.abs(innerWidth-780/${zoom})<1.5`)
     assert.equal(JSON.parse(fs.readFileSync(home+'/support/zoom.json')).zoom, zoom)
-    const left = await js(`document.querySelector('.bar .title').getBoundingClientRect().left*${zoom}`)
-    assert.ok(left > 77 && left < 83, '标题位置 '+left)
+    await checkHeader(zoom)
+    // WebKit 放大后会算错 @container 的 px，控制条因此挤出去过。
+    await checkPlayer(780,zoom)
   }
-  // WebKit 放大后会算错 @container 的 px，控制条因此挤出去过。
-  assert.deepEqual(await js(`
-    const row = document.querySelector('.raw-player .p-row').getBoundingClientRect()
-    return [...document.querySelectorAll('.raw-player .p-row button')].filter(el => {
-      const r = el.getBoundingClientRect()
-      return r.width && (r.right > row.right || r.bottom > row.bottom)
-    }).map(el => el.title)
-  `), [])
+  await checkColumns()
+  await click('[data-version=v3]')
+  await wait('document.querySelector(".player:not(.raw-player) video")?.duration===75 && !loading && !moving')
+  await checkPlayer(780,2)
   await drive({key:'0'})
   await wait('innerWidth===780')
   console.log('放大、缩小、还原和记住大小通过')
@@ -323,9 +422,17 @@ try {
   const script = fixture+'/scripts/edit.py'
   fs.writeFileSync(script,'asset = "../../1-开场/原片/a.mp4"')
   await js('location.hash="#/chapters"')
-  await wait('!loading && !moving && one?.id==="chapters" && !!document.querySelector(".side-head [data-tab=changes]")')
-  await wait('document.querySelectorAll(".v-thumb img").length===3 && [...document.querySelectorAll(".v-thumb img")].every(i=>i.naturalWidth>0 && i.naturalWidth<=320 && i.naturalHeight<=180)')
-  await click('.side-head [data-tab=changes]')
+  await wait('!loading && !moving && one?.id==="chapters" && !!document.querySelector("button[data-tab=changes]")')
+  await wait('document.querySelectorAll("'+ui.thumbs+'").length===3 && [...document.querySelectorAll("'+ui.thumbs+'")].every(i=>i.naturalWidth>0 && i.naturalWidth<=320 && i.naturalHeight<=180)')
+  await checkColumns()
+  await click('[data-ver-toggle]')
+  await checkColumns(true)
+  await click('[data-ver-toggle]')
+  await click(ui.sideToggle)
+  await checkColumns(false,true)
+  await click(ui.sideToggle)
+  await checkColumns()
+  await click('button[data-tab=changes]')
   for (const [v,model] of [['v3','gemini'],['v2','claude'],['v1','gpt']]) {
     await click('[data-version='+v+']')
     await wait(`[...document.querySelectorAll(".wc-logo")].some(i=>i.naturalWidth>0 && i.src.endsWith("/${model}.svg"))`)

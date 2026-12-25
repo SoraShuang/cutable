@@ -65,7 +65,10 @@ async function startup(appearance, stored, expected, fallback = false) {
     // 后台窗口可能暂停 rAF，先检查显窗和焦点，再让测试窗口收到第一帧。
     await call({front:true})
     await until(() => js('!!window.firstFrame'))
-    const color = [expected,expected,expected==='dark'?'rgb(15, 18, 24)':'rgb(248, 250, 252)']
+    // 页面加载前底色跟随当前窗口外观。页面首帧则应尊重用户手选的主题。
+    const chrome = await call({chrome:true})
+    assert.deepEqual(chrome.background, appearance==='dark' ? [32,32,32] : [255,255,255])
+    const color = [expected,expected,expected==='dark'?'rgb(32, 32, 32)':'rgb(255, 255, 255)']
     assert.deepEqual(await js('[firstLayout,firstFrame]'),[color,color])
     assert.equal(await js('localStorage.getItem("theme")'),stored)
     assert.equal(await js('matchMedia("(prefers-color-scheme:dark)").matches'),appearance==='dark')

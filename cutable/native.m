@@ -2,8 +2,15 @@
 #import <WebKit/WebKit.h>
 #import <JavaScriptCore/JavaScriptCore.h>
 
-void enable_fullscreen(void *webview) {
+void configure_webview(void *webview) {
     WKWebView *view = (__bridge WKWebView *)webview;
+    // 页面还没画出来时跟随窗口外观。清掉 Wry 固定的回弹底色，加载后交给网页自己的主题。
+    view.window.backgroundColor = [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
+        NSString *name = [appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+        CGFloat c = [name isEqualToString:NSAppearanceNameDarkAqua] ? 32. / 255. : 1.;
+        return [NSColor colorWithSRGBRed:c green:c blue:c alpha:1.];
+    }];
+    view.underPageBackgroundColor = nil;
     if (@available(macOS 12.3, *)) view.configuration.preferences.elementFullscreenEnabled = YES;
 }
 
@@ -20,15 +27,14 @@ bool show_initial_window(void *webview, bool loaded) {
     return false;
 }
 
-// 页面放大后顶栏跟着变高，红绿灯要一直对着顶栏中线（页面第 38 像素）。
-// 改窗口大小、退出全屏时，AppKit 先复原标题栏并排好按钮，Tao 再把它拉到 100% 的高度（按钮高加 40）。
+// 改窗口大小、退出全屏时，AppKit 先复原标题栏并排好按钮，Tao 再把它拉到 100% 的高度。
 // 只在 Tao 拉完后接着调整，早了会打乱 AppKit 排按钮。
 // 视频全屏时网页在另一个窗口里，所以主窗口只在启动时认一次。
-void align_buttons(void *webview, double zoom) {
+void align_buttons(void *webview, double inset, double offset) {
     static CGFloat base, extra;
     static NSWindow *window;
     static NSView *bar;
-    extra = 38 * (zoom - 1);
+    extra = offset;
     void (^place)(void) = ^{
         if (!bar || (window.styleMask & NSWindowStyleMaskFullScreen)) return;
         NSRect rect = bar.frame;
@@ -40,7 +46,7 @@ void align_buttons(void *webview, double zoom) {
         window = ((__bridge WKWebView *)webview).window;
         NSButton *close = [window standardWindowButton:NSWindowCloseButton];
         bar = close.superview.superview;
-        base = NSHeight(close.frame) + 40;
+        base = NSHeight(close.frame) + inset;
         bar.postsFrameChangedNotifications = YES;
         [NSNotificationCenter.defaultCenter addObserverForName:NSViewFrameDidChangeNotification
             object:bar queue:nil usingBlock:^(NSNotification *note) {
@@ -112,6 +118,26 @@ void driver_appearance(void *webview, int mode) {
     NSWindow *window = ((__bridge WKWebView *)webview).window;
     window.appearance = mode == 0 ? nil : [NSAppearance appearanceNamed:
         mode == 1 ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
+}
+
+// 用窗口点量原生按钮，页面自己的 DOM 和 WKWebView 截图都不包含它们。
+void driver_chrome(void *webview, double bounds[4], int rgb[3]) {
+    WKWebView *view = (__bridge WKWebView *)webview;
+    NSWindow *window = view.window;
+    NSButton *close = [window standardWindowButton:NSWindowCloseButton];
+    NSButton *zoom = [window standardWindowButton:NSWindowZoomButton];
+    NSRect left = [close convertRect:close.bounds toView:view];
+    NSRect right = [zoom convertRect:zoom.bounds toView:view];
+    bounds[0] = NSMinX(left);
+    bounds[1] = NSMaxX(right);
+    bounds[2] = view.isFlipped ? NSMidY(left) : NSHeight(view.bounds) - NSMidY(left);
+    bounds[3] = NSHeight(left);
+    [window.effectiveAppearance performAsCurrentDrawingAppearance:^{
+        NSColor *color = [window.backgroundColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+        rgb[0] = lround(color.redComponent * 255);
+        rgb[1] = lround(color.greenComponent * 255);
+        rgb[2] = lround(color.blueComponent * 255);
+    }];
 }
 
 // 仅由测试驱动在主线程调用，无需辅助功能或系统事件权限。

@@ -7,11 +7,11 @@ use tauri::{
 };
 
 extern "C" {
-    fn enable_fullscreen(view: *mut libc::c_void);
+    fn configure_webview(view: *mut libc::c_void);
     fn show_initial_window(view: *mut libc::c_void, loaded: bool) -> bool;
     fn confirm_stop(installing: bool) -> bool;
     fn pick_folder() -> *mut libc::c_char;
-    fn align_buttons(view: *mut libc::c_void, zoom: f64);
+    fn align_buttons(view: *mut libc::c_void, inset: f64, extra: f64);
     fn accept_plain_plus();
 }
 
@@ -45,6 +45,10 @@ pub fn settings(w: &WebviewWindow) {
     send(w, "settings", &json!({}))
 }
 
+// 页面顶栏高 44。Tao 的 y 是标题栏容器比按钮多出的高度，比按钮中心距顶边多 2 点。
+const BAR_CENTER: f64 = 22.;
+const TAO_INSET: f64 = BAR_CENTER + 2.;
+
 // 档位和浏览器一样。大小存在应用数据目录，下次打开沿用，不随素材库切换。
 const ZOOMS: [f64; 10] = [0.67, 0.75, 0.8, 0.9, 1., 1.1, 1.25, 1.5, 1.75, 2.];
 fn zoom_file() -> PathBuf {
@@ -63,7 +67,9 @@ fn apply_zoom(w: &WebviewWindow, zoom: f64) {
         "document.documentElement.style.setProperty('--zoom',{zoom})"
     ));
     let _ = w.set_zoom(zoom);
-    let _ = w.with_webview(move |v| unsafe { align_buttons(v.inner().cast(), zoom) });
+    let _ = w.with_webview(move |v| unsafe {
+        align_buttons(v.inner().cast(), TAO_INSET, BAR_CENTER * (zoom - 1.))
+    });
 }
 pub fn zoom(app: &App, item: &str) -> bool {
     let Some(w) = app.window.get() else {
@@ -249,13 +255,14 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
             let mut builder = WebviewWindowBuilder::new(tauri, "main", url)
                 .title("CuTable")
                 .visible(false)
+                // 让 Wry 关闭 WebKit 默认的白底。建窗后在 configure_webview 设动态底色。
+                .background_color(tauri::window::Color(255, 255, 255, 255))
                 .inner_size(initial.width, initial.height)
                 .min_inner_size(780., 560.)
                 .center()
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
                 .hidden_title(true)
-                // Tao 将 y 加到标题栏容器高度上，和页面顶栏的按钮对齐。
-                .traffic_light_position(tauri::LogicalPosition::new(16., 40.))
+                .traffic_light_position(tauri::LogicalPosition::new(16., TAO_INSET))
                 .incognito(is_test())
                 .on_navigation(move |url| {
                     if url.origin().ascii_serialization() == origin {
@@ -296,7 +303,7 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
             state.window.set(w.clone()).ok();
             apply_zoom(&w, *state.zoom.lock().unwrap());
             w.with_webview(|v| unsafe {
-                enable_fullscreen(v.inner().cast());
+                configure_webview(v.inner().cast());
                 accept_plain_plus()
             })?;
             driver::prepare_window(&w)?;

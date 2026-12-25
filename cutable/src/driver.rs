@@ -11,6 +11,7 @@ type Reply = extern "C" fn(*mut c_void, *const u8, usize, *const c_char, bool);
 type NativeResult = Res<(Vec<u8>, bool)>;
 extern "C" {
     fn driver_appearance(view: *mut c_void, mode: i32);
+    fn driver_chrome(view: *mut c_void, bounds: *mut f64, rgb: *mut i32);
     fn driver_front(view: *mut c_void);
     fn driver_key(key: *const c_char, shift: bool) -> bool;
     fn driver_is_expression(code: *const c_char) -> bool;
@@ -288,6 +289,22 @@ pub fn run(app: &App, b: &V) -> Res<V> {
     let w = app.window.get().ok_or_else(|| bad(503, "没有测试窗口"))?;
     library::test_environment()?;
     let home = library::home().canonicalize()?;
+    if b["chrome"] == true {
+        let (tx, rx) = mpsc::channel();
+        w.with_webview(move |v| {
+            let mut bounds = [0.; 4];
+            let mut rgb = [0; 3];
+            unsafe { driver_chrome(v.inner().cast(), bounds.as_mut_ptr(), rgb.as_mut_ptr()) };
+            let [left, right, center, height] = bounds;
+            let _ = tx.send(json!({
+                "left":left, "right":right, "center":center, "height":height, "background":rgb
+            }));
+        })
+        .map_err(|e| bad(500, e.to_string()))?;
+        return rx
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|_| bad(504, "读取窗口布局超时"));
+    }
     if let Some(value) = b.get("appearance") {
         let mode = value
             .as_str()

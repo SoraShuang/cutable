@@ -69,10 +69,11 @@ function report(name, data) {
 function checkShots() {
   for (const page of routes) for (let i=0;i<8;i++) {
     const file = path.join(out,page+'-'+i+'.png')
-    const pixels = execFileSync('ffmpeg',['-v','error','-i',file,'-vf','scale=160:100',
+    // 1280×820 缩到四分之一。顶栏占前 11 行，避开最下面的分隔线和左侧红绿灯。
+    const pixels = execFileSync('ffmpeg',['-v','error','-i',file,'-vf','scale=320:205',
       '-pix_fmt','gray','-f','rawvideo','-'])
-    const top = pixels.subarray(160*2,160*8).filter((_,i)=>i%160>=20)
-    const body = pixels.subarray(160*10)
+    const top = pixels.subarray(320,320*10).filter((_,i)=>i%320>=20)
+    const body = pixels.subarray(320*12)
     assert.ok(Math.max(...top)-Math.min(...top)>40,'顶栏缺失 '+file)
     assert.ok(Math.max(...body)-Math.min(...body)>40,'内容空白 '+file)
   }
@@ -98,9 +99,13 @@ async function runApp() {
       if (proc.exitCode!=null) throw Error(logs)
       return logs.includes('CuTable loaded') && logs.includes('CuTable '+origin+' ')
     })
-    await until(()=>js('!!document.querySelector(".raw-player") && !loading'))
+    await until(()=>js('!!document.querySelector("[data-id=raw] a.open") && !loading && !moving'))
     assert.deepEqual(await call({front:true}),{visibilityState:'visible',hasFocus:true})
     await assert.rejects(js('document.getAnimations()'), /400 .*trace/)
+    // 视频库是首页。两轮都从单支原片开始，保留原来的四次换页。
+    const rawReady = () => js('!!document.querySelector(".raw-player") && !loading && !moving')
+    await js('document.querySelector("[data-id=raw] a.open").click()')
+    await until(rawReady)
     await sleep(300)
     await call({trace:'start'})
     await sleep(60)
@@ -110,6 +115,7 @@ async function runApp() {
     assert.equal(logs.split('CuTable loaded').length,2,'WebContent 意外重载')
     if (process.argv.includes('--shots')) {
       await js('location.hash="#/raw"')
+      await until(rawReady)
       await call({shot:'起点'})
       await call({trace:'start'})
       const hops = []
@@ -143,7 +149,7 @@ async function browsers() {
   assert.match(home,/^\/private\/tmp\/desk-demo-[a-zA-Z0-9]+$/)
   const web = path.join(home,'web')
   fs.mkdirSync(web)
-  for (const file of ['icons.svg','player.js','kit.js','raw.js','music.js','logo/mark.png','cutable/history.mjs']) {
+  for (const file of ['icons.svg','player.js','kit.js','raw.js','music.js','logo/mark.png','cutable/history.mjs','cutable/upload-progress.mjs']) {
     fs.mkdirSync(path.dirname(path.join(web,file)),{recursive:true})
     fs.copyFileSync(path.join(desk,file),path.join(web,file))
   }
