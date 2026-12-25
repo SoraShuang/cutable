@@ -84,12 +84,12 @@ async function checkNav(page) {
     return {
       old:!!visible('.bar .corner, [data-back-desk], [data-nav-kit]'),
       settings:!!visible('[data-app-settings]'), name:!!visible('${ui.name}'),
-      back:!!back, inBar:!!back?.closest('.bar') && r.top>=0 && r.bottom<=44 && r.left<innerWidth/3 &&
+      mark:!!visible('.bar>.home img'), back:!!back, inBar:!!back?.closest('.bar') && r.top>=0 && r.bottom<=44 && r.left<innerWidth/3 &&
         back.textContent.trim()==='视频库' && !!back.querySelector('img')
     }
   `)
   const lib = page==='lib'
-  assert.deepEqual(nav, {old:false, settings:true, name:!lib, back:!lib, inBar:!lib}, page)
+  assert.deepEqual(nav, {old:false, settings:true, mark:true, name:!lib, back:!lib, inBar:!lib}, page)
 }
 async function checkColumns(narrow = false, folded = false) {
   await wait('!document.querySelector("'+ui.sliding+'")')

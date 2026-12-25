@@ -146,9 +146,10 @@ main.shell:is(.lib,.no-side) .bar{grid-column:1/-1}
 .rail-link{height:29px;padding:0 8px;font-size:13px;color:var(--sub)}
 .rail-link:hover{color:var(--ink)}
 
-/* 顶栏左边「logo + 视频库」，和红绿灯隔开，免得点错 */
+/* 顶栏左边「logo + 视频库」，和红绿灯隔开，免得点错。在视频库里是页名，位置一样但不能点 */
+.bar>b.home{margin-left:0;display:inline-flex;align-items:center}
 .home{height:32px;padding:0 8px 0 5px;gap:7px;border-radius:8px;font-weight:600;font-size:14px;flex-shrink:0}
-.home:hover{background:var(--wash)}
+a.home:hover{background:var(--wash)}
 .home img{width:25px;height:25px;object-fit:contain;flex:none}
 
 /* 通用 16:9 画面与计数圆点 */
@@ -1062,7 +1063,8 @@ function fillTitleMenu(d) {
     h('hr'),
     h('a.all', { href: '#/lib/all', onclick: () => { rememberDesk(); titleMenu.hidePopover() } }, ic('layout-grid'), '去视频库看全部'))
 }
-const homeLink = () => h('a.home', { href: '#/lib', 'data-home': true, onclick: () => rememberDesk() }, h('img', { src: '/logo.png', alt: '', draggable: 'false' }), '视频库')
+const homeMark = () => [h('img', { src: '/logo.png', alt: '', draggable: 'false' }), '视频库']
+const homeLink = () => h('a.home', { href: '#/lib', 'data-home': true, onclick: () => rememberDesk() }, homeMark())
 function setDisk(free) {
   if (Number.isFinite(free)) {
     lastFree = free
@@ -1468,7 +1470,7 @@ function library(tab) {
   const chosen = now.filter(v => picked.has(v.id)), gone = now.filter(v => !v.exists), undo = chosen.length > 0 && chosen.every(v => v.finished)
   const name = v => 'v' + hash(v.id).toString(36)
   const toggle = v => { picked.has(v.id) ? picked.delete(v.id) : picked.add(v.id); paint(true) }
-  const header = h('header.bar', null, h('b', null, '视频库'), h('span.grow'), disk,
+  const header = h('header.bar', null, h('b.home', null, homeMark()), h('span.grow'), disk,
     settingsBtn,
     h('button.btn.primary', { type: 'button', onclick: attempt(() => newVideo()) }, ic('plus'), '新建视频'))
   const filters = h('div.filters', null,
