@@ -89,7 +89,7 @@ async function checkNav(page) {
     }
   `)
   const lib = page==='lib'
-  assert.deepEqual(nav, {old:false, settings:lib, name:!lib, back:!lib, inBar:!lib}, page)
+  assert.deepEqual(nav, {old:false, settings:true, name:!lib, back:!lib, inBar:!lib}, page)
 }
 async function checkColumns(narrow = false, folded = false) {
   await wait('!document.querySelector("'+ui.sliding+'")')

@@ -1975,7 +1975,7 @@ function video(d, sel) {
     return {
       cls: 'desk-shell no-side',
       body: [
-        deskHeader([d.review && h('a.btn.outlined', out(d.review), ic('external-link'), '去 V2 Video')]),
+        deskHeader([settingsBtn, d.review && h('a.btn.outlined', out(d.review), ic('external-link'), '去 V2 Video')]),
         historyCard(null),
         h('section.workspace', null, h('div.ws-head.inline', null, deskTitle(d)), h('div.blank-card', null, ic('archive'),
           h('p', null, '素材已经移走了，只剩这条记录。' + (d.review ? '成片可以去 V2 Video 看。' : '')),
@@ -1991,6 +1991,7 @@ function video(d, sel) {
   const right = [
     h('a.btn', { href: go(d.id, back) }, ic('chevron-left'), '返回'),
     d.review && h('a.btn', out(d.review), ic('external-link'), 'V2 Video'),
+    settingsBtn,
     d.folder && h('button.btn', { type: 'button', onclick: reveal(d.folder) }, ic('folder-open'), h('span.b-txt', null, '打开文件夹')),
   ]
   return {
@@ -2164,7 +2165,7 @@ function chapterPage(d, c) {
     onclick: attempt(() => call('/api/reveal', { id: d.id, unit: c.name })) }, ic('folder-open'), h('span.b-txt', null, '打开文件夹'))
   const handoffBtn = files.length > 0 && h('button.btn.primary', { type: 'button', 'data-handoff': true, title: '交给 Agent', onclick: attempt(() => handoff(d, c)) }, ic('sparkles'), h('span.b-txt', null, '交给 Agent'))
   const looseLink = d.loose.length > 0 && h('a.rail-link', { href: go(d.id, '其他素材') }, '其他素材 ' + d.loose.length)
-  const header = deskHeader([looseLink, openBtn, handoffBtn])
+  const header = deskHeader([looseLink, settingsBtn, openBtn, handoffBtn])
   const fullSlot = !single && h('div.row.full-slot', { hidden: true })
   const chapters = h('div.chapters' + (single ? '.single-mode' : ''), null, !single && track(d, c.name, true), add, !single && h('span.grow'), fullSlot)
   if (p?.online && !p.link && !remote[p.path]) askRemote(p.path)
