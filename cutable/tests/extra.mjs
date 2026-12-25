@@ -54,11 +54,11 @@ const node=await start([process.execPath,path.resolve(import.meta.dirname,'../..
 console.log('PASS guard web → ready, old tab 503')
 a=node
 const project=enc('单支有版本/剪辑工程'), mp='单支原片/原片/A001_开箱口播.mp4'
-const urls=['videos',...['raw','cut','chapters','mixed','empty','missing'].map(n=>'video?id='+n),'raw?id=raw&unit=.','raw?id=chapters&unit=1-开场','folder','folder?name=单支原片','folder?name=音乐库','folder?name=../','folder?name=工作台','folder?name=café','music','versions?project='+project,'version?project='+project+'&v=v1','comments?project='+project,'imported?project='+project,'frames?path='+enc('单支有版本/剪辑工程/out/final.mp4')]
+const urls=['videos',...['raw','cut','chapters','mixed','empty','missing'].map(n=>'video?id='+n),'raw?id=raw&unit=.','raw?id=chapters&unit=1-开场','folder','folder?name=单支原片','folder?name=音乐库','folder?name=../','folder?name=工作台','folder?name=café','versions?project='+project,'version?project='+project+'&v=v1','comments?project='+project,'imported?project='+project,'frames?path='+enc('单支有版本/剪辑工程/out/final.mp4')]
 urls.push('raw?id=chapters&unit=2-展示','folder?name=cafe\u0301','frames?path=vfr.mp4')
 const read=async(base,p)=>{let r=await fetch(base+'/api/'+p);const json=await r.json();if('free' in json){assert.equal(typeof json.free,'number');json.free=0}return [r.status,json]}
 for(const p of urls){const n=await read(a,p),r=await read(b,p);assert.deepEqual(n,r,p);console.log('json',p.split('?')[0],n[0])}
-const paths=['/','/kit.js','/music.js','/player.js','/raw.js','/icons.svg']
+const paths=['/','/player.js','/raw.js','/icons.svg']
 for (const p of paths){
  const get=async base=>{let r=await fetch(base+p);return [r.status,r.headers.get('content-type'),r.headers.get('content-security-policy'),Buffer.from(await r.arrayBuffer())]}
  assert.deepEqual(await get(a),await get(b));console.log('static',p)

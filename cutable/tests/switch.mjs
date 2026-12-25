@@ -149,7 +149,7 @@ async function browsers() {
   assert.match(home,/^\/private\/tmp\/desk-demo-[a-zA-Z0-9]+$/)
   const web = path.join(home,'web')
   fs.mkdirSync(web)
-  for (const file of ['icons.svg','player.js','kit.js','raw.js','music.js','logo/mark.png','cutable/history.mjs','cutable/upload-progress.mjs']) {
+  for (const file of ['icons.svg','player.js','raw.js','logo/mark.png','cutable/history.mjs','cutable/upload-progress.mjs']) {
     fs.mkdirSync(path.dirname(path.join(web,file)),{recursive:true})
     fs.copyFileSync(path.join(desk,file),path.join(web,file))
   }

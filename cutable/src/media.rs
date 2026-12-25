@@ -1,4 +1,4 @@
-//! 本机播放器、缩略图和只读素材库。文件检查、定位与转码在阻塞线程中完成。
+//! 本机播放器和缩略图。文件检查、定位与转码在阻塞线程中完成。
 use crate::*;
 use axum::{
     body::Body,
@@ -22,8 +22,6 @@ pub fn api(
 ) -> Res<Response> {
     let head = method == "HEAD";
     match (method, path) {
-        ("GET", "/api/music") => Ok(json_response(music(d)?)),
-        ("GET", p) if p.starts_with("/gl/") => kit(d, &p[4..], headers),
         ("GET", "/drawing") => drawing(d, query),
         ("GET", "/thumb") => {
             let src = source(d, query, "不能为这个文件生成缩略图", |mime| {
@@ -527,108 +525,6 @@ fn playable(d: &Desk, file: &Path, stat: &fs::Metadata) -> Res<PathBuf> {
     })
 }
 
-fn kit_type(name: &str) -> Option<&'static str> {
-    if name == "render.html" {
-        return Some("text/html; charset=utf-8");
-    }
-    if !matches!(name.split_once('/')?.0, "js" | "css" | "fonts")
-        || name.ends_with('/')
-        || name.contains('\0')
-        || name.split('/').any(|part| part.starts_with('.'))
-    {
-        return None;
-    }
-    Some(match Path::new(name).extension()?.to_str()? {
-        "js" => "text/javascript; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "ttf" => "font/ttf",
-        "otf" => "font/otf",
-        "woff2" => "font/woff2",
-        _ => return None,
-    })
-}
-
-fn kit(d: &Desk, name: &str, headers: &HeaderMap) -> Res<Response> {
-    let missing = || bad(404, "没有这个文件");
-    let mime = kit_type(name).ok_or_else(missing)?;
-    let file = inside(d, &format!("Graphics_library/{name}"))?;
-    let resolved = file
-        .strip_prefix(d.root.join("Graphics_library"))
-        .ok()
-        .and_then(Path::to_str);
-    if resolved.and_then(kit_type) != Some(mime) || !file.is_file() {
-        return Err(missing());
-    }
-    let (reader, stat) = open_regular(&file)?;
-    let tag = format!("\"{}-{}\"", stat.len(), mtime(&stat).round() as i64);
-    let mut builder = response(mime, "no-cache").header(header::ETAG, tag.as_str());
-    if name == "render.html" {
-        builder = builder.header(header::CONTENT_SECURITY_POLICY, CSP);
-    }
-    if headers
-        .get(header::IF_NONE_MATCH)
-        .is_some_and(|v| v.as_bytes() == tag.as_bytes())
-    {
-        return finish(builder.status(304), Body::empty());
-    }
-    stream(builder, reader, 0, stat.len(), false)
-}
-
-fn music(d: &Desk) -> Res<V> {
-    let dir = d.root.join("Music_rep");
-    let missing = || bad(404, "曲库找不到了，应该在「视频素材/Music_rep」");
-    if !fs::symlink_metadata(&dir).is_ok_and(|s| s.is_dir()) {
-        return Err(missing());
-    }
-    let library = dir.join("library.json");
-    if let Err(err) = fs::symlink_metadata(&library) {
-        if err.kind() == io::ErrorKind::NotFound {
-            return Err(missing());
-        }
-    }
-    let mut lib = read_json(&library)
-        .map_err(|err| bad(500, format!("曲库的 library.json 读不出来：{err}")))?;
-    let mut tracks = match lib.get_mut("tracks").map(V::take) {
-        Some(V::Array(rows)) => rows,
-        Some(V::Null) | None => Vec::new(),
-        _ => return Err(bad(500, "曲库的 library.json 读不出来：曲目列表格式不对")),
-    };
-    let waves = dir.join("data/waves");
-    let has_waves = fs::canonicalize(&waves).is_ok_and(|real| real == waves);
-    for track in &mut tracks {
-        let id = match &track["id"] {
-            V::String(s) => s.clone(),
-            value => value.to_string(),
-        };
-        let wave = Path::new(&id)
-            .file_name()
-            .and_then(|s| s.to_str())
-            .filter(|_| has_waves)
-            .and_then(|id| read_json(&waves.join(format!("{id}.json"))).ok())
-            .and_then(|mut doc| doc.get_mut("db").map(V::take))
-            .filter(V::is_array)
-            .unwrap_or_else(|| json!([]));
-        let file = strv(track, "file");
-        let exists = !file.is_empty()
-            && !Path::new(file).is_absolute()
-            && fs::canonicalize(dir.join(file)).is_ok_and(|p| p.starts_with(&dir) && p.is_file());
-        let path = format!("Music_rep/{file}");
-        let fields = track
-            .as_object_mut()
-            .ok_or_else(|| bad(500, "曲库的 library.json 读不出来：曲目格式不对"))?;
-        fields.retain(|k, _| {
-            !matches!(
-                k.as_str(),
-                "sha256" | "source_sha256" | "original_path" | "original_name"
-            )
-        });
-        fields.insert("path".into(), V::String(path));
-        fields.insert("exists".into(), V::Bool(exists));
-        fields.insert("wave".into(), wave);
-    }
-    Ok(json!({"dir":dir, "tracks":tracks}))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -648,20 +544,6 @@ mod tests {
         assert_eq!(byte_range("bytes=0-", 0), Some((0, 0)));
         assert_eq!(byte_range("bytes=1-2,4-5", size), None);
         assert_eq!(byte_range("bytes=-", size), None);
-    }
-
-    #[test]
-    fn graphics_library_rejects_hidden_and_non_asset_paths() {
-        for name in [
-            "js/.env.js",
-            "fonts/../js/app.js",
-            "dev/app.js",
-            "js/x.html",
-            "css/\0.css",
-        ] {
-            assert_eq!(kit_type(name), None);
-        }
-        assert_eq!(kit_type("fonts/set/a.woff2"), Some("font/woff2"));
     }
 
     #[test]

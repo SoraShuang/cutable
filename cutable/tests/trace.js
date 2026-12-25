@@ -55,7 +55,7 @@
     if (!vt) active.clear()
     const top = layer(bar), body = layer(main)
     data.frames.push({
-      ms:now(), hash:location.hash, page, title:bar?.querySelector('.name span')?.textContent || '',
+      ms:now(), hash:location.hash, page, title:main?.querySelector('.ws-title .name span')?.textContent || '',
       visible:document.visibilityState, focus:document.hasFocus(), bar:visible(bar), main:visible(main),
       content:visible(main?.querySelector('.libgrid, .player, .blank, .screen')),
       vt, count:active.size, duration:Math.round(Math.max(0,...active.values())),

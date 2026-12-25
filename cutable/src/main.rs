@@ -22,7 +22,7 @@ use axum::{
 };
 use std::{net::TcpListener, sync::atomic::Ordering, time::Instant};
 
-const CSP:&str="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://fonts.googleapis.com; frame-ancestors 'none'";
+const CSP:&str="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
 fn json_status(code: u16, v: V) -> Response {
     (
         StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
@@ -49,8 +49,6 @@ fn asset(p: &str) -> Option<Response> {
             include_bytes!("../../index.html"),
             "text/html; charset=utf-8",
         ),
-        "/kit.js" => (include_bytes!("../../kit.js"), JS),
-        "/music.js" => (include_bytes!("../../music.js"), JS),
         "/player.js" => (include_bytes!("../../player.js"), JS),
         "/raw.js" => (include_bytes!("../../raw.js"), JS),
         "/icons.svg" => (include_bytes!("../../icons.svg"), "image/svg+xml"),
@@ -234,17 +232,10 @@ fn dispatch(
         ("GET", "/api/review") | ("POST", "/api/push") => online::api(d, m, p, query, b)?,
         (
             "GET",
-            "/api/frames" | "/api/music" | "/version/frames" | "/version/thumb" | "/drawing"
-            | "/thumb",
+            "/api/frames" | "/version/frames" | "/version/thumb" | "/drawing" | "/thumb",
         )
         | ("GET" | "HEAD", "/media" | "/version/media") => {
             return media::api(d, m, p, query, headers)
-        }
-        ("GET", s) if s.starts_with("/gl/") => {
-            let decoded = percent_encoding::percent_decode_str(s)
-                .decode_utf8()
-                .map_err(|_| bad(400, "路径不对"))?;
-            return media::api(d, m, &decoded, query, headers);
         }
         _ => archive::api(d, m, p, query, b)?,
     };

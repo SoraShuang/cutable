@@ -49,11 +49,11 @@ const click = selector => js('document.querySelector(' + JSON.stringify(selector
 const drag = (phase, ...paths) => drive({drag:phase, paths, x:380, y:240})
 
 // 跟着页面布局走的类名集中在这里，功能按钮一律用 data- 标记。
-const ui = {title:'.bar .name, .bar>b', home:'[data-home]', versions:'.versions', side:'.side-col',
+const ui = {title:'.bar>b, .bar>[data-home]', name:'.ws-title .name', home:'[data-home]', versions:'.versions', side:'.side-col',
   sideToggle:'.side-toggle', thumbs:'.version .shot img', sliding:'main[data-slide]'}
 const card = id => '[data-id='+id+'] a.open'
 
-// 以页面坐标检查顶栏，以窗口坐标比对 AppKit 按钮。标题不必再卡在旧的 78–82 点。
+// 以页面坐标检查顶栏，以窗口坐标比对 AppKit 按钮。最左边是页名或「视频库」按钮，按钮要离红绿灯远一点，免得点错。
 let lightHeight
 async function checkHeader(zoom = 1) {
   const lights = await drive({chrome:true})
@@ -72,25 +72,24 @@ async function checkHeader(zoom = 1) {
   assert.ok(lights.height>0 && lights.height===lightHeight && Math.abs(lights.left-16)<=1, why)
   assert.ok(Math.abs(header.top)<=1 && Math.abs(header.height-44)<=1, why)
   assert.ok(Math.abs(lights.center-22*zoom)<=1 && Math.abs(header.center-22)<=1, why)
-  assert.ok(header.width>0 && header.left*zoom>=lights.right+4 && header.right<=header.end+1, why)
+  assert.ok(header.width>0 && header.left*zoom>=lights.right+39 && header.right<=header.end+1, why)
   assert.deepEqual(header.out,[],why)
 }
-async function checkNav(page, vertical = false) {
+async function checkNav(page) {
   const nav = await js(`
     const visible = s => [...document.querySelectorAll(s)].find(el => el.getClientRects().length &&
       el.checkVisibility({opacityProperty:true,visibilityProperty:true}))
     const back = visible('${ui.home}')
     const r = back?.getBoundingClientRect()
     return {
-      old:!!visible('.bar .corner, [data-back-desk]'),
-      settings:!!visible('[data-app-settings]'), kit:!!visible('[data-nav-kit]'),
-      back:!!back, bottomLeft:!!back && r.left>=0 && r.left<32 && r.bottom<=innerHeight+1 &&
-        innerHeight-r.bottom<32 && back.textContent.trim()==='视频库' && !!back.querySelector('img'),
-      vertical:!!back && getComputedStyle(back).flexDirection==='column'
+      old:!!visible('.bar .corner, [data-back-desk], [data-nav-kit]'),
+      settings:!!visible('[data-app-settings]'), name:!!visible('${ui.name}'),
+      back:!!back, inBar:!!back?.closest('.bar') && r.top>=0 && r.bottom<=44 && r.left<innerWidth/3 &&
+        back.textContent.trim()==='视频库' && !!back.querySelector('img')
     }
   `)
   const lib = page==='lib'
-  assert.deepEqual(nav, {old:false, settings:lib, kit:lib, back:!lib, bottomLeft:!lib, vertical}, page)
+  assert.deepEqual(nav, {old:false, settings:lib, name:!lib, back:!lib, inBar:!lib}, page)
 }
 async function checkColumns(narrow = false, folded = false) {
   await wait('!document.querySelector("'+ui.sliding+'")')
@@ -108,7 +107,7 @@ async function checkColumns(narrow = false, folded = false) {
   assert.ok(right.width>0 && right.height>0 && (stacked ? right.top>=player.bottom-1 :
     right.left>=player.right-1 && Math.abs(right.width-sideWidth)<=1), why)
   assert.ok(stacked || scroll<=1, '三栏时整页不能滚 '+why)
-  await checkNav('desk',stacked || narrow)
+  await checkNav('desk')
 }
 // 仅测容器边界会漏掉 WebKit 把 video 画到控件上方的情况。
 async function checkPlayer(width = 780, zoom = 1) {

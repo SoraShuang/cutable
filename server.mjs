@@ -1073,33 +1073,7 @@ async function streamMedia(req, res, file, type) {
   st.pipe(res)
 }
 
-// ---------- 素材库 ----------
-// 图形和字体在 Graphics_library，音乐在 Music_rep，各自还是独立的文件夹，这里只读
-const KIT = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff2': 'font/woff2' }
-const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://fonts.googleapis.com; frame-ancestors 'none'"
-async function sendKit(req, res, rel) {
-  if (!/^(render\.html|(js|css|fonts)\/[^\0]+\.(js|css|ttf|otf|woff2))$/.test(rel) || /(^|\/)\./.test(rel)) throw new Bad('没有这个文件', 404)
-  const file = await inside('Graphics_library/' + rel), s = await fsp.stat(file)
-  if (!file.startsWith(path.join(ROOT, 'Graphics_library') + path.sep) || !s.isFile()) throw new Bad('没有这个文件', 404)
-  const tag = `"${s.size}-${Math.round(s.mtimeMs)}"` // 没改过就不重传，一套中文字体有 8 MB
-  const head = { 'Content-Type': KIT[path.extname(file)], 'Cache-Control': 'no-cache', ETag: tag, 'X-Content-Type-Options': 'nosniff', ...(rel.endsWith('.html') && { 'Content-Security-Policy': CSP }) }
-  if (req.headers['if-none-match'] === tag) { res.writeHead(304, head); return res.end() }
-  res.writeHead(200, { ...head, 'Content-Length': s.size })
-  const st = fs.createReadStream(file)
-  st.on('error', () => res.destroy()); res.on('close', () => st.destroy())
-  st.pipe(res)
-}
-async function music() {
-  const dir = path.join(ROOT, 'Music_rep')
-  let lib
-  try { lib = JSON.parse(await fsp.readFile(path.join(dir, 'library.json'), 'utf8')) }
-  catch (e) { throw e.code === 'ENOENT' ? new Bad('曲库找不到了，应该在「视频素材/Music_rep」', 404) : new Bad('曲库的 library.json 读不出来：' + e.message, 500) }
-  return { dir, tracks: await Promise.all((lib.tracks || []).map(async t => {
-    const wave = await fsp.readFile(path.join(dir, 'data/waves', path.basename(String(t.id)) + '.json'), 'utf8').then(JSON.parse).catch(() => null)
-    const { sha256, source_sha256, original_path, original_name, ...rest } = t
-    return { ...rest, path: 'Music_rep/' + t.file, exists: !!(await stat(path.join(dir, String(t.file)))), wave: wave?.db || [] }
-  })) }
-}
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
 
 // ---------- 接口 ----------
 // ---------- 章节编辑（调用方持有写入权） ----------
@@ -1656,7 +1630,6 @@ const api = {
       chapterRev: await chapterRev(v,s), jobs: j, free: await free(), ...s, ...await handoffTools(),
     }
   },
-  'GET /api/music': music,
   async 'GET /api/folder'(q) {
     if (q.has('name')) {
       const name = validName(q.get('name'),true)
@@ -1802,12 +1775,11 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': pic[1], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(await fsp.readFile(path.join(HERE, pic[0])))
     }
-    if (['/kit.js', '/music.js', '/player.js', '/raw.js'].includes(url.pathname) && req.method === 'GET') {
+    if (['/player.js', '/raw.js'].includes(url.pathname) && req.method === 'GET') {
       const code = await fsp.readFile(path.join(HERE, url.pathname))
-      res.writeHead(200, { 'Content-Type': KIT['.js'], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(code)
     }
-    if (url.pathname.startsWith('/gl/') && req.method === 'GET') return await sendKit(req, res, decodeURIComponent(url.pathname.slice(4)))
     if (url.pathname === '/version/thumb' && req.method === 'GET') {
       let data
       try {
