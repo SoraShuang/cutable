@@ -197,7 +197,7 @@ main.shell:is(.lib,.no-side) .bar{grid-column:1/-1}
 .narrow .version strong{font-size:13px}
 
 /* 中央工作区：章节栏 + 播放器 + 原片区 */
-.workspace{grid-column:2;grid-row:2;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.workspace{grid-column:2;grid-row:2;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden auto}
 .ws-head{flex-shrink:0;min-width:0}
 .ws-title{display:flex;align-items:flex-end;height:var(--titleH);padding:0 calc(var(--pad) - 7px);min-width:0}
 .ws-head.inline{display:flex;align-items:center}
@@ -240,7 +240,7 @@ main.shell:is(.lib,.no-side) .bar{grid-column:1/-1}
 .rawview .viewer{width:min(calc(100% - 2 * var(--pad)),calc((100dvh - var(--topH) - 242px) * 16 / 9))}
 .desk-shell:has(.chapters.single-mode) .viewer{width:min(calc(100% - 2 * var(--pad)),calc((100dvh - 292px) * 16 / 9))}
 .workspace:not(:has(>.raw)) .viewer{width:min(calc(100% - 2 * var(--pad)),calc((100dvh - var(--topH) - 122px) * 16 / 9))}
-.player{position:relative;width:100%}
+.player{position:relative;width:100%;scroll-margin-top:10px}
 .p-box{
   position:relative;width:100%;aspect-ratio:16/9;max-height:max(110px,calc(100dvh - var(--topH) - 242px));
   border-radius:7px;overflow:hidden;background:var(--wash);isolation:isolate;
@@ -405,7 +405,7 @@ main.shell:is(.lib,.no-side) .bar{grid-column:1/-1}
 .player:fullscreen .p-missing{height:100%;aspect-ratio:auto;border:0;background:#000;color:#ccc}
 
 /* 底部原片/素材列表 */
-section.raw{flex:1;min-height:96px;border-top:1px solid var(--line);padding:0 var(--pad) 16px;overflow:auto}
+section.raw{flex:1 0 auto;min-height:96px;border-top:1px solid var(--line);padding:0 var(--pad) 16px}
 section.raw .sec-head{height:40px;display:flex;align-items:center;gap:6px}
 section.raw .sec-head h3{font-size:14px;font-weight:600}
 section.raw .sec-head small{font-size:12px;color:var(--sub)}
@@ -807,7 +807,8 @@ body:has(#toast:popover-open) .app-copy{bottom:74px}
   main.shell.desk-shell .p-box{max-height:max(110px,calc(100dvh - var(--topH) - 122px))}
   main.shell.desk-shell:has(.chapters.single-mode) .viewer{width:min(calc(100% - 2 * var(--pad)),calc((100dvh - 166px) * 16 / 9))}
   main.shell.desk-shell:has(.chapters.single-mode) .p-box{max-height:max(110px,calc(100dvh - 166px))}
-  section.raw{overflow:visible;min-height:0}
+  .player{scroll-margin-top:54px}
+  section.raw{min-height:0}
   .files{grid-template-columns:1fr}
   .libgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 18px}
 }
@@ -2060,7 +2061,7 @@ function historyCard(p, back) {
     const cnt = (Player.count(p.path, x.v) ?? x.notes) || 0
     return h('li', null, h('button.version' + (work ? '.unsaved' : '') + (x.video !== 'ok' ? '.missing' : ''), {
       type: 'button', 'data-version': x.v, title: x.text || '', 'aria-current': !back && Player.version(p.path) === x.v && 'true',
-      onclick: e => { if (e.detail) e.currentTarget.blur(); back ? back(null, x.v) : Player.select(x.v) },
+      onclick: e => { if (e.detail) e.currentTarget.blur(); if (back) return back(null, x.v); Player.select(x.v); seePlayer() },
     },
       h('span.row', null,
         h('strong.num', null, work ? '未存' : V(x.v)),
@@ -2148,11 +2149,14 @@ function chapterPage(d, c) {
   watching = { key, path: c.use, raw: raw?.path }
   function choose(f, version) {
     if (watching?.key !== key) return
-    if (raw && f?.path === raw.path) return Raw.play()
+    if (raw && f?.path === raw.path) { Raw.play(); return seePlayer() }
+    const y = $('.workspace')?.scrollTop
     watching.raw = f?.path
     history.replaceState(null, '', version ? versionURL(d, c, p, version) : unitURL(d, c))
     paint(true)
+    if (y) $('.workspace').scrollTop = y // 先停在原处，再滑到画面，不要跳一下
     if (f) Raw.play()
+    seePlayer()
   }
   const add = h('button' + (single ? '.btn.outlined' : '.icon.plus'), { type: 'button', 'data-add-unit': true, onclick: attempt(() => newVideo(d)),
     title: single ? '分章节' : '添加章节', 'aria-label': single ? '分章节' : '添加章节' }, ic('plus'), single && '分章节')
@@ -2230,6 +2234,11 @@ function chapterPage(d, c) {
   return { cls: 'desk-shell' + (isOld ? ' oldview' : '') + (verShut ? ' narrow' : '') + (sideShut ? ' folded' : ''), body: [header, vers, workspace, topside, sideCol] }
 }
 const calm = matchMedia('(prefers-reduced-motion:reduce)')
+function seePlayer() { // 画面滑出去了，点原片、版本、评论或改动时滑回来
+  if (document.fullscreenElement) return
+  const el = $('.workspace .player'), r = el?.getBoundingClientRect()
+  if (r && (r.top < 44 || r.bottom > innerHeight + 1)) el.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' })
+}
 async function trash(d, f, warn, slot) {
   if (d.trashAvailable === false) return toast('系统不支持移到废纸篓', 5000)
   if (!await ask('删掉这个素材？', [h('p', null, h('strong', null, f.name), ' ', h('span.mute.num', null, gb(f.size))), warn && h('p.tip.bad', { style: 'margin:10px 0' }, warn),

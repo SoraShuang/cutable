@@ -479,9 +479,7 @@ function make(d, c, p) {
     if (loading || unavailable) return
     if (opened) close()
     v.pause(); chosen = n.key; seek(frameAt(n.at)); paintChosen()
-    const docked = matchMedia('(min-width:960px)').matches && panel.closest('.side-col')
-    const r = pic.getBoundingClientRect()
-    if (!docked && (r.top < 56 || r.bottom > innerHeight)) root.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' })
+    seePlayer()
   }
   function paintChosen() {
     for (const el of scroll.querySelectorAll('li')) el.classList.toggle('on', el.dataset.key === chosen)
@@ -734,7 +732,7 @@ function make(d, c, p) {
     v.pause(); fine = true
     if (opened) close()
     seek(frameAt(t), t < v.duration ? t : null)
-    if (root.getBoundingClientRect().bottom < 120) root.scrollIntoView({block:'start'})
+    seePlayer()
   })
   const still = h('canvas.p-still', {'aria-hidden':'true'})
   const notice = h('span.p-version', {hidden:true}), missing = h('div.p-missing', {hidden:true})

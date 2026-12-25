@@ -244,6 +244,7 @@ const Raw = (() => {
       video.pause()
       seek(n.at)
       show(chosen = n.id)
+      seePlayer()
     }
     function markers() {
       const groups = new Map()

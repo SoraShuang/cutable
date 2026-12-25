@@ -385,6 +385,12 @@ try {
   await wait('innerWidth===1000 && innerHeight===560')
   await shot('11-窄窗口')
   await checkPlayer(1000)
+  // 中间整栏一起滚。画面滑走后再点这条原片，要自己滑回来。假工程原片少，先把列表撑长。
+  assert.ok(await js('document.querySelector("section.raw").style.minHeight="900px"; const w=document.querySelector(".workspace"); w.scrollTop=1e6; return w.scrollTop')>500)
+  assert.ok(await js('document.querySelector(".player").getBoundingClientRect().bottom')<44)
+  await click('.file.active [data-raw]')
+  await wait('Math.abs(document.querySelector(".player").getBoundingClientRect().top-54)<=1')
+  await js('document.querySelector("section.raw").style.minHeight=""; document.querySelector(".workspace").scrollTop=0')
   await checkColumns()
   console.log('设置重新检测、最小窗口、深色、原片拖动、全屏通过')
 
