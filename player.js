@@ -393,7 +393,7 @@ function make(d, c, p) {
   on(document, 'fullscreenchange', () => { const x = document.fullscreenElement === root; face(full, x ? 'minimize' : 'maximize', x ? '退出全屏' : '全屏'); wake() })
   const old = h('button.old-pill', { type: 'button', hidden: true, onclick: () => select(latest().v) })
   const opsSlot = h('span.p-ops-host', { style: 'display:contents' })
-  const bar = h('div.p-bar', null, line, h('div.p-row', null, play, button('back-10', '退 10 秒', () => skip(-10), '.skip'), button('ahead-10', '进 10 秒', () => skip(10), '.skip'), h('span.p-vol', null, mute, loud), time, old, h('div.p-mid'), speed, full, opsSlot))
+  const bar = h('div.p-bar', null, line, h('div.p-row', null, play, button('back-10', '退 10 秒', () => skip(-10), '.skip'), button('ahead-10', '进 10 秒', () => skip(10), '.skip'), h('span.p-vol', null, mute, loud), time, old, h('div.p-mid'), h('span.p-end', null, opsSlot, speed, full)))
   // 点这些按钮不把光标从输入框带走；鼠标点过的按钮也不留焦点，接着按空格就是播放
   on(root, 'mousedown', e => { if (e.target.closest('button')) e.preventDefault() })
   // 全屏播放时，鼠标不动就收起控制条。

@@ -128,10 +128,13 @@ async function checkPlayer(width = 780, zoom = 1) {
       over:document.documentElement.scrollWidth - document.documentElement.clientWidth, // 接了鼠标时系统常显滚动条，页面会窄 17px
       scroll:document.documentElement.scrollHeight - document.documentElement.clientHeight,
       video:bounds('video').bottom, bar:bounds('.p-bar').top,
+      glass:[root,...root.querySelectorAll('*')].filter(el => [null,'::before','::after'].some(x => getComputedStyle(el,x).backdropFilter!=='none')).map(el => el.className), // 盖在视频上的毛玻璃会留下一块空白
+      last:[...root.querySelectorAll('.p-row button')].filter(el => el.getClientRects().length).at(-1).title,
       blocked:blocked.map(el => el.title || el.placeholder)
     }
   `)
   assert.ok(Math.abs(view.width-width/zoom)<1.5 && Math.abs(view.height-560/zoom)<1.5 &&
+    view.glass.length===0 && view.last==='全屏' &&
     view.over<=0 && view.scroll<=1 && view.top>=43 && view.bottom<=view.height+1 &&
     view.controls>0 && view.rowBottom<=view.height+1 && view.video<=view.bar+1, JSON.stringify(view))
   assert.deepEqual(view.blocked,[])
