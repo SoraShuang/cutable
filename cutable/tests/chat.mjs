@@ -2,12 +2,13 @@
 // node cutable/tests/chat.mjs [组名…]      先 ./cutable/build-app.sh 或 cargo build --release
 import assert from 'node:assert/strict'
 import {spawn, spawnSync, execFileSync} from 'node:child_process'
-import {randomUUID as uid} from 'node:crypto'
+import {createHash, randomBytes, randomUUID as uid} from 'node:crypto'
 import {once} from 'node:events'
 import fs from 'node:fs'
 import net from 'node:net'
 import {setTimeout as wait} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
+import {crc32, deflateSync} from 'node:zlib'
 import {fakeAgents} from './fake-agents.mjs'
 
 const exe = process.env.CUTABLE_EXE || fileURLToPath(new URL('../target/release/cutable',import.meta.url))
@@ -53,6 +54,19 @@ async function desk(name, {pace=.12, only, env={}, shell='export PATH=/fake/bin:
     await t.api('/api/chat/send',{id,unit,requestId:key,prompt:text,show:{text},...who,...more},status)
     return key
   }
+  t.at = (unit,more='',id='many') => '/api/chat/image?id='+id+'&unit='+encodeURIComponent(unit)+more
+  // 贴一张。返回后端说的，附上原图的指纹
+  t.paste = async (raw, unit='1-开场', {status=200,type='image/png',id='many'}={}) => {
+    const r = await fetch(origin+t.at(unit,'',id),{method:'POST',headers:{origin,'content-type':type,'x-cutable-key':KEY},body:raw}), j = await r.json()
+    assert.equal(r.status,status,JSON.stringify(j))
+    if (status!==200) {assert.match(j.error,/[\u4e00-\u9fff]/); return j}
+    return {...j,sha:sha(raw)}
+  }
+  t.pic = async (name, unit='1-开场', status=200) => {
+    const r = await t.raw(t.at(unit,'&image='+encodeURIComponent(name)))
+    assert.equal(r.status,status,name)
+    return status===200 ? {type:r.headers.get('content-type'),sha:sha(Buffer.from(await r.arrayBuffer()))} : r.json()
+  }
   t.done = (unit,id) => until(async()=>{const c=await t.look(unit,id); return !['starting','running'].includes(c.state) && c},'剪完')
   t.when = (state,unit,id) => until(async()=>{const c=await t.look(unit,id); return c.state===state && c},state)
   t.stop = (unit='1-开场',id='many') => t.api('/api/chat/stop',{id,unit})
@@ -63,6 +77,20 @@ async function desk(name, {pace=.12, only, env={}, shell='export PATH=/fake/bin:
   return t
 }
 const kinds = c => c.messages.map(m=>m.kind)
+const sha = raw => createHash('sha256').update(raw).digest('hex')
+// 画一张图。每张都不一样，好认有没有串。
+function png(w, h, pixels=randomBytes(3).toString('latin1').repeat(w)) {
+  const chunk = (name,data) => {const b=Buffer.alloc(data.length+12); b.writeUInt32BE(data.length); b.write(name,4,'latin1'); data.copy(b,8); b.writeUInt32BE(crc32(b.subarray(4,-4)),data.length+8); return b}
+  const head = Buffer.alloc(13); head.writeUInt32BE(w); head.writeUInt32BE(h,4); head.set([8,2],8)
+  const line = Buffer.concat([Buffer.from([0]),Buffer.from(pixels,'latin1')])
+  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n','latin1'),chunk('IHDR',head),chunk('IDAT',deflateSync(Buffer.concat(Array(h).fill(line)))),chunk('IEND',Buffer.alloc(0))])
+}
+function jpeg(t, w, h) {
+  const f = t.home+'/'+uid()
+  fs.writeFileSync(f+'.png',png(w,h))
+  execFileSync('/usr/bin/sips',['-s','format','jpeg',f+'.png','--out',f+'.jpg'],{stdio:'ignore'})
+  return fs.readFileSync(f+'.jpg')
+}
 const words = c => c.messages.filter(m=>m.kind==='agent').map(m=>m.text)
 
 async function stopping(who, unit) {
@@ -210,7 +238,7 @@ const groups = {
       await t.say('你好',{...bad,status:400})
     await t.say('你好',{unit:'没有这章',status:404})
     assert.equal(t.fake.starts().length,2)
-    assert.deepEqual((await t.api('/api/chat/link')).last,GPT)
+    assert.deepEqual((await t.api('/api/chat/link')).last,{...GPT,fast:false})
     for (const s of ['第二行','https_proxy','127.0.0.1:9',KEY]) assert.ok(!t.noise.includes(s),'日志里有 '+s)
   },
 
@@ -226,7 +254,7 @@ const groups = {
       await t.when('running',unit)
       const c = await t.done(unit)
       assert.deepEqual(kinds(c),['me','agent','agent','version'],JSON.stringify(c.messages))
-      assert.deepEqual(c.messages[0],{key,kind:'me',at:c.messages[0].at,show:{text:'剪吧',notes:[{at:1.5,text:'这里剪掉',file:'A.mp4'}]},status:'sent'})
+      assert.deepEqual(c.messages[0],{key,kind:'me',at:c.messages[0].at,agent:who.agent,model:who.model,show:{text:'剪吧',notes:[{at:1.5,text:'这里剪掉',file:'A.mp4'}]},status:'sent'})
       assert.deepEqual(words(c),['收到，马上改。','改好了，存成 V1。开头紧了 3 秒，字幕也对上了。'])
       assert.equal(c.messages[1].agent,who.agent)
       assert.deepEqual([c.messages[3].v,c.messages[3].project],['v1','分章/'+unit+'/剪辑工程'])
@@ -324,7 +352,7 @@ const groups = {
     const task = '剪「'+t.path(unit)+'」'
     // 这一章记着 persistent，别的章的默认不跟着变
     assert.equal((await t.look(unit)).effort,'persistent')
-    assert.deepEqual((await t.api('/api/chat/link')).last,{agent:'codex',model:'gpt-6.3-astra',effort:'medium'})
+    assert.deepEqual((await t.api('/api/chat/link')).last,{agent:'codex',model:'gpt-6.3-astra',effort:'medium',fast:false})
     // 途中专门说的话、存出的版本，马上就有；自言自语照旧藏着
     const has = v => until(async()=>{const c=await t.look(unit); return c.messages.some(m=>m.v===v) && c},v)
     let c = await has('v1')
@@ -528,6 +556,264 @@ const groups = {
     await t.api('/api/chat/link',{action:'login',agent:'gemini'},400)
   },
 
+  async 快速() {
+    const t = await desk('fast')
+    const again = async tier => {if (t.child) {t.child.kill('SIGKILL'); await once(t.child,'exit')} t.fake.set({tier}); await t.up(); return t.ready()}
+    const last = async () => (await t.api('/api/chat/link')).last.fast
+    // 真的递给 Codex 的是哪一档。没提就是 undefined
+    const cut = async (more={},unit='2-展示',text='演没新版') => {
+      await t.say(text,{unit,who:GPT,...more})
+      const c = await t.done(unit), p = t.fake.log().filter(e=>e.params).at(-1).params
+      assert.equal(c.state,'idle',JSON.stringify(c.error))
+      return ['serviceTier' in p ? p.serviceTier : undefined,c.fast]
+    }
+    let l = await again('priority')
+    assert.deepEqual(l.agents[1].models.map(m=>[m.id,m.fast]),[['gpt-6.3-astra',true],['gpt-6.1-terra',undefined],['gpt-6-luna',true]])
+    assert.equal(l.agents[1].fast,true)
+    assert.ok(!JSON.stringify(l.agents[0]).includes('fast'),'Claude 没有快速')
+    assert.equal((await t.look('2-展示')).fast,null)
+    // 没选过照它自己的设置；选了就记住；开和关都明说
+    assert.deepEqual(await cut(),['priority',true]); assert.equal(await last(),true)
+    assert.deepEqual(await cut({fast:false}),['default',false]); assert.equal(await last(),false)
+    assert.deepEqual(await cut(),['default',false])
+    // 插话不带，也不改这一轮
+    await t.say('演慢',{unit:'2-展示',who:GPT}); await t.when('running','2-展示')
+    const n = t.fake.log().filter(e=>e.params).length, key = await t.say('再短一点',{unit:'2-展示',who:GPT,fast:true})
+    await until(async()=>(await t.look('2-展示')).messages.find(m=>m.key===key)?.status==='sent','插话收下')
+    const steer = t.fake.log().filter(e=>e.steer)
+    assert.equal(steer.length,1); assert.ok(!('serviceTier' in steer[0].steer)); assert.equal(t.fake.log().filter(e=>e.params).length,n)
+    assert.equal((await t.look('2-展示')).fast,false)
+    await t.stop('2-展示')
+    // 没有快速的模型不提；换到它、换到 Claude，上次选的都还留着
+    assert.deepEqual(await cut({who:{agent:'codex',model:'gpt-6.1-terra'},fast:true}),[undefined,false]); assert.equal(await last(),false)
+    await t.say('演没新版',{unit:'2-展示',fast:true}); assert.equal((await t.done('2-展示')).fast,false); assert.equal(await last(),false)
+    assert.deepEqual(await cut(),['default',false])
+    assert.deepEqual(await cut({fast:true}),['priority',true])
+    await t.say('你好',{unit:'2-展示',who:GPT,fast:'yes',status:400})
+    // 重开还记得。它自己的设置改成关，只影响没选过的章
+    l = await again(null)
+    await until(async()=>(await t.api('/api/chat/link')).agents[1].fast===false,'重新查')
+    assert.deepEqual(await cut(),['priority',true])
+    assert.deepEqual(await cut({},'1-开场'),['default',false])
+    // 老版本答不出来：沿用上次查到的；从没查到过就不提，让它自己定
+    l = await again('old')
+    assert.equal(l.agents[1].fast,false)
+    const old = await desk('fast-old')
+    old.fake.set({tier:'old'}); await old.up()
+    l = await old.ready()
+    assert.ok(l.agents[1].models[0].fast && !('fast' in l.agents[1]))
+    await old.say('演没新版',{who:GPT})
+    assert.equal((await old.done()).fast,null); assert.ok(!('serviceTier' in old.fake.log().find(e=>e.params).params))
+  },
+
+  async 换模型() {
+    const t = await (await desk('swap',{env:{DESK_CHAT_OFFLINE:'1200'}})).up()
+    await t.ready()
+    const mine = async () => (await t.look()).messages.filter(m=>m.kind==='me').map(m=>[m.show.text,m.agent,m.model])
+    const haiku = {agent:'claude',model:'haiku'}
+    await t.say('演慢',{show:{text:'先剪着'}}); await t.when('running')
+    const added = await t.say('插一句')
+    await until(async()=>(await t.look()).messages.find(m=>m.key===added)?.status==='sent','插话收下')
+    await t.stop()
+    await t.say('演没新版',{who:haiku}); await t.done()
+    await t.say('演没新版',{who:GPT}); await t.done()
+    const all = [['先剪着','claude','opus'],['插一句','claude','opus'],['演没新版','claude','haiku'],['演没新版','codex','gpt-6.3-astra']]
+    assert.deepEqual(await mine(),all)
+    // 没发出去的，换个模型重发：记新的
+    const key = await t.say('演断网'), lost = (await t.done()).messages.find(m=>m.key===key)
+    assert.deepEqual([lost.status,lost.model],['failed','opus'])
+    await t.say('演没新版',{key,who:haiku}); await t.done()
+    assert.deepEqual(await mine(),[...all,['演没新版','claude','haiku']])
+    // 以前存下的没有这两样：不给，也不猜
+    t.child.kill('SIGKILL'); await once(t.child,'exit')
+    const file = t.home+'/chats.json', saved = JSON.parse(fs.readFileSync(file,'utf8'))
+    const first = saved.chats[0].msgs.find(m=>m.kind==='me')
+    delete first.agent; delete first.model
+    fs.writeFileSync(file,JSON.stringify(saved))
+    for (const f of fs.readdirSync(t.fake.dir+'/sessions')) fs.unlinkSync(t.fake.dir+'/sessions/'+f)
+    await t.up(); await t.ready()
+    const old = (await t.look()).messages[0]
+    assert.ok(old.kind==='me' && !('agent' in old) && !('model' in old))
+    // 交接给它看的话里没有这些
+    await t.say('还在吗 演没新版',{who:haiku}); await t.done()
+    const h = t.fake.heard().at(-1).heard
+    assert.ok(h.startsWith('接着剪这一章：') && h.includes('我：插一句') && !/opus|haiku|gpt/i.test(h),h)
+  },
+
+  async 贴图() {
+    const t = await (await desk('image',{env:{DESK_CHAT_OFFLINE:'1200'}})).up()
+    await t.ready()
+    const unit = '1-开场', shelf = t.home+'/chat-images', clean = ({sha,...x}) => x
+    const saw = key => t.fake.heard().findLast(h=>h.images && h.heard.includes(key))
+    // 存：自己量宽高，不信页面说的；不进素材文件夹
+    const files = () => execFileSync('/usr/bin/find',[t.root],{encoding:'utf8'})
+    const before = files()
+    const [a,b] = [await t.paste(png(320,200),unit,{type:'image/jpeg'}),await t.paste(jpeg(t,90,140),unit,{type:'text/html'})]
+    assert.match(a.id,/^[0-9a-f-]{36}\.png$/); assert.match(b.id,/^[0-9a-f-]{36}\.jpg$/)
+    assert.deepEqual([a.w,a.h,b.w,b.h],[320,200,90,140])
+    for (const x of [a,b]) {assert.ok(x.path.startsWith(shelf+'/') && x.path.endsWith('/'+x.id)); assert.equal(sha(fs.readFileSync(x.path)),x.sha); assert.equal(fs.statSync(x.path).mode & 0o777,0o600)}
+    assert.deepEqual(await t.pic(a.id),{type:'image/png',sha:a.sha}); assert.deepEqual(await t.pic(b.id),{type:'image/jpeg',sha:b.sha})
+    assert.equal(files(),before)
+    // 不收的：别的格式、坏的、太大的、没口令的、别的网站来的
+    const whole = png(50,50)
+    for (const raw of ['GIF89a..........','<svg xmlns="http://www.w3.org/2000/svg"/>','',whole.subarray(0,-5),jpeg(t,60,60).subarray(0,-40)]) await t.paste(raw,unit,{status:400})
+    await t.paste(png(2001,4),unit,{status:400}); await t.paste(png(4,2001),unit,{status:400}); await t.paste(png(2000,2000))
+    await t.paste(Buffer.concat([whole,Buffer.alloc((4<<20)+1-whole.length)]),unit,{status:413}); await t.paste(Buffer.concat([whole,Buffer.alloc((4<<20)-whole.length)]))
+    await t.paste(whole,'没有这章',{status:404})
+    for (const headers of [{origin:t.origin},{origin:'http://evil.example','x-cutable-key':KEY}]) assert.equal((await fetch(t.origin+t.at(unit),{method:'POST',headers,body:whole})).status,403)
+    assert.equal((await t.raw(t.at(unit,'&image='+a.id),{key:''})).status,403)
+    // 取：只认自己起的名字，借不到别的文件
+    const room = a.path.slice(0,-a.id.length), link = uid()+'.png', deep = uid()+'.png', secret = t.home+'/secret.png'
+    fs.writeFileSync(secret,whole); fs.symlinkSync(secret,room+link); fs.mkdirSync(room+deep); fs.writeFileSync(room+'note.png',whole)
+    const wrong = ['','.','..','../../videos.json','../../secret.png',secret,'note.png',link,deep,uid()+'.png',a.id+'/',a.id+'\0','./'+a.id,'../'+room.split('/').at(-2)+'/'+a.id,a.id.toUpperCase(),a.id.slice(0,-4),a.id.replace('.png','.jpg'),'%2e%2e%2f%2e%2e%2fsecret.png']
+    for (const name of wrong) {await t.pic(name,unit,404); await t.say('看',{show:{text:'看',images:[name]},status:400})}
+    // 整个文件夹被换成替身，也不跟过去
+    const other = await t.paste(whole,'3-结尾'), theirs = other.path.slice(0,-other.id.length-1)
+    await t.pic(other.id,'3-结尾'); fs.renameSync(theirs,theirs+'-real'); fs.symlinkSync(theirs+'-real',theirs)
+    await t.pic(other.id,'3-结尾',404); await t.paste(whole,'3-结尾',{status:500}); fs.unlinkSync(theirs); fs.renameSync(theirs+'-real',theirs); await t.pic(other.id,'3-结尾')
+    // 别的章的图拿不到，也发不出去
+    await t.pic(a.id,'2-展示',404); await t.say('看',{unit:'2-展示',show:{text:'',images:[a.id]},status:400})
+    for (const images of [[a.id,a.id,a.id,a.id,a.id],'x',[1],[{id:a.id}]]) await t.say('看',{show:{text:'看',images},status:400})
+    assert.equal(t.fake.starts().length,0)
+
+    for (const [who,unit] of [[OPUS,'1-开场'],[GPT,'2-展示']]) {
+      const pics = who===OPUS ? [b,a] : [await t.paste(jpeg(t,30,40),unit),await t.paste(png(70,20),unit)]
+      const want = l => l.map(x=>who===OPUS ? {type:x.id.endsWith('png') ? 'image/png' : 'image/jpeg',sha:x.sha} : {path:x.path,sha:x.sha})
+      const note = l => l.map(x=>'「'+x.path+'」').join('')
+      // 两张一起，按贴的先后；话后面写着图在哪
+      await t.say('照这个来 演没新版',{unit,who,show:{text:'照这个来',images:pics.map(x=>x.id)}})
+      const c = await t.done(unit), h = saw('照这个来')
+      assert.equal(c.state,'idle',JSON.stringify(c.error)); assert.deepEqual(h.images,want(pics))
+      assert.ok(h.heard.startsWith('照这个来 演没新版\n\n') && h.heard.includes(note(pics)) && h.heard.includes('复制进工程') && h.heard.includes('不要改动或移走原图'),h.heard)
+      assert.deepEqual(c.messages[0].show,{text:'照这个来',images:pics.map(clean)})
+      // 只贴图不写字。什么都没有还是不行
+      await t.say('',{unit,who,show:{text:'',images:[]},status:400})
+      await t.say('',{unit,who,show:{text:'',images:[pics[0].id]}}); await t.done(unit)
+      const only = t.fake.heard().at(-1)
+      assert.ok(only.heard.startsWith('贴的图在：'+note([pics[0]]))); assert.deepEqual(only.images,want([pics[0]]))
+      // 插话带图；没收下的停下后退回来，图还在，能再发
+      await t.say('演慢',{unit,who,show:{text:'先剪着'}}); await t.when('running',unit)
+      const cut = await t.paste(png(11,12),unit), key = await t.say('插一张',{unit,who,show:{text:'插一张',images:[cut.id]}})
+      await until(async()=>(await t.look(unit)).messages.find(m=>m.key===key)?.status==='sent','插话收下')
+      assert.deepEqual(saw('插一张').images,want([cut])); await t.stop(unit)
+      await t.say('演扣住',{unit,who,show:{text:'先剪着'}}); await t.when('running',unit); await wait(900)
+      const [torn,back] = [await t.paste(png(19,20),unit),await t.paste(png(21,22),unit)], old = Date.now()/1000-8*86400
+      const held = await t.say('没收下',{unit,who,show:{text:'没收下',images:[torn.id,back.id]}})
+      fs.utimesSync(back.path,old,old); fs.unlinkSync(torn.path) // 丢了一张，另一张不受连累
+      assert.deepEqual((await t.stop(unit)).held,[{key:held,show:{text:'没收下',images:[torn,back].map(clean)}}])
+      assert.ok(fs.statSync(back.path).mtimeMs>Date.now()-60e3,'退回来的没有重新算天数')
+      assert.deepEqual((await t.pic(back.id,unit)).sha,back.sha)
+      await t.say('再发 演没新版',{unit,who,key:held,show:{text:'再发',images:[back.id]}}); await t.done(unit)
+      assert.deepEqual(saw('再发').images,want([back]))
+      // 改了名，图还是它的
+      const [num] = unit.split('-'), to = num+'-改名'+num
+      await t.edit({action:'rename',unit,newName:'改名'+num})
+      assert.equal((await t.pic(pics[0].id,to)).sha,pics[0].sha)
+      assert.deepEqual((await t.look(to)).messages[0].show.images,pics.map(clean))
+      // 会话找不到了：前面贴过的图也告诉新会话在哪
+      for (const f of fs.readdirSync(t.fake.dir+'/sessions')) fs.unlinkSync(t.fake.dir+'/sessions/'+f)
+      await t.say('还记得吗 演没新版',{unit:to,who,show:{text:'还记得吗',images:[cut.id]}}); await t.done(to)
+      const fresh = saw('还记得吗')
+      assert.ok(fresh.heard.startsWith('接着剪这一章') && pics.every(x=>fresh.heard.includes(x.path))); assert.deepEqual(fresh.images,want([cut]))
+    }
+    // 没连上的重发：不带图和话，照上次的递；图没了就不发
+    const lost = await t.paste(png(31,32),'1-改名1'), key = await t.say('演断网',{unit:'1-改名1',show:{text:'断网',images:[lost.id]}})
+    const failed = (await t.done('1-改名1')).messages.find(m=>m.key===key)
+    assert.deepEqual([failed.status,failed.show],['failed',{text:'断网',images:[clean(lost)]}])
+    const again = () => t.raw('/api/chat/send',{body:{id:'many',unit:'1-改名1',requestId:key,...OPUS}})
+    fs.renameSync(lost.path,lost.path+'.x')
+    const no = await again()
+    assert.equal(no.status,400); assert.equal((await no.json()).error,'图片找不到了，重新贴一下')
+    assert.deepEqual((await t.look('1-改名1')).messages.find(m=>m.key===key).show.images,[clean(lost)]) // 丢了也照样列着
+    fs.renameSync(lost.path+'.x',lost.path)
+    const got = () => t.fake.log().filter(e=>e.got?.includes('演断网')), whole2 = fs.readFileSync(lost.path)
+    assert.equal(got().length,1)
+    assert.equal((await again()).status,200)
+    assert.equal((await t.done('1-改名1')).state,'failed')
+    assert.equal(got().length,2); assert.deepEqual(got()[1].images,[{type:'image/png',sha:lost.sha}])
+    for (const g of got()) assert.ok(g.got.split('演断网\n\n贴的图在：「'+lost.path+'」').length===2 && g.got.split('贴的图在').length===2,g.got)
+    // 文件还在、里面坏了：不递，标成没发出去，不能少了图还说发出去了
+    fs.writeFileSync(lost.path,''); assert.equal((await again()).status,200)
+    const bad = await t.done('1-改名1')
+    assert.deepEqual([bad.state,bad.messages.find(m=>m.key===key).status,got().length],['idle','failed',2])
+    const turns = () => t.fake.log().filter(e=>e.params).length, n = turns()
+    await t.api('/api/chat/send',{id:'many',unit:'1-改名1',requestId:key,...GPT})
+    const worse = await t.done('1-改名1')
+    assert.deepEqual([worse.state,worse.messages.find(m=>m.key===key).status,turns()],['idle','failed',n])
+    fs.writeFileSync(lost.path,whole2)
+    await t.say('通了 演没新版',{unit:'1-改名1',key,show:{text:'通了',images:[lost.id]}}); await t.done('1-改名1')
+    assert.equal(saw('通了').images[0].sha,lost.sha)
+    // 已经收下的又来一遍（网络重试），图不在了也不算错
+    fs.renameSync(lost.path,lost.path+'.x')
+    await t.say('通了 演没新版',{unit:'1-改名1',key,show:{text:'通了',images:[lost.id]}})
+    fs.renameSync(lost.path+'.x',lost.path)
+    // 删掉这一章再撤销，图都在
+    fs.mkdirSync(t.home+'/废纸篓')
+    fs.writeFileSync(t.home+'/bin/trash','#!/bin/sh\nmv "$3" "$HOME/废纸篓/x" && printf \'{"path":"%s"}\\n\' "$HOME/废纸篓/x"\n',{mode:0o755})
+    const {undoToken:token} = await t.edit({action:'delete',unit:'1-改名1',confirm:true})
+    assert.ok(token && fs.existsSync(a.path)); await t.pic(a.id,'1-改名1',404); await t.pic(a.id,'2-改名2',404)
+    await t.edit({action:'undo',token})
+    assert.equal((await t.pic(a.id,'1-改名1')).sha,a.sha)
+    // 记录里只有名字和宽高
+    const raw = fs.readFileSync(t.home+'/chats.json','utf8')
+    assert.ok(raw.includes(a.id) && !raw.includes('chat-images') && raw.length<20000,'记录变大了 '+raw.length)
+    assert.deepEqual(JSON.parse(raw).chats[0].msgs.find(m=>m.show?.images).show.images,[b,a].map(({id,w,h})=>({id,w,h})))
+    for (const s of [a.id,'chat-images']) assert.ok(!t.noise.includes(s))
+  },
+
+  async 清旧图() {
+    const t = await (await desk('tidy')).up()
+    await t.ready()
+    const [used,left,recent,again] = [await t.paste(png(8,8)),await t.paste(png(9,9)),await t.paste(png(10,10)),await t.paste(png(11,11))]
+    await t.say('看 演没新版',{show:{text:'看',images:[used.id]}}); await t.done()
+    const age = (f,days) => {const s=Date.now()/1000-days*86400; fs.lutimesSync(f,s,s)}, room = used.path.slice(0,-used.id.length)
+    const reopen = async change => {t.child.kill('SIGKILL'); await once(t.child,'exit'); change(); await t.up(); await t.ready(); await wait(300)}
+    // 另一个库：有自己的记录，图被它自己的记录提到
+    const libs = t.home+'/Library/Application Support/cutable/libraries', lib = name => {fs.mkdirSync(libs+'/'+name+'/chat-images/1-2',{recursive:true}); return libs+'/'+name+'/'}
+    const copy = (dir,days,name=uid()+'.png') => {const f=dir+'chat-images/1-2/'+name; fs.writeFileSync(f,png(5,5)); age(f,days); return f}
+    const [one,none] = [lib('one'),lib('none')]
+    const kept = copy(one,30), gone = copy(one,30), alone = copy(none,30)
+    const odd = [copy(one,30,'自己放的.png'),copy(one,30,uid()+'.gif'),copy(one,30,uid()+'.png.bak')], link = one+'chat-images/1-2/'+uid()+'.png'
+    fs.symlinkSync(kept,link); age(link,30); fs.writeFileSync(libs+'/.DS_Store','x')
+    const mention = JSON.stringify({version:1,chats:[{msgs:[],pics:[kept.split('/').at(-1)]}]})
+    // 指到外面去的库、不是章节的文件夹：里面的不碰
+    const far = t.home+'/外面/'; fs.mkdirSync(far+'chat-images/1-2',{recursive:true}); fs.writeFileSync(far+'chats.json',JSON.stringify({version:1,chats:[]})); fs.symlinkSync(far,libs+'/far')
+    const dirs = ['未分类','a-b','1-','-2','+1-2','1-2-3','1-原图备份']
+    const safe = [copy(far,30),...dirs.map(d=>{fs.mkdirSync(one+'chat-images/'+d); const f=one+'chat-images/'+d+'/'+uid()+'.png'; fs.writeFileSync(f,png(5,5)); age(f,30); return f})]
+    // 有一份记录读不懂：一张都不动
+    for (const x of [used,left,again]) age(x.path,8)
+    age(recent.path,6)
+    for (const bad of ['{坏的','{"version":1,"chats":null}','{"version":1,"chats":[{"msgs":null}]}','{"version":9,"chats":[]}']) {
+      await reopen(()=>fs.writeFileSync(one+'chats.json',bad))
+      for (const f of [used.path,left.path,again.path,recent.path,kept,gone,alone,...safe]) assert.ok(fs.existsSync(f),bad+' '+f)
+    }
+    // 都读得出来：只清掉存了超过七天、哪里都没提到的
+    await reopen(()=>{fs.writeFileSync(one+'chats.json',mention); age(again.path,6.9)})
+    await until(()=>!fs.existsSync(left.path) && !fs.existsSync(gone),'清掉')
+    for (const f of [used.path,recent.path,again.path,kept,alone,...odd,...safe]) assert.ok(fs.existsSync(f),f)
+    assert.ok(fs.lstatSync(link).isSymbolicLink())
+    assert.equal((await t.pic(used.id)).sha,used.sha)
+    await t.pic(left.id,undefined,404)
+    assert.ok(fs.existsSync(room))
+    // 所有库都挪到别处、这里只剩替身：也不清
+    const moved = copy(one,30)
+    await reopen(()=>{fs.renameSync(libs,t.home+'/搬走'); fs.symlinkSync(t.home+'/搬走',libs)})
+    assert.ok(fs.existsSync(moved))
+    // 话太多，旧的从记录里挤掉了：发过的图还在
+    await reopen(()=>{
+      const f = t.home+'/chats.json', v = JSON.parse(fs.readFileSync(f,'utf8')), list = v.chats[0].msgs, at = list.at(-1).at
+      for (let i=1; list.length<3000; i++) list.push({key:'k'+i,kind:'agent',at:at+i,text:'嗯',agent:'claude',hide:true})
+      fs.writeFileSync(f,JSON.stringify(v))
+    })
+    await t.say('再看 演没新版'); await t.done()
+    const msgs = () => JSON.parse(fs.readFileSync(t.home+'/chats.json','utf8')).chats[0]
+    assert.ok(msgs().msgs.length===3000 && !JSON.stringify(msgs().msgs).includes(used.id)); assert.deepEqual(msgs().pics,[used.id])
+    const extra = await t.paste(png(12,12))
+    await reopen(()=>{age(used.path,30); age(extra.path,30)})
+    await until(()=>!fs.existsSync(extra.path),'清掉')
+    assert.ok(fs.existsSync(used.path))
+  },
+
   async 打开速度() {
     const t = await desk('open')
     t.fake.signOut('codex')
@@ -542,7 +828,7 @@ const groups = {
     await t.up()
     const from = Date.now()
     l = await t.api('/api/chat/link')
-    assert.deepEqual([l.state,...l.agents.map(a=>a.st)],['ready','ready','login']); assert.deepEqual(l.last,{...OPUS,effort:null})
+    assert.deepEqual([l.state,...l.agents.map(a=>a.st)],['ready','ready','login']); assert.deepEqual(l.last,{...OPUS,effort:null,fast:null})
     for (const p of ['/','/api/app','/api/videos','/api/video?id=many','/api/chat?id=many&unit=1-开场']) assert.equal((await t.raw(p)).status,200)
     assert.ok(Date.now()-from<1500,'打开被拖住了 '+(Date.now()-from))
     // 查完以后自己更新

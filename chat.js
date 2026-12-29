@@ -13,6 +13,7 @@ const Chat = (() => {
   const has = () => ready() || link?.state === 'login'
   const agents = () => (link?.agents || []).filter(a => a.st === 'ready' && a.models?.length)
   const agentOf = id => link?.agents?.find(a => a.id === id)
+  const names = new Map() // 见过的模型叫什么。退出登录以后就问不到了
 
   async function api(url, data) {
     let r
@@ -38,10 +39,11 @@ const Chat = (() => {
     if (my !== linkAsk) return
     const was = [has(), ready()]
     link = next
-    for (const a of link.agents || []) icons.set(a.id, a.icon)
+    for (const a of link.agents || []) { icons.set(a.id, a.icon); for (const m of a.models || []) names.set(tag(a.id, m.id), m.name) }
     for (const r of rooms.values()) r.face()
+    syncPicker()
     clearTimeout(checking)
-    if (link.state === 'checking') checking = setTimeout(askLink, 400) // 刚打开，还没查完
+    if (link.state === 'checking' && !document.hidden) checking = setTimeout(askLink, 400) // 刚打开，还没查完
     if (was[0] === has() && was[1] === ready()) return
     Player.hand(); agentsChanged()
   }
@@ -60,6 +62,52 @@ const Chat = (() => {
     return { claude: 'claude', codex: 'gpt' }[id]
   }
   const logo = id => { const k = iconOf(id); return k ? h('img', { src: `/logo/models/${k}.svg`, alt: '' }) : h('span.ch-bot', null, ic('bot')) }
+
+  // ---------- 对话里出现哪些模型 ----------
+  // 记的是藏起来的那些，以后出的新模型就会自己出现
+  const tag = (agent, model) => agent + '/' + model
+  const brand = id => ({ claude: 'Claude', codex: 'GPT' })[id] || agentOf(id)?.name || 'Agent'
+  const readOff = () => { try { return new Set([].concat(JSON.parse(localStorage.chatModelsOff || '[]'))) } catch { return new Set() } }
+  let off = readOff()
+  const everyTag = () => agents().flatMap(a => a.models.map(m => tag(a.id, m.id)))
+  const isOff = (agent, model) => off.has(tag(agent, model)) && everyTag().some(t => !off.has(t)) // 能用的全藏了（比如另一家退出了登录），就当没藏，不然一个都选不了
+  const shelf = a => (a.models || []).filter(m => !isOff(a.id, m.id))
+  const offered = () => agents().filter(a => shelf(a).length)
+  function setOff(next) {
+    off = next
+    for (const r of rooms.values()) r.face()
+    syncPicker()
+  }
+  addEventListener('storage', e => { if (e.key === 'chatModelsOff' || e.key === null) setOff(readOff()) })
+  function flipModel(t) {
+    const next = new Set(off)
+    if (!next.delete(t)) next.add(t)
+    if (everyTag().every(x => next.has(x))) return // 至少留一个
+    try { next.size ? localStorage.chatModelsOff = JSON.stringify([...next]) : localStorage.removeItem('chatModelsOff') } catch {}
+    setOff(next)
+  }
+  function picker() { // 设置里的「对话里的模型」。没有能用的 Agent 时没有这一节
+    const list = agents()
+    if (!list.length) return null
+    const el = h('section.pref', { 'data-chat-models': pickerSig() }, h('h3', null, '对话里的模型'), h('div.ch-cols', null, list.map(a => h('div', null,
+      h('h4', null, logo(a.id), brand(a.id)),
+      a.models.map(m => h('button.ch-tg', { type: 'button', role: 'switch', 'data-model': tag(a.id, m.id), onclick: () => flipModel(tag(a.id, m.id)) }, h('span', null, m.name), h('i')))))))
+    markPicker(el)
+    return el
+  }
+  const pickerSig = () => JSON.stringify(agents().map(a => [a.id, a.models.map(m => [m.id, m.name])]))
+  function markPicker(el) {
+    const all = [...el.querySelectorAll('.ch-tg')], on = b => !off.has(b.dataset.model), last = all.filter(on).length === 1
+    for (const b of all) { b.setAttribute('aria-checked', String(on(b))); b.disabled = last && on(b) }
+  }
+  function syncPicker() { // 设置开着时跟上：别的标签页改了，或者刚登录好
+    const form = document.querySelector('#dlg[open] .sheet-settings'), el = form?.querySelector('[data-chat-models]')
+    if (!form) return
+    if (el?.dataset.chatModels === (agents().length ? pickerSig() : undefined)) return el && markPicker(el)
+    const now = picker()
+    if (el) now ? el.replaceWith(now) : el.remove()
+    else if (now) form.querySelector('.pref').after(now)
+  }
 
   // ---------- 选模型和思考强度 ----------
   // 两页：滑条选强度，「‹」去选模型。光标一直留在输入框里，按键由 onKey 转给菜单
@@ -103,10 +151,10 @@ const Chat = (() => {
     menu.style.bottom = innerHeight - base + 11 + 'px'
     menu.style.setProperty('--room', base - 19 + 'px')
   }
-  const sigOf = room => { const c = room.choice(); return JSON.stringify([link.agents, c?.agent, c?.model]) }
+  const sigOf = room => { const c = room.choice(); return JSON.stringify([link.agents, c?.agent, c?.model, [...off]]) }
   function turn(page) { // 换页
     const own = menu.contains(document.activeElement)
-    Object.assign(shown, { page, sig: sigOf(shown.room), finish: null })
+    Object.assign(shown, { page, sig: sigOf(shown.room), finish: null, follow: null })
     menu.replaceChildren(page === 'level' ? levelPage() : modelPage())
     aim()
     if (own) enter()
@@ -115,7 +163,9 @@ const Chat = (() => {
     if (shown?.room !== room) return
     if (shown.btn.disabled || shown.btn.hidden) return closeMenu()
     place()
-    if (shown.finish || shown.sig === sigOf(room)) return
+    menu.querySelector('.ch-fast')?.setAttribute('aria-pressed', String(room.fast(room.choice())))
+    if (shown.finish) return
+    if (shown.sig === sigOf(room)) return shown.follow?.()
     const y = menu.querySelector('.ch-ls')?.scrollTop
     turn(shown.page === 'level' && steps(room.choice()) ? 'level' : 'model')
     if (y) menu.querySelector('.ch-ls')?.scrollTo(0, y)
@@ -139,6 +189,7 @@ const Chat = (() => {
       bar.setAttribute('aria-valuenow', k); bar.setAttribute('aria-valuetext', list[k].name)
     }
     const settle = k => { i = k; show(k / last, k); list[k].id === room.choice()?.effort ? room.peek(null) : room.pick({ ...now, effort: list[k].id }) }
+    me.follow = () => { const k = list.findIndex(e => e.id === room.choice()?.effort); if (k >= 0 && k !== i) { i = k; show(k / last, k) } } // 别的窗口换了一档
     me.go = move => { if (!me.finish) settle(Math.max(0, Math.min(last, move(i, last)))) }
     bar.onpointerdown = e => {
       if (e.button || me.finish) return
@@ -157,20 +208,22 @@ const Chat = (() => {
       follow(e)
     }
     show(i / last, i)
+    const bolt = modelOf(now).fast && h('button.ch-fast', { type: 'button', title: '快速', 'aria-label': '快速', 'aria-pressed': String(room.fast(now)), onclick: () => room.quicken(!room.fast(now)) }, ic('bolt'))
     return h('div.ch-ef', { 'data-agent': now.agent }, h('div.ch-lv', null,
       h('button.ch-back', { type: 'button', title: '换模型', 'aria-label': '换模型', onclick: () => turn('model') }, ic('chevron-left')),
-      word, h('button.ch-who', { type: 'button', onclick: () => turn('model') }, modelOf(now).name)), bar)
+      word, h('button.ch-who', { type: 'button', onclick: () => turn('model') }, modelOf(now).name), bolt), bar)
   }
 
   function modelPage() {
-    const { room } = shown, now = room.choice(), all = installed()
+    const { room } = shown, now = room.choice(), using = (a, m) => now?.agent === a.id && now.model === m.id // 正在用的，藏了也还在，换走才没
+    const listed = a => (a.models || []).filter(m => using(a, m) || !isOff(a.id, m.id)), all = installed().filter(a => a.st !== 'ready' || listed(a).length)
     if (!all.some(a => a.id === shown.tab)) shown.tab = all[0]?.id
     const list = h('div.ch-ls', { role: 'radiogroup', 'aria-label': '模型', onpointermove: () => mark() })
     const mark = row => { for (const b of list.querySelectorAll('button')) b.toggleAttribute('data-at', b === row) }
     const fill = () => {
       const a = agentOf(shown.tab)
-      list.replaceChildren(h('div.ch-hd', null, '模型'), ...(a?.st === 'ready' ? (a.models || []).map(m => {
-        const on = now?.agent === a.id && now.model === m.id
+      list.replaceChildren(h('div.ch-hd', null, '模型'), ...(a?.st === 'ready' ? listed(a).map(m => {
+        const on = using(a, m)
         return h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), onclick: () => {
           const next = fit({ agent: a.id, model: m.id, effort: now?.effort })
           room.pick(next)
@@ -220,22 +273,30 @@ const Chat = (() => {
     if (mine || e.target.localName !== 'textarea') e.stopPropagation()
   }
 
+  const finishAll = () => { for (const r of rooms.values()) r.finish() }
+  for (const name of ['resize', 'pagehide', 'hashchange']) addEventListener(name, finishAll)
+  document.addEventListener('visibilitychange', finishAll)
+  matchMedia('(prefers-reduced-motion:reduce)').addEventListener('change', finishAll)
+
   // ---------- 一章的对话 ----------
   function make(id, unit) {
     const nid = ++serial
     let rev = null, loaded = false, bound = false, state = 'idle', since = null, error = null
     let server = [], mine = null, was = null, pulling = null, stopping = false, lastAt = 0, chain = Promise.resolve()
-    let stuck = true, top = 0, shownOnce = false, composing = false, tried = false, moves = 0, stale = false, ended = ''
-    const out = new Map(), rows = new Map(), wide = new Set()
+    let quick = null, myQuick = null // 快速模式：这一章上次用的；刚点的，发出去就算数
+    let stuck = true, top = 0, order = [], composing = false, tried = false, moves = 0, stale = false, ended = ''
+    const out = new Map(), rows = new Map(), wide = new Set(), used = new Map() // used：老记录没写用的哪个模型，只有最后一句还知道
 
     const box = h('textarea', { rows: 1, maxlength: 8000, 'aria-label': '跟 Agent 说' })
     let wasOpen = false, ahead = null // ahead：滑条正拖到的那一档，松手才算数
     const mdl = h('button.mdl', { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onpointerdown: () => { wasOpen = !!shown },
       onclick: e => { (e.detail ? wasOpen : shown) ? closeMenu() : openMenu(self, mdl, !e.detail) } }) // 点在外面它自己会关，所以按下时就得看开没开
-    const level = h('i')
-    const go = h('button.ch-go', { type: 'button', onclick: () => go.hasAttribute('data-stop') ? stop() : submit() })
-    const comp = h('div.ch-box', { onclick: e => { if (e.target === comp) box.focus({ preventScroll: true }) } }, box, h('div.row', null, mdl, h('span.grow'), go))
-    const log = h('div.ch-log', { 'data-scroll': true, 'aria-live': 'polite' })
+    const level = h('i'), zap = ic('bolt')
+    zap.classList.add('ch-zap')
+    const halt = h('button.ch-stop', { type: 'button', title: '停止', 'aria-label': '停止', hidden: true, onclick: () => stop() })
+    const go = h('button.ch-go', { type: 'button', title: '发送', 'aria-label': '发送', onclick: () => submit() }, ic('send'))
+    const comp = h('div.ch-box', { onclick: e => { if (e.target === comp) box.focus({ preventScroll: true }) } }, box, h('div.row', null, mdl, h('span.grow'), halt, go))
+    const list = h('div.ch-rows'), log = h('div.ch-log', { 'data-scroll': true, 'aria-live': 'polite' }, list)
     const down = h('button.ch-down', { type: 'button', hidden: true, title: '到最新', 'aria-label': '到最新', onclick: () => { stuck = true; follow() } }, ic('chevron-down'))
     const main = h('div.ch-main', null, log, down), gate = h('div.lk', { hidden: true })
     const root = h('section.chat', { 'data-keep': 'chat-' + nid }, gate, main, comp)
@@ -260,9 +321,11 @@ const Chat = (() => {
       if (held()) return held()
       if (ok(mine) || ok(was)) return ok(mine) || ok(was)
       if (was && agentOf(was.agent)?.st !== 'ready') return null // 登录过期了，不悄悄换成另一个
-      const a = agents().find(a => a.id === was?.agent) || agents()[0]
-      return !was && ok(link?.last) || (a ? fit({ agent: a.id, model: a.models[0].id }) : null)
+      const all = offered(), a = all.find(a => a.id === was?.agent) || all[0], last = !was && ok(link?.last)
+      return last && !isOff(last.agent, last.model) ? last : a ? fit({ agent: a.id, model: shelf(a)[0].id }) : null
     }
+    const fast = x => !!modelOf(x)?.fast && (x.fast ?? (live() ? null : myQuick) ?? quick ?? link.last?.fast ?? agentOf(x.agent).fast ?? false)
+    const pinned = x => x && { ...x, fast: fast(x) } // 发出去的那一刻是什么就是什么
 
     // ---------- 滚动：在最底下才跟着走 ----------
     const atEnd = () => log.scrollHeight - log.clientHeight - log.scrollTop < 24
@@ -282,15 +345,215 @@ const Chat = (() => {
       top = log.scrollTop; stuck = atEnd()
       down.hidden = stuck
     }, { passive: true })
-    let seenH = 0
+    let seenH = 0, seenW = 0
     new ResizeObserver(() => {
       const hNow = log.clientHeight
-      if (!hNow) { seenH = 0; return }
-      clamp()
+      if (!hNow) { seenH = 0; finish(); return }
+      if ((flights.size && height !== hNow) || (seenH && seenW !== log.clientWidth)) finish()
+      if (!seenH || seenW !== log.clientWidth) clamp()
+      seenW = log.clientWidth
       if (!seenH || stuck) settle()
+      reveal()
       seenH = hNow
     }).observe(log)
     const eye = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { eye.unobserve(e.target); e.target._see?.() } }, { root: log })
+
+    // ---------- 对话动效 ----------
+    const stage = h('div.ch-stage', { inert: true, 'aria-hidden': 'true' })
+    root.append(stage)
+    const running = new Set(), flights = new Map(), shifts = new Map()
+    const rect = el => el.getBoundingClientRect(), xy = (y, x = 0) => 'translate(' + x + 'px,' + y + 'px)'
+    const W = 'cubic-bezier(.28,.86,.22,1)', F = 'cubic-bezier(.22,.75,.24,1)'
+    const spring = 'linear(0,0.0263,0.0936,0.1867,0.2934,0.4046,0.5134,0.615,0.7065,0.7863,0.8537,0.9089,0.9528,0.9863,1.0109,1.0278,1.0385,1.0441,1.046,1.045,1.042,1.0378,1.033,1.0279,1.0228,1.0181,1.0139,1.0102,1.007,1.0044,1.0023,1.0008,1)'
+    const bounce = CSS.supports('animation-timing-function', spring), T = bounce ? 520 : 225, curve = bounce ? spring : W
+    const allowed = () => !document.hidden && !calm.matches && log.clientHeight
+    let pending, rim, fadeBox, height, awaitingDots = false
+    function play(el, frames, duration, easing = F, delay = 0, done) {
+      const a = el.animate(frames, { duration, easing, delay, fill: 'backwards' })
+      running.add(a)
+      a.finished.then(() => { if (running.delete(a)) done?.() }, () => running.delete(a))
+      return a
+    }
+    function land(el) {
+      flights.get(el)?.remove()
+      flights.delete(el)
+      el.classList.remove('ch-flying')
+    }
+    function finish() {
+      for (const a of running) a.cancel()
+      running.clear()
+      shifts.clear()
+      for (const el of flights.keys()) land(el)
+      stage.replaceChildren()
+      rim?.remove()
+      pending = null
+      awaitingDots = false
+    }
+    for (const name of ['wheel', 'touchstart', 'pointerdown']) main.addEventListener(name, finish, { passive: true })
+    for (const name of ['input', 'compositionstart']) box.addEventListener(name, () => { fadeBox?.cancel(); rim?.remove() })
+    function rise(el, y = 4, delay = 0) {
+      play(el, { opacity: [0, 1], translate: ['0 ' + y + 'px', '0 0'] }, 146, F, delay)
+    }
+    function enter(el) {
+      const dots = el.contains(waitDots), b = el.querySelector('.bb') || el
+      rise(b, dots ? 6 : 4, dots ? 115 : el.matches('.ch-end') ? 44 : 0)
+      if (dots) rise(el.firstChild, 6, 115)
+      const notes = b.querySelector('ol')
+      if (notes) rise(notes, 5, 70)
+    }
+    function reveal() {
+      if (!pending || !log.clientHeight) return
+      if (allowed()) {
+        const el = rows.get(pending)?.el
+        if (el) enter(el)
+        if (list.contains(waitDots)) enter(waitDots.parentNode)
+        else awaitingDots = !loaded
+      }
+      pending = null
+    }
+    function place(el, r) {
+      const base = rect(stage)
+      Object.assign(el.style, { left: r.left - base.left + 'px', top: r.top - base.top + 'px', width: r.width + 'px', height: r.height + 'px' })
+      stage.append(el)
+      return el
+    }
+    function copyBubble(el) {
+      const b = el.querySelector('.me').cloneNode(true)
+      for (const btn of b.querySelectorAll('button')) {
+        if (btn.hidden) btn.remove()
+        else btn.replaceWith(h('span.tx-more', null, ...btn.childNodes))
+      }
+      return b
+    }
+    function launch(el, src, target) {
+      const body = copyBubble(el), source = h('div.ch-source', null, src.text)
+      const paper = h('div.ch-paper', null, source), ghost = place(h('div.ch-flight', null, paper, body), target)
+      source.style.width = src.r.width - 4 + 'px'
+      source.style.height = src.r.height + 'px'
+      source.scrollTop = src.scroll
+      const lines = n => {
+        const range = new Range()
+        range.selectNodeContents(n)
+        return [...range.getClientRects()].map(r => Math.round(r.width)).join(',')
+      }
+      const p = body.querySelector('.tx'), same = !src.scroll && p.textContent === src.text && lines(source) === lines(p) && p.scrollHeight <= p.clientHeight + 1
+      const ms = same ? 92 : 135, zero = 'inset(0px 0px 0px 0px)', cut = target.height + 'px'
+      paper.style.width = (same ? target.width - 2 : src.r.width + 20) + 'px'
+      play(paper, { clipPath: [zero, 'inset(' + cut + ' 0 0 0)'] }, ms, F, 0, () => paper.remove())
+      play(body, { clipPath: ['inset(0 0 ' + cut + ' 0)', zero] }, ms)
+      if (!same) play(paper, { transform: [xy(0), xy(0, src.r.x - 13 - target.x)] }, T, curve)
+      el.classList.add('ch-flying')
+      flights.set(el, ghost)
+      fadeBox = play(box, { opacity: [0, 1] }, 146, F, 80)
+    }
+    function retreat(back, old, view) {
+      const to = rect(box), line = parseFloat(getComputedStyle(box).lineHeight)
+      let y = 0
+      for (const { key } of back) {
+        const item = old.get(key)
+        if (!composing && item && item.r.bottom > view.top && item.r.top < view.bottom) {
+          const { el, r } = item, b = place(copyBubble(el), r)
+          play(b, { transform: [xy(0), xy(to.top - 8 - r.top + Math.min(y, to.height - line), to.left - 13 - r.left)] }, 190, W)
+          play(b, { opacity: [1, 0] }, 105, 'linear', 0, () => b.remove())
+          y += line
+        }
+      }
+      if (y) fadeBox = play(box, { opacity: [0, 1] }, 85, F, 105)
+    }
+    // 只从底部往上看一屏。连发时取还在动的替身的位置。
+    function nearby(want, moving = true) {
+      const near = new Map(), top = rect(log).top - 48
+      for (let i = want.length - 1; i >= 0; i--) {
+        const k = want[i], el = rows.get(k)?.el
+        if (!el) continue
+        const r = rect(moving && flights.get(el) || el.querySelector('.me') || el)
+        near.set(k, { el, r })
+        if (r.bottom < top) break
+      }
+      return near
+    }
+    function motion(keys, key, draft, back) {
+      if (!stuck || !allowed()) return
+      if (draft) follow()
+      const old = nearby(order), before = draft && rect(comp), view = rect(log)
+      const src = draft && { r: rect(box), text: box.value, scroll: box.scrollTop }
+      const dots = old.has('end') && list.contains(waitDots) && { r: rect(waitDots), el: waitDots.cloneNode(true), opacity: getComputedStyle(waitDots).opacity }
+      const last = list.lastElementChild, logo = last?.matches('.ai') && rect(last.firstChild)
+      return () => {
+        for (const a of shifts.values()) a.cancel()
+        shifts.clear()
+        const now = nearby(keys, false)
+        height = log.clientHeight
+        for (const [k, { el }] of old) if (!now.has(k) && list.contains(el)) now.set(k, { el, r: rect(el.querySelector('.me') || el) })
+        if (src) {
+          rim?.remove()
+          const edge = rim = h('div.ch-rim', { 'aria-hidden': 'true' })
+          comp.prepend(edge)
+          play(edge, { top: [before.top - rect(comp).top - 1 + 'px', '-1px'] }, 225, W, 0, () => edge.remove())
+        }
+        if (back) retreat(back, old, view)
+        for (const el of flights.keys()) if (!list.contains(el)) land(el)
+        const swap = !key && !back && old.has('swap') !== now.has('swap')
+        const ms = back ? 190 : swap ? 146 : T, easing = back || swap ? W : curve
+        const shift = (el, dy, dx = 0, done) => {
+          if (Math.abs(dy) < .25 && !dx) return done?.()
+          // 空对话的路很长，回弹的几像素不能压到上一行。
+          const frames = [{ transform: xy(dy, dx) }, { transform: xy(0) }]
+          if (Math.abs(dy) > 150) frames.splice(1, 0, { transform: xy(Math.sign(dy) * .15, dx * .001), offset: .999 })
+          const a = play(el, frames, ms, easing, 0, () => { shifts.delete(el); done?.() })
+          shifts.set(el, a)
+        }
+        if (swap && old.has('swap')) {
+          const { el, r } = old.get('swap')
+          play(place(el, r), { opacity: [1, 0], translate: ['0 0', '0 -4px'] }, 120, F, 0, () => el.remove())
+        }
+        let floor = -Infinity, prev = 0, reply
+        for (const [k, { el, r }] of [...now].reverse()) {
+          const start = old.get(k), fresh = !start || k === 'end' && start.el !== el
+          const b = el.querySelector('.bb'), wait = b === waitDots, card = b?.matches('.vid')
+          const grow = fresh && dots && !reply && el.matches('.ai') && b?.querySelector('.tx')
+          let dy = fresh ? 0 : start.r.y - r.y
+          if (k === key && src) {
+            launch(el, src, r)
+            dy = src.r.y - 8 - r.y
+          } else if (grow) {
+            reply = r
+            dy = dots.r.y - r.y
+            const cut = 'inset(0 ' + Math.max(0, rect(b).width - dots.r.width) + 'px ' + Math.max(0, r.height - dots.r.height) + 'px 0 round 17px 17px 17px 5px)'
+            play(b, { clipPath: [cut, 'inset(0 0 0 0 round 17px 17px 17px 5px)'] }, T, curve)
+            play(b.firstChild, { opacity: [0, 1] }, 146, F, 65)
+          } else if (fresh && card) {
+            dy = Math.max(10, prev)
+            play(b, { opacity: [0, 1] }, 146)
+          } else if (wait && dots && (key || reply)) {
+            if (key) rise(el.firstChild, 6, 115)
+            rise(b, 6, 115)
+          } else if (fresh) enter(el)
+          // 后面的行和飞行中的气泡一起上来，给长文留足位置。
+          dy = Math.max(dy, floor)
+          const ghost = flights.get(el)
+          if (ghost) {
+            place(ghost, r)
+            shift(ghost, dy, (k === key && src ? src.r.x - 13 : start.r.x) - r.x, () => land(el))
+          } else shift(el, dy)
+          if (el.matches('.ai') && el === list.lastElementChild && logo && !key) shift(el.firstChild, logo.top - (r.bottom - logo.height) - dy)
+          if (ghost || grow || fresh && card) floor = dy
+          prev = dy
+        }
+        if (dots && (key || reply) && +dots.opacity && dots.r.top < view.bottom) {
+          const ghost = place(h('div.ai', null, key && last.firstChild.cloneNode(true), dots.el), key ? old.get('end').r : dots.r)
+          if (reply) {
+            ghost.classList.add('ch-echo')
+            ghost.style.top = reply.top - rect(stage).top + 'px'
+            shift(ghost, dots.r.top - reply.top)
+          } else if (src && now.has(key)) {
+            const cut = y => 'inset(0 0 ' + (dots.r.bottom - y) + 'px 0)'
+            play(ghost, { clipPath: [cut(src.r.top - 8), cut(now.get(key).r.top)] }, T, curve)
+          }
+          play(ghost, { opacity: [dots.opacity, 0] }, 65, 'linear', 0, () => ghost.remove())
+        }
+      }
+    }
 
     // ---------- 气泡 ----------
     const moreBtn = (label, toggle) => h('button.tx-more', { type: 'button', onclick: toggle }, label && h('span', null, label), ic('chevron-down'))
@@ -307,7 +570,12 @@ const Chat = (() => {
       more.hidden = !wide.has(key)
       return [p, more]
     }
-    function clamp() { for (const p of log.querySelectorAll('.tx:not(.open)')) p.nextElementSibling.hidden = p.scrollHeight <= p.clientHeight + 1 }
+    function clamp(parent = log) { for (const p of parent.querySelectorAll('.tx:not(.open)')) p.nextElementSibling.hidden = p.scrollHeight <= p.clientHeight + 1 }
+    const copyBtn = text => h('button.btn.ch-copy', { type: 'button', title: '复制', 'aria-label': '复制', onclick: attempt(async e => {
+      const btn = e.currentTarget
+      await navigator.clipboard.writeText(text)
+      flashCopied(btn, 1600)
+    }) }, copyIcon())
     const says = (agent, ...kids) => h('div.ai', null, logo(agent), ...kids)
     function meRow(m) {
       const notes = m.show.notes || [], open = wide.has(m.key), cut = notes.length > 7 && !open
@@ -352,27 +620,50 @@ const Chat = (() => {
       const text = state !== 'running' || going() && !since ? '' : '正在剪' + (spent && ' · ' + spent)
       if (waitText.textContent !== text) waitText.textContent = text
     }
-    const note = (text, label, run) => says(who(), h('div.bb.ch-note', null, h('span', null, text), h('button.btn.outlined.sm', { type: 'button', disabled: linking, onclick: run }, label)))
+    const noteBtn = (label, run) => h('button.btn.outlined.sm', { type: 'button', disabled: linking, onclick: run }, label)
+    const note = (text, label, run) => says(who(), h('div.bb.ch-note', null, h('span', null, text), noteBtn(label, run), relief() && noteBtn(`换 ${brand(relief().id)} 继续`, handOver)))
+    const relief = () => ['quota', 'auth'].includes(error?.code) && agents().find(a => a.id !== was?.agent && a.models.some(m => !off.has(tag(a.id, m.id)))) // 这一家用不了时，能接手的另一家。全藏掉的不算
+    function handOver() { // 用它在这一章上次用的那个模型
+      const a = relief(), now = choice()
+      if (!a) return
+      const last = merged().findLast(m => m.kind === 'me' && m.agent === a.id && shelf(a).some(x => x.id === m.model))
+      if (now?.agent !== a.id) mine = fit({ agent: a.id, model: last?.model || shelf(a)[0].id })
+      again()
+    }
+    const swapRow = (from, to) => h('div.ch-swap', null, ic('swap'), ...[from, to].flatMap((x, i) => [i > 0 && ic('into'), logo(x.agent), h('b', null, called(x, i ? from : to))]))
+    const called = (x, other) => names.get(tag(x.agent, x.model)) || (x.agent === other.agent ? x.model : brand(x.agent))
+    const differ = (a, b) => a && b && (a.agent !== b.agent || a.model !== b.model)
     function tail() { // 最后面那一条：现在是什么情况
       if (live() || going() && (loaded || going().sel)) return ['wait' + who(), () => says(who(), waitDots)]
       const a = state === 'failed' && error?.code === 'auth' && agentOf(was?.agent)
       if (a && a.st !== 'ready') {
         const text = a.st === 'signing' ? WAITING : error.text || a.name + ' 要重新登录'
-        return ['auth' + text + linking, () => note(text, signWord(a), () => signIn(a))]
+        return ['auth' + text + linking + relief()?.id, () => note(text, signWord(a), () => signIn(a))]
       }
       if (!ready()) return ['cards' + cardSig(), () => h('div.lk-in', null, cards())]
       if (state === 'stopped') return ['stopped', () => h('div.ch-end.mute', null, '停下了')]
       if (state === 'failed' && error) {
         const text = error.code === 'quota' ? '额度用完了' + (error.resetAt ? `，${sameDay(error.resetAt, Date.now()) ? '' : when(error.resetAt).split(' ')[0] + ' '}${hhmm(error.resetAt)} 恢复` : '') : error.code === 'auth' ? '没剪成' : error.text || '没剪成'
-        return ['failed' + text, () => note(text, '重试', again)]
+        return ['failed' + text + linking + relief()?.id, () => note(text, '重试', again)]
       }
       return null
     }
-    const merged = () => { const seen = new Set(server.map(m => m.key)); return [...server, ...[...out.values()].filter(o => !seen.has(o.m.key)).map(o => o.m)] }
-    function render() {
+    function merged() { // 后端的记录，加上自己这边还没记下的。正在重发的，用哪个模型以这次为准
+      const seen = new Set(server.map(m => m.key)), by = (m, sel) => sel ? { ...m, agent: sel.agent, model: sel.model } : m
+      return [...server.map(m => by(m, out.get(m.key)?.sel || used.get(m.key))), ...[...out.values()].filter(o => !seen.has(o.m.key)).map(o => by(o.m, o.sel))]
+    }
+    function render({ key, draft, back, history } = {}) {
       const want = []
-      let prev = 0, by = null // by：版本气泡用它前面那句话的图标
-      for (let m of merged()) {
+      let prev = 0, by = null, sel = null // by：版本气泡用它前面那句话的图标。sel：上一句用的模型
+      const swap = (key, to) => {
+        if (differ(sel, to)) { const from = sel; want.push([key, JSON.stringify([from, to].flatMap((x, i, l) => [iconOf(x.agent), called(x, l[1 - i])])), () => swapRow(from, to)]) }
+        sel = to
+      }
+      const messages = merged()
+      // 停止期间只把原来的行留在屏幕上，不参与发送和交接。
+      const display = stopping ? [...stopping.messages, ...messages.filter(m => !stopping.keys.has(m.key))] : messages
+      for (let m of display) {
+        if (m.kind === 'me' && m.model) swap('swap ' + m.key, { agent: m.agent, model: m.model })
         if (!prev || m.at - prev > 30 * 60000) {
           const text = (sameDay(m.at, Date.now()) ? '' : when(m.at).split(' ')[0] + ' ') + hhmm(m.at)
           want.push(['t' + m.key, text, () => h('span.ch-t.num', null, text)])
@@ -385,59 +676,84 @@ const Chat = (() => {
           m = { ...m, agent: m.agent || by || was?.agent }
           const { p, x } = versionOf(m)
           want.push([m.key, JSON.stringify([m.v, iconOf(m.agent), versionThumb(p, x || {})]), () => versionRow(m)])
-        } else by = m.agent, want.push([m.key, JSON.stringify([m.text, iconOf(m.agent)]), () => says(m.agent, h('div.bb', null, textBox(m.key, bare(m.text))))])
+        } else by = m.agent, want.push([m.key, JSON.stringify([m.text, iconOf(m.agent)]), () => says(m.agent, h('div.bb', null, textBox(m.key, bare(m.text)), copyBtn(bare(m.text))))])
       }
-      const end = tail()
+      const end = stopping ? stopping.end : tail()
       if (end) want.push(['end', end[0], end[1]])
+      const next = loaded && !held() && choice() // 刚换了模型，还没说话
+      if (next && sel) swap('swap', next)
+      const keys = new Set(want.map(w => w[0])), built = []
+      for (const [k, sig] of want) if (k.startsWith('swap') && !rows.has(k)) { // 换模型那一行发出去前后是同一行，不重画
+        const old = [...rows].find(([o, r]) => o.startsWith('swap') && !keys.has(o) && r.sig === sig)
+        if (old) { order[order.indexOf(old[0])] = k; rows.delete(old[0]); rows.set(k, old[1]) }
+      }
+      const changed = rows.size !== keys.size || want.some(([k, sig]) => !rows.has(k) || k === 'end' && rows.get(k).sig !== sig)
+      const nextOrder = [...keys]
+      const animate = !history && (changed || back?.length) && motion(nextOrder, key, draft, back)
       wait()
-      const keys = new Set(want.map(w => w[0])), fresh = []
+      if (draft) box.value = ''
+      if (back) putBack(back)
       for (const [k, r] of rows) if (!keys.has(k)) { r.el.remove(); rows.delete(k) }
       want.forEach(([k, sig, build], i) => { // 没变的原样留着，也不挪动
         let r = rows.get(k)
         if (!r || r.sig !== sig) {
           const el = build()
-          if (r) r.el.replaceWith(el)
-          else fresh.push(el)
+          if (r) {
+            if (flights.has(r.el)) land(r.el)
+            if (running.size && k !== 'end') {
+              // 小图和正文到了，剩下的动画接着播。
+              for (const a of running) {
+                const effect = a.effect, target = effect.target
+                if (target === r.el) effect.target = el
+                else if (r.el.contains(target)) effect.target = target === r.el.firstChild ? el.firstChild : el.querySelector(target.matches('.tx') ? '.tx' : '.bb')
+              }
+            }
+            r.el.replaceWith(el)
+          }
+          built.push(el)
           rows.set(k, r = { sig, el })
         }
-        if (log.children[i] !== r.el) log.insertBefore(r.el, log.children[i] || null)
+        if (list.children[i] !== r.el) list.insertBefore(r.el, list.children[i] || null)
       })
-      clamp()
-      if (shownOnce && log.clientHeight && !calm.matches && !document.hidden) for (const el of fresh)
-        el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'ease-out' })
-      if (loaded || rows.size) shownOnce = true
+      order = nextOrder
+      for (const el of built) clamp(el)
       follow(); compose()
+      if (animate) animate()
+      if (history && awaitingDots) {
+        if (allowed() && list.contains(waitDots)) enter(waitDots.parentNode)
+        awaitingDots = false
+      }
     }
 
     // ---------- 输入框 ----------
     function compose() {
-      const text = !!box.value.trim(), stopBtn = live() && !text && !composing, sel = choice()
-      go.toggleAttribute('data-stop', stopBtn)
-      const label = stopBtn ? '停止' : '发送'
-      if (go.title !== label) { go.title = go.ariaLabel = label; go.replaceChildren(...(stopBtn ? [] : [ic('send')])) }
-      go.disabled = stopBtn ? stopping : !text || !sel
+      const sel = choice()
+      go.disabled = !box.value.trim() || !sel
+      halt.hidden = !live() && !stopping; halt.disabled = !!stopping
       const hint = !loaded && !out.size ? '' : live() ? '接着说…' : server.length || out.size ? '还想改哪里？' : '想怎么剪？'
       if (box.placeholder !== hint) box.placeholder = hint
       const a = agentOf((sel || was)?.agent), m = sel && a?.models?.find(m => m.id === sel.model), name = m?.name || a?.name
       const sig = JSON.stringify([a?.id, name]), eff = m?.efforts?.find(x => x.id === (ahead || sel.effort))?.name || ''
-      if (mdl.dataset.sig !== sig) { mdl.dataset.sig = sig; mdl.replaceChildren(...(name ? [logo(a.id), h('span', null, name), level, ic('chevron-down')] : [])) }
+      if (mdl.dataset.sig !== sig) { mdl.dataset.sig = sig; mdl.replaceChildren(...(name ? [logo(a.id), h('span', null, name), zap, level, ic('chevron-down')] : [])) }
       if (level.textContent !== eff) level.textContent = eff
       level.hidden = !eff
-      mdl.hidden = !name || !loaded && !tried // 记录还没读回来，先空着，免得写错了又变
+      const quickly = !!sel && fast(sel)
+      zap.toggleAttribute('hidden', !quickly)
+      mdl.hidden = !name || !loaded // 记录还没读回来，先空着，免得写的和发的不是一个
       mdl.disabled = !!held()
-      if (name) mdl.title = name + (eff ? ' · ' + eff : '')
+      if (name) mdl.title = [name, quickly && '快速', eff].filter(Boolean).join(' · ')
       sync(self)
     }
     box.addEventListener('input', () => { closeMenu(); compose() }) // 接着打字了，菜单就收起，回车直接发
-    box.addEventListener('compositionstart', () => { composing = true; compose() })
-    box.addEventListener('compositionend', () => { composing = false; compose() })
-    box.addEventListener('blur', () => { composing = false })
+    box.addEventListener('compositionstart', () => { composing = true })
+    box.addEventListener('compositionend', () => { composing = false; putBack(); compose() })
+    box.addEventListener('blur', () => { composing = false; queueMicrotask(putBack) }) // 面板被搬动时只有这一下，没有 compositionend。等搬完、光标放回去再说
     box.addEventListener('keydown', e => {
       if (typing(e)) return
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!go.disabled && !go.hasAttribute('data-stop')) submit() }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.blur() }
     })
-    root.addEventListener('mousedown', e => { if (e.target.closest('.ch-go,.mdl,.ch-down')) e.preventDefault() }) // 点按钮不把光标从输入框带走
+    root.addEventListener('mousedown', e => { if (e.target.closest('.ch-go,.ch-stop,.mdl,.ch-down,.ch-copy')) e.preventDefault() }) // 点按钮不把光标从输入框带走
 
     // ---------- 动作 ----------
     const where = () => ({ id, unit: self.unit })
@@ -467,10 +783,13 @@ const Chat = (() => {
       if (!was) return false
       return agent === was.agent ? bound : !!(await api('/api/chat?' + new URLSearchParams({ ...where(), agent }))).bound
     }
-    function send(show, words) { // words(known, past, {d, c})：这次要说的全文。没聊过的由它拼完整交接
+    function send(show, words, draft = false) { // words(known, past, {d, c})：这次要说的全文。没聊过的由它拼完整交接
       const key = newId()
-      out.set(key, { m: { key, kind: 'me', at: Date.now(), show, status: 'sending' }, words, sel: settled() })
-      stuck = true; render()
+      out.set(key, { m: { key, kind: 'me', at: Date.now(), show, status: 'sending' }, words, sel: pinned(settled()) })
+      stuck = true
+      if (!draft && !log.clientHeight && !calm.matches && !document.hidden) pending = key
+      else awaitingDots = !loaded && !out.get(key).sel && !!allowed()
+      render({ key, draft })
       return push(key)
     }
     const push = key => chain = chain.then(async () => {
@@ -480,7 +799,7 @@ const Chat = (() => {
         const seen = moves
         try {
           while (!loaded) { await pull(true); if (gone()) return }
-          const sel = o.sel = live() && was || o.sel || choice() // 前一条已经开剪，这一条就是插话
+          const cutting = live(), sel = o.sel = pinned(cutting && was || o.sel || choice()) // 前一条已经开剪，这一条就是插话
           if (!sel) throw new Error('没有能用的 Agent')
           if (o.words && o.for !== sel.agent) {
             const known = await knows(sel.agent), now = !gone() && await fresh()
@@ -490,14 +809,17 @@ const Chat = (() => {
             o.prompt = [known && missed(sel.agent, key), text, REPLY].filter(Boolean).join('\n\n')
             o.for = sel.agent
           }
-          await (o.flying = api('/api/chat/send', { ...where(), requestId: key, ...(o.prompt && { prompt: o.prompt }), show: o.m.show, agent: sel.agent, model: sel.model, ...(sel.effort && { effort: sel.effort }) }))
+          const asked = rev
+          await (o.flying = api('/api/chat/send', { ...where(), requestId: key, ...(o.prompt && { prompt: o.prompt }), show: o.m.show, agent: sel.agent, model: sel.model, ...(sel.effort && { effort: sel.effort }), ...(modelOf(sel)?.fast && { fast: sel.fast }) }))
           o.flying = null
           if (gone()) return
           o.m.status = 'sent'; bound = true
           was = { agent: sel.agent, model: sel.model, effort: sel.effort }
-          if (link) link.last = { ...was, effort: was.effort === LONG ? usual(modelOf(was)) : was.effort }
-          if (!live()) { state = 'starting'; since = null; error = null }
-          lastAt = Date.now()
+          const chose = !cutting && modelOf(sel)?.fast // 插话、没有快速的模型，都不算选过
+          if (chose) { quick = sel.fast; myQuick = null }
+          if (link) link.last = { ...was, effort: was.effort === LONG ? usual(modelOf(was)) : was.effort, fast: chose ? sel.fast : link.last?.fast }
+          if (!live() && (rev === asked || !server.some(m => m.key === key))) { state = 'starting'; since = null; error = null } // 确认来得晚，后来怎样已经问到了，就不改
+          lastAt = Date.now(); rev = null
           render(); chatDots(); wake()
           await pull(true).catch(() => {})
           return
@@ -517,7 +839,7 @@ const Chat = (() => {
       if (!m) return
       const o = out.get(key) || { m: { ...m }, for: moves ? null : was?.agent, words: whole(plain(m.show)) } // 后端有存底，换了 Agent、改过名才要重拼
       if (error) { error = null; state = 'idle' }
-      o.sel = settled(); o.m.status = 'sending'; out.set(key, o)
+      o.sel = pinned(settled()); o.m.status = 'sending'; out.set(key, o)
       stuck = true; render(); push(key)
     }
     function again() {
@@ -528,40 +850,46 @@ const Chat = (() => {
     }
     async function submit() {
       const text = box.value.trim()
-      if (!text || go.disabled) return
-      box.value = ''; compose()
-      await send({ text }, whole(text))
+      if (!text || go.disabled || composing) return
+      await send({ text }, whole(text), true)
     }
-    function putBack(shows) { // 没说成的话放回输入框。带评论的不放，评论还在评论页
-      const text = shows.filter(s => s && !s.notes?.length).map(s => s.text)
-      if (!text.length) return
-      if (composing) return box.addEventListener('compositionend', () => putBack(shows), { once: true }) // 不打断正在打的拼音
-      box.value = [...text, box.value].filter(Boolean).join('\n'); compose()
+    const owed = []
+    function putBack(messages = []) { // 没说成的话放回输入框。带评论的不放，评论还在评论页
+      owed.push(...messages.map(m => m.show.text))
+      if (composing || !owed.length) return // 不打断正在打的拼音，打完再放
+      const add = owed.splice(0).join('\n') + (box.value && '\n'), at = [box.selectionStart + add.length, box.selectionEnd + add.length, box.selectionDirection]
+      box.value = add + box.value
+      if (document.activeElement === box) box.setSelectionRange(...at)
+      compose()
     }
     function stop() {
       if (stopping) return
-      stopping = true
+      const messages = merged()
+      stopping = { messages, keys: new Set(messages.map(m => m.key)), end: tail() }
       const flying = [...out.values()].find(o => o.flying)?.flying, held = [], back = []
       for (const [key, o] of out) if (o.m.status === 'sending' && !o.flying) { // 还没发出去的，全部作废
         out.delete(key)
-        if (!server.some(m => m.key === key)) back.push(o.m.show)
+        if (!server.some(m => m.key === key)) back.push(o.m)
       }
-      render(); Player.hand()
-      const halt = async () => {
+      compose(); Player.hand()
+      const cease = async () => {
         const now = (await api('/api/chat/stop', where())).held || []
-        for (const x of now) { out.delete(x.key); held.push(x.show) }
+        for (const x of now) { out.delete(x.key); held.push(x) }
         server = server.filter(m => !now.some(x => x.key === m.key))
       }
       const job = (async () => {
         try {
-          await halt()
+          await cease()
           if (flying && await flying.then(() => true, () => false)) { // 点停下时已经在路上的，等它回来。又开了一轮就再停一次
             await pull(true)
-            if (live()) await halt()
+            if (live()) await cease()
           }
           await pull(true)
         } catch (e) { toast(e.message, 7000) }
-        finally { stopping = false; putBack([...held, ...back]); render() }
+        finally {
+          stopping = false
+          render({ back: [...held, ...back].filter(m => m.show && !m.show.notes?.length) })
+        }
       })()
       chain = chain.then(() => job) // 停的时候又说的话，等停完再发
     }
@@ -587,14 +915,19 @@ const Chat = (() => {
         was = { agent: now.agent, model: now.model, effort: now.effort }
         if (mine && mine.agent === was.agent && mine.model === was.model && mine.effort === was.effort) mine = null
       }
+      quick = now.fast ?? null
+      if (myQuick === quick) myQuick = null
       server = now.messages || []
+      const end = server.findLast(m => m.kind === 'me')
+      if (was && end && !end.model) used.set(end.key, was)
       for (const m of server) { // 后端已经记下的，不再用自己这份
         const o = out.get(m.key)
         if (o && o.m.status !== 'sending' && m.status !== 'failed') out.delete(m.key)
         else if (o && o.m.status !== 'sending') o.m.status = m.status
       }
       if (error?.code === 'auth' && agentOf(was?.agent)?.st === 'ready') askLink()
-      face(); chatDots(); Player.hand()
+      const earlier = server.length > 1 && !rows.has(server[0].key) && rows.has(server.at(-1).key)
+      face(first || earlier); chatDots(); Player.hand()
       if (!first && (busyBefore && !RUN[state] || server.filter(m => m.kind === 'version').length > versions)) refresh() // 剪完了，新版本马上出来
     }
 
@@ -602,17 +935,19 @@ const Chat = (() => {
     const cardSig = () => JSON.stringify(installed().map(a => [a.id, a.st, linking]))
     const cards = () => installed().map(a => h('div.lk-r', null, logo(a.id), h('div', null, h('b', null, a.name), a.st === 'signing' && h('small', null, WAITING)),
       h('button.btn' + (a.st === 'signing' ? '' : '.primary'), { type: 'button', disabled: linking, onclick: () => signIn(a) }, signWord(a))))
-    function face() {
+    function face(history = false) {
       const gated = !ready() && !server.length && !out.size, sig = gated && tried ? cardSig() : ''
       gate.hidden = !gated; main.hidden = comp.hidden = gated
       if ((gate.dataset.sig || '') !== sig) { gate.dataset.sig = sig; gate.replaceChildren(...(sig ? [h('h3', null, '选一个 Agent 帮你剪'), ...cards()] : [])) }
-      if (!gated) render()
+      if (!gated) render({ history })
       else if (shown?.room === self) closeMenu()
     }
 
     const self = {
-      unit, root, d: null, c: null, face, render, pull, send, choice, settle,
-      pick(next) { mine = next; ahead = null; compose() },
+      unit, root, d: null, c: null, face, render, pull, send, choice, finish, fast,
+      settle() { settle(); reveal() },
+      pick(next) { mine = next; ahead = null; render() },
+      quicken(on) { myQuick = on; compose() },
       peek(effort) { ahead = effort; compose() },
       at(d, c) { self.d = d; self.c = c; stale = false },
       move(unit) { // 章节改了名。没发出去的话里写着旧路径，重新拼
@@ -668,13 +1003,14 @@ const Chat = (() => {
     } finally { beating = false }
     if (next && !timer) wake(next)
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (link?.agents?.some(a => a.st === 'login' || a.st === 'signing')) askLink(); wake() } })
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (link?.state === 'checking' || link?.agents?.some(a => a.st === 'login' || a.st === 'signing')) askLink(); wake() } })
 
   return {
-    has, linked: ready, wake,
+    has, linked: ready, wake, picker,
     init: () => askLink(),
     mount(d, c) {
       const r = room(d, c)
+      if (r.root.isConnected) r.finish()
       r.face(); wake()
       if (r.root.isConnected) return h('div', { 'data-keep': r.root.dataset.keep, 'data-same': true })
       return r.root
@@ -691,6 +1027,7 @@ const Chat = (() => {
       for (const [k, r] of rooms) {
         const [rid, unit] = JSON.parse(k), hit = rid === id && pairs.find(x => x.from === unit)
         if (!hit) continue
+        r.finish()
         rooms.delete(k)
         if (hit.to) { r.move(hit.to); moved.push([keyOf(id, hit.to), r]) }
       }

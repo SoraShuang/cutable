@@ -383,9 +383,9 @@ fn claude_models(bin: &Path) -> Option<V> {
     list.sort_by_key(|m| m["id"] != "opus");
     (!list.is_empty()).then(|| json!(list))
 }
-// 返回（登录了没有，模型）。
-fn codex_state(bin: &Path) -> Option<(bool, Option<V>)> {
-    let (mut account, mut list) = (None, None);
+// 返回（登录了没有，模型，它自己的设置里开没开快速）。
+fn codex_state(bin: &Path) -> Option<(bool, Option<V>, Option<bool>)> {
+    let (mut account, mut list, mut conf) = (None, None, None);
     ask(
         bin,
         &["app-server"],
@@ -394,6 +394,7 @@ fn codex_state(bin: &Path) -> Option<(bool, Option<V>)> {
             json!({"method":"initialized"}),
             json!({"id":2,"method":"account/read","params":{"refreshToken":false}}),
             json!({"id":3,"method":"model/list","params":{}}),
+            json!({"id":4,"method":"config/read","params":{"includeLayers":false}}),
         ],
         Duration::from_secs(15),
         |v| {
@@ -404,7 +405,15 @@ fn codex_state(bin: &Path) -> Option<(bool, Option<V>)> {
             if v["id"] == 3 {
                 list = Some(v["result"]["data"].as_array().cloned().unwrap_or_default())
             }
-            account == Some(false) || account.is_some() && list.is_some()
+            if v["id"] == 4 {
+                // 各处的设置合起来以后，最后生效的那个值。
+                let c = v["result"]["config"].as_object();
+                conf = Some(c.map(|c| {
+                    let tier = c.get("service_tier").and_then(V::as_str);
+                    matches!(tier, Some("priority" | "fast"))
+                }))
+            }
+            account == Some(false) || account.is_some() && list.is_some() && conf.is_some()
         },
     );
     let list: Vec<V> = list
@@ -413,15 +422,21 @@ fn codex_state(bin: &Path) -> Option<(bool, Option<V>)> {
         .filter(|m| m["hidden"] != true && !strv(m, "model").is_empty())
         .map(|m| {
             let e = m["supportedReasoningEfforts"].as_array();
-            model(
+            let mut one = model(
                 strv(m, "model"),
                 strv(m, "displayName"),
                 efforts(e.into_iter().flatten().map(|e| strv(e, "reasoningEffort"))),
                 m["defaultReasoningEffort"].as_str(),
-            )
+            );
+            let mut tiers = m["serviceTiers"].as_array().into_iter().flatten();
+            if tiers.any(|t| t["id"] == "priority") {
+                one["fast"] = json!(true)
+            }
+            one
         })
         .collect();
-    Some((account?, (!list.is_empty()).then(|| json!(list))))
+    let list = (!list.is_empty()).then(|| json!(list));
+    Some((account?, list, conf.flatten()))
 }
 
 #[derive(Clone, PartialEq)]
@@ -429,6 +444,7 @@ pub struct Agent {
     pub bin: Option<PathBuf>,
     pub st: &'static str,
     pub models: V,
+    pub fast: Option<bool>, // 没选过时开不开快速，只有 Codex 有
 }
 // 查一遍。一时查不出来就给 None，调用的人沿用上次的结果。
 pub fn check(kind: &str, before: Option<&Agent>) -> Option<Agent> {
@@ -437,13 +453,14 @@ pub fn check(kind: &str, before: Option<&Agent>) -> Option<Agent> {
             bin: None,
             st: "missing",
             models: V::Null,
+            fast: None,
         });
     };
-    let (login, models) = if kind == "claude" {
+    let (login, models, fast) = if kind == "claude" {
         let (_, text) = output(&bin, &["auth", "status"], Duration::from_secs(10))?;
         let status: V = serde_json::from_str(&text).ok()?;
         let login = status["loggedIn"] == true;
-        (login, login.then(|| claude_models(&bin)).flatten())
+        (login, login.then(|| claude_models(&bin)).flatten(), None)
     } else {
         codex_state(&bin)?
     };
@@ -456,6 +473,7 @@ pub fn check(kind: &str, before: Option<&Agent>) -> Option<Agent> {
         } else {
             V::Null
         },
+        fast: fast.or(before.and_then(|b| b.fast)),
     })
 }
 // 官方登录。它自己打开浏览器，等人在网页上点完就退出。

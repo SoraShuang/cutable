@@ -104,7 +104,9 @@ impl App {
         }
         // 拿到端口才能动：同时只有一个 CuTable 在管这些 Agent。
         if !cfg!(test) {
-            chat::begin()
+            let desk = self.desk.read();
+            let desk = desk.unwrap_or_else(std::sync::PoisonError::into_inner);
+            chat::begin(desk.as_deref())
         }
         Ok(true)
     }

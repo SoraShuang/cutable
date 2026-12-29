@@ -1,6 +1,6 @@
 // 跑一轮：起一个 CLI 进程，把话递进去，听它说什么，直到它真的停下。
 // Claude 走 stream-json，Codex 走 app-server。两边都能在剪的途中插话、中断。
-use super::{cli, procs::Family};
+use super::{cli, pics, procs::Family};
 use crate::*;
 use std::{
     io::BufRead,
@@ -15,8 +15,14 @@ use std::{
 pub enum Msg {
     Line(u64, V), // 前面是第几次起的进程，上一个进程迟到的话不算
     Eof(u64),
-    Say(String, String),
+    Say(Word),
     Stop,
+}
+// 要递的一句，和贴在里面的图。
+pub struct Word {
+    pub key: String,
+    pub text: String,
+    pub images: Vec<PathBuf>,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Fail {
@@ -42,8 +48,9 @@ pub struct Start {
     pub cwd: PathBuf,
     pub model: String,
     pub effort: String,
+    pub fast: Option<bool>, // 这个模型没有快速，或者不知道，就是 None
     pub session: Option<String>,
-    pub first: Vec<(String, String)>,
+    pub first: Vec<Word>,
 }
 pub trait Host {
     fn family(&self, f: &Family) -> bool; // 名单变了，落盘。返回存上没有
@@ -61,6 +68,7 @@ pub trait Host {
 struct Pending {
     key: String,
     text: String,
+    images: Vec<PathBuf>,
     wire: String,
     sent: bool,
     sure: bool, // 它回话说拿到了
@@ -105,9 +113,13 @@ impl Io<'_> {
             if self.host.may(&p.key) {
                 return Some(i);
             }
-            let p = self.pending.remove(i);
-            self.host.doubt(&p.key)
+            self.refuse(i)
         }
+    }
+    // 不递了，标成没发出去。
+    fn refuse(&mut self, i: usize) {
+        let p = self.pending.remove(i);
+        self.host.doubt(&p.key)
     }
     // 递出去了，却说不准它收没收到：不自动重来，要不要重发由人定。
     fn doubt(&mut self, which: impl Fn(&Pending) -> bool) {
@@ -198,8 +210,15 @@ impl Talk for Claude {
     }
     fn pump(&mut self, io: &mut Io) {
         while let Some(i) = io.next() {
-            let wire = Uuid::new_v4().to_string();
-            io.put(json!({"type":"user","uuid":wire,"message":{"role":"user","content":[{"type":"text","text":io.pending[i].text}]}}));
+            let (wire, p) = (Uuid::new_v4().to_string(), &io.pending[i]);
+            // 有一张图不在了，整句都不递，不能少了图还说发出去了。
+            let images: Option<Vec<V>> = p.images.iter().map(|i| pics::block(i)).collect();
+            let Some(mut content) = images else {
+                io.refuse(i);
+                continue;
+            };
+            content.push(json!({"type":"text","text":p.text}));
+            io.put(json!({"type":"user","uuid":wire,"message":{"role":"user","content":content}}));
             io.pending[i].wire = wire;
         }
     }
@@ -268,6 +287,7 @@ impl Talk for Claude {
 struct Codex {
     model: String,
     effort: String,
+    fast: Option<bool>,
     cwd: String,
     thread: Option<String>,
     ready: bool,
@@ -332,8 +352,11 @@ fn spoken(item: &V) -> String {
     }
     text
 }
-fn input(text: &str) -> V {
-    json!([{"type":"text","text":text,"text_elements":[]}])
+fn input(p: &Pending) -> V {
+    let images = p.images.iter();
+    let mut list: Vec<V> = images.map(|i| json!({"type":"localImage","path":i})).collect();
+    list.push(json!({"type":"text","text":p.text,"text_elements":[]}));
+    json!(list)
 }
 impl Talk for Codex {
     fn args(&self) -> Vec<String> {
@@ -358,10 +381,13 @@ impl Talk for Codex {
             return;
         }
         while let Some(i) = io.next() {
-            let (key, text) = (io.pending[i].key.clone(), io.pending[i].text.clone());
+            if !io.pending[i].images.iter().all(|i| pics::fine(i)) {
+                io.refuse(i);
+                continue;
+            }
+            let (key, input) = (io.pending[i].key.clone(), input(&io.pending[i]));
             io.pending[i].wire = key.clone();
-            let mut p =
-                json!({"threadId":io.session,"clientUserMessageId":key,"input":input(&text)});
+            let mut p = json!({"threadId":io.session,"clientUserMessageId":key,"input":input});
             if let Some(t) = &self.turn {
                 p["expectedTurnId"] = json!(t);
                 self.call(io, "turn/steer", p, &key);
@@ -369,6 +395,10 @@ impl Talk for Codex {
                 p["model"] = json!(self.model);
                 if !self.effort.is_empty() {
                     p["effort"] = json!(self.effort)
+                }
+                // 不说的话它沿用上一段的，所以关掉也要明说。
+                if let Some(on) = self.fast {
+                    p["serviceTier"] = json!(if on { "priority" } else { "default" })
                 }
                 self.starting = true;
                 self.lead = Some(key.clone());
@@ -536,6 +566,7 @@ pub fn run(s: Start, rx: &Receiver<Msg>, tx: &Sender<Msg>, host: &dyn Host) -> R
         Box::new(Codex {
             model: s.model,
             effort: s.effort,
+            fast: s.fast,
             cwd: s.cwd.to_string_lossy().into_owned(),
             thread: s.session,
             ready: false,
@@ -599,10 +630,11 @@ pub fn run(s: Start, rx: &Receiver<Msg>, tx: &Sender<Msg>, host: &dyn Host) -> R
         used: false,
         stopping: false,
     };
-    let add = |io: &mut Io, (key, text): (String, String)| {
+    let add = |io: &mut Io, w: Word| {
         io.pending.push(Pending {
-            key,
-            text,
+            key: w.key,
+            text: w.text,
+            images: w.images,
             wire: String::new(),
             sent: false,
             sure: false,
@@ -630,8 +662,8 @@ pub fn run(s: Start, rx: &Receiver<Msg>, tx: &Sender<Msg>, host: &dyn Host) -> R
                 talk.line(&mut io, &v)
             }
             Ok(Msg::Eof(_)) => eof = true,
-            Ok(Msg::Say(key, text)) => {
-                add(&mut io, (key, text));
+            Ok(Msg::Say(word)) => {
+                add(&mut io, word);
                 if stop.is_none() {
                     talk.pump(&mut io)
                 }
@@ -768,6 +800,7 @@ mod tests {
         let c = Codex {
             model: String::new(),
             effort: String::new(),
+            fast: None,
             cwd: String::new(),
             thread: None,
             ready: false,

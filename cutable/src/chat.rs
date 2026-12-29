@@ -2,10 +2,12 @@
 // 每一轮一个进程，接着上次的会话。话、口令、代理地址都不写进日志。
 mod cli;
 mod drive;
+mod pics;
 mod procs;
 use crate::*;
 use axum::response::Response;
-use drive::{End, Fail, Host, Msg};
+use drive::{End, Fail, Host, Msg, Word};
+pub use pics::MAX as PICTURE;
 use procs::Family;
 use std::{
     sync::{
@@ -116,11 +118,13 @@ fn leftovers() -> Option<Vec<Family>> {
     v.as_object()?.values().map(Family::load).collect()
 }
 // 打开时先停掉上次留下的，再放行。两个 Agent 不能同时改一个工程。
-pub fn begin() {
+pub fn begin(d: Option<&Desk>) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         load_link(&mut lock());
         recheck();
+        let here = d.and_then(|d| Some(d.data.parent()?.to_path_buf()));
+        thread::spawn(|| pics::tidy(here, lock));
         thread::spawn(|| {
             let mut left = loop {
                 let old = leftovers();
@@ -209,6 +213,7 @@ fn load_link(st: &mut State) {
                 bin,
                 st: st_now,
                 models: a["models"].clone(),
+                fast: a["fast"].as_bool(),
             },
         );
     }
@@ -225,7 +230,7 @@ fn save_link(st: &State) {
         .agents
         .iter()
         .map(|(k, a)| {
-            let v = json!({"st":a.st,"bin":a.bin,"models":a.models});
+            let v = json!({"st":a.st,"bin":a.bin,"models":a.models,"fast":a.fast});
             (k.to_string(), v)
         })
         .collect();
@@ -281,7 +286,11 @@ fn link_view(st: &State) -> V {
         }
         let mut v = json!({"id":kind,"name":name,"icon":icon,"st":now});
         if now == "ready" {
-            v["models"] = a.unwrap().models.clone()
+            let a = a.unwrap();
+            v["models"] = a.models.clone();
+            if let Some(on) = a.fast {
+                v["fast"] = json!(on)
+            }
         }
         agents.push(v)
     }
@@ -431,9 +440,17 @@ fn sending(room: &V) -> impl Iterator<Item = &V> {
 }
 const KEEP: usize = 3000;
 fn write(st: &mut State, key: &Key) -> Res<()> {
-    let list = msgs(room(st, key)?);
-    if list.len() > KEEP {
-        list.drain(..list.len() - KEEP);
+    let room = room(st, key)?;
+    let more = msgs(room).len().saturating_sub(KEEP);
+    let old: Vec<V> = msgs(room).drain(..more).collect();
+    // 挤掉的话里发过的图，名字还留着，免得被当成没人用的清掉。
+    let names = old.iter().flat_map(|m| pics::of(&m["show"]));
+    let names: Vec<V> = names.map(|i| i["id"].clone()).collect();
+    if !names.is_empty() {
+        match room["pics"].as_array_mut() {
+            Some(l) => l.extend(names),
+            None => room["pics"] = json!(names),
+        }
     }
     save(&key.0, book(st, &key.0)?)
 }
@@ -613,6 +630,7 @@ fn view(room: &V, agent: &str, d: &Desk, dir: &Path) -> V {
         agent
     };
     let mut list: Vec<V> = vec![];
+    let pics = pics::dir_of(&book_file(d), room);
     for m in room["msgs"].as_array().into_iter().flatten().rev() {
         if m["hide"] == true {
             continue;
@@ -621,6 +639,9 @@ fn view(room: &V, agent: &str, d: &Desk, dir: &Path) -> V {
         let o = m.as_object_mut().unwrap();
         o.shift_remove("prompt");
         o.shift_remove("hide");
+        if let Some(show) = o.get_mut("show") {
+            *show = pics::shown(&pics, show)
+        }
         if let Some(sub) = o.shift_remove("sub") {
             let p = dir.join(sub.as_str().unwrap_or(""));
             o.insert("project".into(), json!(rel(&d.root, &p).trim_end_matches('/')));
@@ -634,7 +655,7 @@ fn view(room: &V, agent: &str, d: &Desk, dir: &Path) -> V {
     let mut out = json!({
         "bound": room["sessions"][who].is_string(),
         "state": if room["state"].is_null(){json!("idle")}else{room["state"].clone()},
-        "since": room["since"], "agent": room["agent"], "model": room["model"], "effort": room["effort"],
+        "since": room["since"], "agent": room["agent"], "model": room["model"], "effort": room["effort"], "fast": room["fast"],
         "messages": list,
     });
     if room["error"].is_object() {
@@ -699,7 +720,7 @@ fn stamp(room: &V) -> u64 {
 fn text_of(v: &V, max: usize) -> Option<&str> {
     v.as_str().filter(|s| s.len() <= max)
 }
-fn clean_show(v: &V) -> Res<V> {
+fn clean_show(v: &V, pics: &Path) -> Res<V> {
     let wrong = || bad(400, "请求格式不对");
     let mut out = json!({"text":text_of(&v["text"],100_000).ok_or_else(wrong)?});
     if let Some(list) = v.get("notes").filter(|n| !n.is_null()) {
@@ -718,6 +739,12 @@ fn clean_show(v: &V) -> Res<V> {
         }
         out["notes"] = json!(notes)
     }
+    if let Some(list) = v.get("images").filter(|n| !n.is_null()) {
+        let images = pics::pick(pics, list)?;
+        if !images.is_empty() {
+            out["images"] = json!(images)
+        }
+    }
     Ok(out)
 }
 fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
@@ -728,13 +755,23 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
     }
     let kind = kind_of(strv(b, "agent"))?;
     let (model, effort) = (strv(b, "model"), strv(b, "effort"));
+    let fast = match &b["fast"] {
+        V::Null => None,
+        V::Bool(on) => Some(*on),
+        _ => return Err(bad(400, "请求格式不对")),
+    };
+    let pics = pics::dir(&p.file, p.video, p.chapter);
     let fresh = match (b.get("prompt"), b.get("show")) {
         (None, _) => None,
         (Some(t), show) => {
-            let t = text_of(t, 2_000_000)
-                .filter(|t| !t.trim().is_empty())
-                .ok_or_else(|| bad(400, "没有要说的话"))?;
-            Some((t.to_owned(), clean_show(show.unwrap_or(&V::Null))?))
+            let t = text_of(t, 2_000_000).ok_or_else(|| bad(400, "没有要说的话"))?;
+            // 先认是不是发过的，再说图在不在，所以这里不急着报错。
+            let show = clean_show(show.unwrap_or(&V::Null), &pics);
+            // 只贴图、不写字也行。
+            if t.trim().is_empty() && show.as_ref().is_ok_and(|s| s["images"].is_null()) {
+                return Err(bad(400, "没有要说的话"));
+            }
+            Some((t.to_owned(), show))
         }
     };
     let mut st = lock();
@@ -784,15 +821,22 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
         }
     }
     let (prompt, show) = match (fresh, &old) {
-        (Some(x), _) => x,
+        (Some((prompt, show)), _) => (prompt, show?),
         (None, Some(m)) if m["prompt"].is_string() => {
             (strv(m, "prompt").to_owned(), m["show"].clone())
         }
         _ => return Err(bad(400, "没有要说的话")),
     };
+    pics::hold(&pics, &show)?;
     let live = known.as_ref().and_then(|k| st.rounds.get(k).cloned());
     let mut effort = effort.to_owned();
     let mut usual = String::new();
+    // 没说开不开快速，就照这一章上次选的。
+    let fast = fast.or(match &known {
+        Some(k) => room(&mut st, k)?["fast"].as_bool(),
+        None => None,
+    });
+    let mut speed = None;
     let bin = if let Some(r) = &live {
         if r.stop.load(Ordering::Acquire) {
             return Err(bad(409, "正在停下，等一会儿再发"));
@@ -821,6 +865,8 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
         }
         // 要剪几个小时的那一档只留在选了它的这一章，不当成别的章的默认。
         usual = if effort == cli::LONG { strv(m, "effort").into() } else { effort.clone() };
+        // 从没选过，照它自己的设置。这个模型没有快速就不提。
+        speed = fast.or(a.fast).filter(|_| m["fast"] == true);
         a.bin.clone()
     };
     // 先落盘再动手。存不上就当没发过。
@@ -837,18 +883,24 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
     let room = room(&mut st, &key)?;
     let before = room.clone();
     msgs(room).retain(|m| m["key"] != id);
-    let m = json!({"key":id,"kind":"me","at":stamp(room),"show":show,"status":"sending","prompt":prompt});
+    // 带上当时用的是谁，页面好标出中途换过模型。
+    let m = json!({"key":id,"kind":"me","at":stamp(room),"agent":kind,"model":model,"show":show,"status":"sending","prompt":prompt});
+    let said = word(&m, &pics);
     msgs(room).push(m);
     room["error"] = V::Null;
     if live.is_none() {
         room["agent"] = json!(kind);
         room["model"] = json!(model);
         room["effort"] = (!effort.is_empty()).then_some(effort.clone()).into();
+        // 中途换成没有快速的，上次选的也留着，换回来还照它。
+        if speed.is_some() {
+            room["fast"] = speed.into()
+        }
         room["state"] = json!("starting");
         room["since"] = json!(now());
     }
     let usual = (!usual.is_empty()).then_some(usual);
-    let pick = json!({"agent":room["agent"],"model":room["model"],"effort":usual});
+    let mut pick = json!({"agent":room["agent"],"model":room["model"],"effort":usual});
     if let Err(e) = write(&mut st, &key) {
         let list = book(&mut st, &p.file)?["chats"].as_array_mut().unwrap();
         if let Some(i) = list.iter().position(|c| c["id"] == key.1) {
@@ -863,7 +915,7 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
     if let Some(r) = live {
         r.tries.lock().unwrap().remove(id); // 人点的重发，重新算次数
         if !r.closed.load(Ordering::Acquire) {
-            let _ = r.tx.send(Msg::Say(id.into(), prompt));
+            let _ = r.tx.send(Msg::Say(said));
         }
     } else {
         let (tx, rx) = channel();
@@ -879,6 +931,7 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
             tries: Default::default(),
         });
         st.rounds.insert(key.clone(), round.clone());
+        pick["fast"] = speed.or(st.link.last["fast"].as_bool()).into();
         if st.link.last != pick {
             st.link.last = pick;
             save_link(&st);
@@ -890,6 +943,7 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
             root: p.root,
             bin: bin.unwrap(),
             effort,
+            fast: speed,
             round,
             had: Mutex::new(V::Null),
             expect: Mutex::new(false),
@@ -906,6 +960,21 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
         });
     }
     Ok(rev_only(&mut st, d, p))
+}
+// 记录里的一句，变成要递给 Agent 的。图跟着它走，路径现算，不写进记录。
+fn word(m: &V, pics: &Path) -> Word {
+    let (mut text, images) = (strv(m, "prompt").to_owned(), pics::paths(pics, &m["show"]));
+    if !images.is_empty() {
+        if !text.is_empty() {
+            text += "\n\n"
+        }
+        text += &pics::note(&images)
+    }
+    Word {
+        key: strv(m, "key").into(),
+        text,
+        images,
+    }
 }
 fn rev_only(st: &mut State, d: &Desk, p: &Place) -> V {
     let key = p.chat(st).ok().flatten();
@@ -946,6 +1015,7 @@ struct Job {
     root: bool,
     bin: PathBuf,
     effort: String,
+    fast: Option<bool>,
     round: Arc<Round>,
     had: Mutex<V>,               // 最后一句被收下时，已经有哪些版本
     expect: Mutex<bool>,         // 刚收下一句，等它应声
@@ -964,7 +1034,8 @@ impl Job {
                 let mut recap = String::new();
                 change(&self.key, |room| {
                     room["sessions"][self.round.agent] = V::Null;
-                    recap = recall(room, &self.dir)
+                    let pics = pics::dir_of(&self.key.0, room);
+                    recap = recall(room, &self.dir, &pics)
                 });
                 end = self.run(rx, Some(recap));
             }
@@ -1010,11 +1081,10 @@ impl Job {
         };
         let session = room["sessions"][self.round.agent].as_str().map(String::from);
         // 存底的那句可能还写着旧路径，所以没有会话也要说一声。
-        let mut first: Vec<(String, String)> = sending(room)
-            .map(|m| (strv(m, "key").into(), strv(m, "prompt").into()))
-            .collect();
+        let pics = pics::dir(&self.key.0, self.round.video, self.round.chapter);
+        let mut first: Vec<Word> = sending(room).map(|m| word(m, &pics)).collect();
         let away = !matches!(strv(room, "dir"), "") && room["dir"] != here;
-        if let Some((_, text)) = first.first_mut() {
+        if let Some(Word { text, .. }) = first.first_mut() {
             if let Some(r) = recap {
                 *text = format!("{r}\n\n{text}")
             } else if away {
@@ -1029,6 +1099,7 @@ impl Job {
             cwd: self.d.root.clone(),
             model: self.round.model.clone(),
             effort: self.effort.clone(),
+            fast: self.fast,
             session,
             first,
         };
@@ -1055,7 +1126,7 @@ fn clear_left(key: &Key) -> bool {
     }
     clean
 }
-fn recall(room: &V, dir: &Path) -> String {
+fn recall(room: &V, dir: &Path, pics: &Path) -> String {
     let mut lines = vec![
         format!("接着剪这一章：{}", dir.display()),
         "前面聊过，最近几句：".into(),
@@ -1072,6 +1143,9 @@ fn recall(room: &V, dir: &Path) -> String {
             for n in m["show"]["notes"].as_array().into_iter().flatten() {
                 let at = n["at"].as_f64().unwrap_or(0.);
                 lines.push(format!("  {}  {at} 秒  {}", strv(n, "file"), strv(n, "text")))
+            }
+            for p in pics::paths(pics, &m["show"]) {
+                lines.push(format!("  贴的图「{}」", p.display()))
             }
         } else {
             lines.push(format!("Agent：{}", strv(m, "text")))
@@ -1246,8 +1320,13 @@ fn finish(key: &Key, end: Result<End, Fail>, found: Option<V>) -> bool {
             if stop {
                 // 还没收下的退回给页面，不会自己接着跑。
                 room["state"] = json!("stopped");
-                let held = sending(room).map(|m| json!({"key":m["key"],"show":m["show"]}));
-                let held: Vec<V> = held.collect();
+                let pics = pics::dir_of(&key.0, room);
+                let back = |m: &V| {
+                    // 回到输入框里了，记录里不再提到，从现在起重新算七天。
+                    let _ = pics::hold(&pics, &m["show"]);
+                    json!({"key":m["key"],"show":pics::shown(&pics, &m["show"])})
+                };
+                let held: Vec<V> = sending(room).map(back).collect();
                 msgs(room).retain(|m| m["status"] != "sending");
                 if let Some(r) = &round {
                     *r.held.lock().unwrap() = held
@@ -1266,12 +1345,29 @@ fn finish(key: &Key, end: Result<End, Fail>, found: Option<V>) -> bool {
 }
 
 // ---------- 接口 ----------
+pub fn keep(d: &Arc<Desk>, query: &Q, bytes: &[u8]) -> Res<V> {
+    if bytes.len() > PICTURE {
+        return Err(bad(413, "图片太大"));
+    }
+    let p = place(d, q(query, "id"), q(query, "unit"))?;
+    pics::keep(&pics::dir(&p.file, p.video, p.chapter), bytes)
+}
+fn picture(p: &Place, name: &str) -> Res<Response> {
+    let found = pics::read(&pics::dir(&p.file, p.video, p.chapter), name);
+    let (bytes, mime) = found.ok_or_else(|| bad(404, "图片找不到了"))?;
+    let r = Response::builder()
+        .header("Content-Type", mime)
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Cache-Control", "no-store");
+    Ok(r.body(bytes.into()).unwrap())
+}
 pub fn api(d: Option<Arc<Desk>>, m: &str, path: &str, query: &Q, b: &V) -> Res<Response> {
     if path == "/api/chat/link" && matches!(m, "GET" | "POST") {
         return Ok(json_response(link(m, b)?));
     }
     let post = matches!(path, "/api/chat/send" | "/api/chat/stop");
-    if !(path == "/api/chat" && m == "GET" || post && m == "POST") {
+    let look = matches!(path, "/api/chat" | "/api/chat/image");
+    if !(look && m == "GET" || post && m == "POST") {
         return Err(bad(404, "没有这个页面"));
     }
     let d = d.ok_or_else(|| bad(503, "请先选择视频素材文件夹"))?;
@@ -1284,6 +1380,9 @@ pub fn api(d: Option<Arc<Desk>>, m: &str, path: &str, query: &Q, b: &V) -> Res<R
         }
     } else {
         let p = place(&d, q(query, "id"), q(query, "unit"))?;
+        if path.ends_with("image") {
+            return picture(&p, q(query, "image"));
+        }
         let agent = match q(query, "agent") {
             "" => "",
             a => kind_of(a)?,
@@ -1302,6 +1401,44 @@ pub fn api(d: Option<Arc<Desk>>, m: &str, path: &str, query: &Q, b: &V) -> Res<R
 mod tests {
     use super::*;
     // 退出和换库都可能正好夹在「查过了」和「登记」中间。用章节锁把它卡在那儿。
+    #[test]
+    fn pictures_stay_in_their_library() {
+        let base = env::temp_dir().canonicalize().unwrap();
+        let base = base.join(format!("cutable-pics-{}", Uuid::new_v4()));
+        let desk = |name: &str| {
+            let (root, data) = (base.join(name), base.join("libraries").join(name));
+            fs::create_dir_all(root.join("片/1-开场")).unwrap();
+            fs::create_dir_all(&data).unwrap();
+            fs::write(data.join("videos.json"), r#"[{"id":"p","title":"片","folder":"片"}]"#).unwrap();
+            Arc::new(Desk::new(root, data.join("videos.json"), base.join("缓存")))
+        };
+        let (one, two) = (desk("甲"), desk("乙"));
+        let mut raw = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x09\0\0\0\x07\x08\x02\0\0\0crc!".to_vec();
+        raw.extend(b"\0\0\0\0IDATcrc!\0\0\0\0IENDcrc!");
+        let at = |more: &[(&str, &str)]| -> Q {
+            let all = [("id", "p"), ("unit", "1-开场")];
+            let all = all.iter().chain(more);
+            all.map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        };
+        let pic = keep(&one, &at(&[]), &raw).unwrap();
+        assert_eq!((&pic["w"], &pic["h"]), (&json!(9), &json!(7)));
+        assert!(strv(&pic, "path").starts_with(base.join("libraries/甲").to_str().unwrap()));
+        let get = |d: &Arc<Desk>| {
+            let query = at(&[("image", strv(&pic, "id"))]);
+            let r = api(Some(d.clone()), "GET", "/api/chat/image", &query, &V::Null);
+            r.map_err(|e| e.status).map(|r| r.status().as_u16())
+        };
+        // 换到另一个素材文件夹：看不到，也发不出去。换回来还在。
+        assert_eq!(get(&one), Ok(200));
+        assert_eq!(get(&two), Err(404));
+        let p = place(&two, "p", "1-开场").unwrap();
+        let show = json!({"text":"看","images":[pic["id"]]});
+        let e = clean_show(&show, &pics::dir(&p.file, p.video, p.chapter)).unwrap_err();
+        assert_eq!((e.status, e.msg.as_str()), (400, "图片找不到了，重新贴一下"));
+        assert_eq!(get(&one), Ok(200));
+        assert!(!base.join("libraries/乙/chat-images").exists());
+        fs::remove_dir_all(base).unwrap();
+    }
     #[test]
     fn refuses_at_the_last_moment() {
         let dir = env::temp_dir().join(format!("cutable-late-{}", Uuid::new_v4()));

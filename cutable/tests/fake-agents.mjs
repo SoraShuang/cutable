@@ -23,7 +23,8 @@
 // 都不写：应一声，说两句途中的话，约 5 秒后存出新版本，再说一句结果。
 //
 // 状态都在 <home>/.fake-agents：log.jsonl 记下每次启动的参数、环境和收到的原话；
-// claude.out、codex.out 存在就是没登录；config.json 里 pace 越小越快，login:'wait' 是登录一直不完成。
+// claude.out、codex.out 存在就是没登录；config.json 里 pace 越小越快，login:'wait' 是登录一直不完成，
+// tier 是 Codex 自己设置里的速度（priority 就是快速），tier:'old' 是老版本，不会答这个。
 import {execFileSync, spawn} from 'node:child_process'
 import {createHash, randomUUID} from 'node:crypto'
 import fs from 'node:fs'
@@ -34,6 +35,7 @@ import {fileURLToPath} from 'node:url'
 const self = fileURLToPath(import.meta.url)
 const isDir = p => {try {return fs.lstatSync(p).isDirectory()} catch {return false}}
 const readJson = (p, or) => {try {return JSON.parse(fs.readFileSync(p,'utf8'))} catch {return or}}
+const sha = raw => createHash('sha256').update(raw).digest('hex')
 const temporary = p => /^(\/private)?\/(tmp|var\/folders)\/./.test(p)
 
 export function fakeAgents(home, {bin=home, pace=1, login, only=['claude','codex']}={}) {
@@ -115,7 +117,7 @@ function play(name, argv) {
   const remember = o => fs.writeFileSync(sessionFile(session),JSON.stringify({...known(),...o}))
   function begin() {log({turn:true,argv,cwd:process.cwd(),env:process.env,session})}
   function hear(m) { // 收下一句
-    log({heard:m.text,id:m.id,session})
+    log({heard:m.text,id:m.id,session,...(m.images?.length && {images:m.images})})
     let best = ''
     for (const hit of m.text.matchAll(/\/[^\n「」]+/g)) {
       let p = hit[0].trim()
@@ -201,7 +203,7 @@ function play(name, argv) {
     live.act.done()
   }
   const take = () => {for (const m of queue.splice(0)) live.act.accept(m)}
-  const io = {pace,project,begin,hear,turn,quiet,later,log,send,kids,out,
+  const io = {conf,pace,project,begin,hear,turn,quiet,later,log,send,kids,out,
     get queue() {return queue}, set queue(q) {queue=q}, get live() {return live}, set live(x) {live=x},
     get session() {return session}, set session(id) {session=id}, get deaf() {return deaf}, exists: id => fs.existsSync(sessionFile(id))}
   const lines = readline.createInterface({input:process.stdin})
@@ -278,7 +280,10 @@ function claude(argv, io) {
   io.bye = () => {closed = true; if (!io.live && !task) setTimeout(()=>process.exit(0),100)} // 手上有活时，关掉 stdin 也会干完才走
   return e => {
     if (e.type==='user') {
-      const m = {id:e.uuid,text:e.message.content.map(c=>c.text).join('')}
+      const list = e.message.content, pics = list.filter(c=>c.type==='image')
+      if (list.at(-1).type!=='text' || pics.some(c=>c.source.type!=='base64')) throw Error('图片内容块不对')
+      const m = {id:e.uuid,text:list.at(-1).text,images:pics.map(c=>({type:c.source.media_type,sha:sha(Buffer.from(c.source.data,'base64'))}))}
+      io.log({got:m.text,images:m.images}) // 递到了，不一定收下
       life(m.id,'queued')
       if (io.live) io.queue.push(m); else start(m)
     } else if (e.type==='control_request') {
@@ -302,8 +307,9 @@ function claude(argv, io) {
 function codex(argv, io) {
   if (argv[0]!=='app-server') {process.stderr.write('假 codex 只会 app-server\n'); process.exit(1)}
   const uid = randomUUID, eff = (...l) => l.map(reasoningEffort=>({reasoningEffort,description:reasoningEffort}))
-  const model = (id,displayName,def,more) => ({id,model:id,displayName,description:displayName,hidden:false,isDefault:false,supportedReasoningEfforts:eff('low','medium','high','xhigh','max','ultra'),defaultReasoningEffort:def,...more})
-  const data = [model('gpt-6.3-astra','GPT-6.3-Astra','medium',{isDefault:true,supportedReasoningEfforts:eff('low','medium','high','xhigh','max','ultra','persistent')}),model('gpt-6.1-terra','GPT-6.1 Terra','low'),model('gpt-6-luna','GPT-6-Luna','medium',{supportedReasoningEfforts:eff('low','medium','swift','high')}),model('codex-auto','Auto','low',{hidden:true})]
+  const model = (id,displayName,def,more) => ({id,model:id,displayName,description:displayName,hidden:false,isDefault:false,supportedReasoningEfforts:eff('low','medium','high','xhigh','max','ultra'),defaultReasoningEffort:def,
+    additionalSpeedTiers:['fast'],serviceTiers:[{id:'priority',name:'Fast',description:'Fastest responses'}],defaultServiceTier:null,...more})
+  const data = [model('gpt-6.3-astra','GPT-6.3-Astra','medium',{isDefault:true,supportedReasoningEfforts:eff('low','medium','high','xhigh','max','ultra','persistent')}),model('gpt-6.1-terra','GPT-6.1 Terra','low',{additionalSpeedTiers:[],serviceTiers:[]}),model('gpt-6-luna','GPT-6-Luna','medium',{supportedReasoningEfforts:eff('low','medium','swift','high')}),model('codex-auto','Auto','low',{hidden:true})]
   const note = (method,params) => io.send({method,params,emittedAtMs:Date.now()})
   let turnId = null, first = null, last = null, task = null, side = null
   const ids = () => ({threadId:io.session,turnId})
@@ -384,12 +390,16 @@ function codex(argv, io) {
   const err = (id,code,message) => io.send({error:{code,message},id})
   return ({id,method,params:p={}}) => {
     const ok = result => io.send({id,result})
-    const text = () => p.input.map(x=>x.text).join('')
+    const text = () => p.input.filter(x=>x.type==='text').map(x=>x.text).join('')
+    const images = () => p.input.filter(x=>x.type==='localImage').map(x=>({path:x.path,sha:sha(fs.readFileSync(x.path))}))
     switch (method) {
       case 'initialized': return
       case 'initialize': return ok({userAgent:'fake/0.180.0',codexHome:process.env.HOME+'/.codex',platformFamily:'unix',platformOs:'macos'})
       case 'account/read': return ok({account:io.out() ? null : {type:'chatgpt',email:'fake@example.com',planType:'plus'},requiresOpenaiAuth:true})
       case 'model/list': return ok({data,nextCursor:null})
+      case 'config/read':
+        if (io.conf.tier==='old') return err(id,-32601,'method not found: '+method)
+        return ok({config:{model:'gpt-6.3-astra',model_reasoning_effort:'high',profile:null,service_tier:io.conf.tier ?? null},origins:{},layers:null})
       case 'thread/start':
         io.session = uid()
         ok({thread:{id:io.session,cwd:p.cwd},model:p.model,cwd:p.cwd})
@@ -400,7 +410,7 @@ function codex(argv, io) {
         return ok({thread:{id:io.session,cwd:p.cwd},model:p.model,cwd:p.cwd})
       case 'turn/start':
         if (!io.session || p.threadId!==io.session) return err(id,-32600,'thread not found')
-        last = turnId = uid(); first = {id:p.clientUserMessageId,text:text()}
+        last = turnId = uid(); first = {id:p.clientUserMessageId,text:text(),images:images()}
         io.log({params:{...p,input:undefined}}); io.begin()
         ok({turn:{id:turnId,items:[],status:'inProgress',error:null}})
         note('turn/started',{threadId:io.session,turn:{id:turnId,items:[],status:'inProgress',error:null}})
@@ -408,7 +418,8 @@ function codex(argv, io) {
       case 'turn/steer':
         if (!turnId || text().includes('演没赶上')) return err(id,-32600,'no active turn to steer')
         if (p.expectedTurnId!==turnId) return err(id,-32600,'expected active turn id mismatch')
-        io.queue.push({id:p.clientUserMessageId,text:text()})
+        io.log({steer:{...p,input:undefined}})
+        io.queue.push({id:p.clientUserMessageId,text:text(),images:images()})
         ok({turnId})
         return nap?.()
       case 'turn/interrupt':

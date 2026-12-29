@@ -161,7 +161,13 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
             return Ok(r);
         }
     }
-    let b = if method == "POST" {
+    // 贴的图原样收，不是 JSON。
+    let mut picture = None;
+    let b = if method == "POST" && path == "/api/chat/image" {
+        let bytes = to_bytes(body, chat::PICTURE * 3).await;
+        picture = Some(bytes.map_err(|_| bad(413, "图片太大"))?);
+        V::Null
+    } else if method == "POST" {
         parse_body(
             body,
             if setup {
@@ -203,7 +209,10 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
         if chat::owns(&path) {
             let owned = d.clone();
             drop(guard);
-            return chat::api(Some(owned), &method, &path, &query, &b);
+            return match picture {
+                Some(bytes) => chat::keep(&owned, &query, &bytes).map(json_response),
+                None => chat::api(Some(owned), &method, &path, &query, &b),
+            };
         }
         if matches!(
             path.as_str(),
