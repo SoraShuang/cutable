@@ -159,7 +159,12 @@ try {
   await thumb('bad.mp4',422)
   await thumb('../videos.json',403)
   await thumb('.private/pic.png',403)
-  for (const p of ['/player.js','/raw.js','/chat.js','/icons.svg','/logo.png']) assert.equal((await fetch(base+p)).status,200)
+  for (const p of ['/player.js','/raw.js','/chat.js','/words.js','/en.json','/icons.svg','/logo.png']) assert.equal((await fetch(base+p)).status,200)
+  for (const [p,type] of [['/words.js','text/javascript'],['/en.json','application/json']]) {
+    const r = await fetch(base+p)
+    assert.deepEqual(['content-type','cache-control','x-content-type-options'].map(h=>r.headers.get(h)),[type+'; charset=utf-8','no-cache','nosniff'])
+    assert.equal(await r.text(),await fs.readFile(new URL('.'+p,import.meta.url),'utf8'))
+  }
   const cache = await fs.readdir(path.join(tmp,'Library/Caches/视频工作台'))
   assert.equal(cache.length,4)
   const p = handoff.chapters.find(x=>x.name==='完整版').projects[0]

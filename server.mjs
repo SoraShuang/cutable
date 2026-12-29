@@ -1795,9 +1795,10 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' })
       return res.end(png)
     }
-    if (['/player.js', '/raw.js', '/chat.js'].includes(url.pathname) && req.method === 'GET') {
+    if (['/player.js', '/raw.js', '/chat.js', '/words.js', '/en.json'].includes(url.pathname) && req.method === 'GET') {
       const code = await fsp.readFile(path.join(HERE, url.pathname))
-      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
+      const type = url.pathname === '/en.json' ? 'application/json' : 'text/javascript'
+      res.writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(code)
     }
     if (url.pathname === '/version/thumb' && req.method === 'GET') {

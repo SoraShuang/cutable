@@ -7,7 +7,7 @@ const Raw = (() => {
   async function remove(d,c,n) {
     const {token} = await writeRaw(d,c,'delete',{note:n.id,before:n.text})
     await refresh(true,true)
-    toast('已删除评论',6000,{label:'撤销',run:attempt(async () => {
+    toast(zh('已删除评论'),6000,{label:zh('撤销'),run:attempt(async () => {
       await writeRaw(d,c,'undo',{token})
       await refresh(true,true)
     })})
@@ -15,11 +15,11 @@ const Raw = (() => {
   function missing(d,c) {
     const lost = c.rawInfo.notes.filter(n => n.missing)
     if (!lost.length) return null
-    return h('details.raw-miss', null, h('summary', null, '原片未找到（' + lost.length + '）'),
+    return h('details.raw-miss', null, h('summary', null, zh`原片未找到（${lost.length}）`),
       h('div.n-scroll', { style: 'padding:0' }, h('ol', null, lost.map(n => h('li', null,
         h('div.n-top', null, h('span.n-at.num', null, rawTime(n.at)), h('span.n-ver', null, n.file), h('span.grow'),
-          h('div.n-tools', { style: 'opacity:1' }, h('button.bad', { type: 'button', title: '删除', onclick: attempt(() => remove(d, c, n)) }, ic('trash')))),
-        h('p', null, n.text))))))
+          h('div.n-tools', { style: 'opacity:1' }, h('button.bad', { type: 'button', title: zh('删除'), onclick: attempt(() => remove(d, c, n)) }, ic('trash')))),
+        h('p', { translate: 'no' }, n.text))))))
   }
 
   function make(d,c,f,key) {
@@ -33,36 +33,36 @@ const Raw = (() => {
     const btn = (icon,title,fn,cls='') => h('button.p-btn'+cls,{type:'button',title,'aria-label':title,onclick:attempt(fn)},ic(icon))
     const sbtn = (icon,title,fn,cls='') => h('button.s-btn'+cls,{type:'button',title,'aria-label':title,onclick:fn},typeof icon === 'string' ? ic(icon) : icon)
     const toggle = () => video.paused ? play() : video.pause()
-    const playBtn = btn('play','播放',toggle)
+    const playBtn = btn('play',zh('播放'),toggle)
     const time = h('span.p-time.num'), chip = h('span.n-at.num'), marks = h('div.p-marks')
-    const range = h('input',{type:'range',min:0,max:0,step:.01,value:0,'aria-label':'进度'})
+    const range = h('input',{type:'range',min:0,max:0,step:.01,value:0,'aria-label':zh('进度')})
     const line = h('div.p-line',null,h('div.p-track',null,h('i.p-done')),h('i.p-knob'),range,marks)
-    const badge = h('span.raw-pill',{title:f.name},h('span',null,'原片 · '+f.name))
-    const capTime = h('span.num'), capLead = document.createTextNode('在 ')
-    const cap = h('button.p-cap',{type:'button',hidden:audioOnly,onclick:e => { e.stopPropagation(); open() }},ic('message-circle'),h('span',null,capLead,capTime,' 评论'))
-    const box = h('textarea',{'data-raw-input':true,rows:1,maxlength:4000,placeholder:'写原片评论…（Enter 发送，Shift+Enter 换行）','aria-label':'原片评论'})
-    const dockBtn = sbtn(dockIcon(),'移到画面上方 / 放回底部',() => {
+    const badge = h('span.raw-pill',{title:f.name},h('span',null,zh`原片 · ${f.name}`))
+    const capTime = h('span.num'), capLead = document.createTextNode(zh('在 '))
+    const cap = h('button.p-cap',{type:'button',hidden:audioOnly,onclick:e => { e.stopPropagation(); open() }},ic('message-circle'),h('span',null,capLead,capTime,zh(' 评论')))
+    const box = h('textarea',{'data-raw-input':true,rows:1,maxlength:4000,placeholder:zh('写原片评论…（Enter 发送，Shift+Enter 换行）'),'aria-label':zh('原片评论')})
+    const dockBtn = sbtn(dockIcon(),zh('移到画面上方 / 放回底部'),() => {
       morph?.finish()
       const top = say.classList.toggle('dock-top')
-      dockBtn.title = dockBtn.ariaLabel = top ? '放回画面下方' : '移到画面上方'
+      dockBtn.title = dockBtn.ariaLabel = top ? zh('放回画面下方') : zh('移到画面上方')
     },'.s-dock')
-    const closeBtn = sbtn('x','收起 (Esc)',() => close(),'.s-close')
-    const go = h('button.s-go',{type:'button',title:'发送 (Enter)','aria-label':'发送',onclick:send},sendIcon())
+    const closeBtn = sbtn('x',zh('收起 (Esc)'),() => close(),'.s-close')
+    const go = h('button.s-go',{type:'button',title:zh('发送 (Enter)'),'aria-label':zh('发送'),onclick:send},sendIcon())
     dockBtn.hidden = closeBtn.hidden = audioOnly
     const body = h('div.s-in', null,
       h('div.s-top', null, box),
       h('div.s-bot', null, h('span.s-time-grp.num', null, ic('message-circle'), chip), !audioOnly && h('i.vr'), dockBtn, h('span.grow'), closeBtn, go))
     const say = h('div.p-say',{hidden:!audioOnly,onclick:e => e.stopPropagation(),onpointerdown:e => e.stopPropagation()},body)
-    const vol = h('input',{type:'range',min:0,max:1,step:.05,'aria-label':'音量'})
-    const mute = btn('volume-2','静音',() => { video.muted = !video.muted; if (!video.muted && !video.volume) video.volume=.5 })
+    const vol = h('input',{type:'range',min:0,max:1,step:.05,'aria-label':zh('音量')})
+    const mute = btn('volume-2',zh('静音'),() => { video.muted = !video.muted; if (!video.muted && !video.volume) video.volume=.5 })
     const rates = [1,1.25,1.5,2,.5]
-    const speed = h('button.p-speed.num',{title:'倍速',onclick:() => {
+    const speed = h('button.p-speed.num',{title:zh('倍速'),onclick:() => {
       video.playbackRate = rates[(rates.indexOf(video.playbackRate)+1)%rates.length]
       speed.textContent = video.playbackRate+'×'
     }},'1×')
-    const full = btn('maximize','全屏',() => document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : root.requestFullscreen?.().catch(() => {}))
+    const full = btn('maximize',zh('全屏'),() => document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : root.requestFullscreen?.().catch(() => {}))
     const bar = h('div.p-bar',null,line,h('div.p-row',null,playBtn,
-      btn('back-10','退 10 秒',()=>seek(video.currentTime-10),'.skip'),btn('ahead-10','进 10 秒',()=>seek(video.currentTime+10),'.skip'),
+      btn('back-10',zh('退 10 秒'),()=>seek(video.currentTime-10),'.skip'),btn('ahead-10',zh('进 10 秒'),()=>seek(video.currentTime+10),'.skip'),
       h('span.p-vol',null,mute,vol),time,badge,h('div.p-mid'),speed,full))
     let notes = [], signature, editing, sending = false, dragging = false, chosen, opened = audioOnly, openedAt = 0, broken = false
     const onMediaClick = () => {
@@ -74,7 +74,7 @@ const Raw = (() => {
     const media = h('div.p-media',{onclick:onMediaClick},video,audioOnly && ic('music'))
     const stage = h('div.p-box',null,media,cap,say)
     const morph = audioOnly ? null : capMorph({ stage, cap, say, body })
-    const root = h('section.player.raw-player' + (audioOnly ? '.audio-only' : ''), { 'data-keep': 'raw-' + id, 'aria-label': '原片' }, stage, bar)
+    const root = h('section.player.raw-player' + (audioOnly ? '.audio-only' : ''), { 'data-keep': 'raw-' + id, 'aria-label': zh('原片') }, stage, bar)
     const scroll = h('div.n-scroll', { 'data-scroll': true })
     const panel = h('div.n-list', { 'data-keep': 'raw-notes-' + id }, scroll)
     const duration = () => Number.isFinite(video.duration) ? video.duration : 0
@@ -133,10 +133,10 @@ const Raw = (() => {
       line.style.setProperty('--at',end ? t/end : 0)
       const hasDraft = !!draft.text.trim()
       const atSec = hasDraft ? draft.at : second()
-      const at = '原片 · '+rawTime(atSec)
+      const at = zh`原片 · ${rawTime(atSec)}`
       if (chip.textContent !== at) chip.textContent = at
       capTime.textContent = rawTime(atSec)
-      capLead.data = hasDraft && !sending ? '继续在 ' : '在 '
+      capLead.data = hasDraft && !sending ? zh('继续在 ') : zh('在 ')
       cap.classList.toggle('kept', hasDraft && !sending)
       go.disabled = sending || pending.has(draft) || box.disabled || !end || !box.value.trim()
     }
@@ -149,13 +149,13 @@ const Raw = (() => {
       const level = video.muted ? 0 : video.volume
       vol.value = level
       vol.style.setProperty('--p',level*100+'%')
-      face(mute,level?'volume-2':'volume-x',level?'静音':'打开声音')
+      face(mute,level?'volume-2':'volume-x',level?zh('静音'):zh('打开声音'))
     }
     vol.oninput = () => {video.volume = +vol.value; video.muted = !video.volume}
     video.onvolumechange = volume
     video.volume = Number(localStorage.volume ?? 1)
-    video.onpause = () => face(playBtn,'play','播放')
-    video.onplay = () => { if (!audioOnly && opened) close(); face(playBtn,'pause','暂停') }
+    video.onpause = () => face(playBtn,'play',zh('播放'))
+    video.onplay = () => { if (!audioOnly && opened) close(); face(playBtn,'pause',zh('暂停')) }
     video.ontimeupdate = tick
     video.ondurationchange = () => {tick(); markers()}
     video.onloadedmetadata = () => {
@@ -172,7 +172,7 @@ const Raw = (() => {
       range.disabled = playBtn.disabled = true
       opened = false
       media.onclick = null
-      media.replaceChildren(h('div.p-missing',null,'浏览器无法播放',h('button.btn',{onclick:reveal(f.path)},ic('folder'),'在访达显示')))
+      media.replaceChildren(h('div.p-missing',null,zh('浏览器无法播放'),h('button.btn',{onclick:reveal(f.path)},ic('folder'),zh('在访达显示'))))
       syncOverlay(true)
     }
     let dragX = null, dragId = null
@@ -193,7 +193,7 @@ const Raw = (() => {
     range.onlostpointercapture = range.onpointercancel = e => { if (e.pointerId === dragId) { dragging = false; dragX = null; dragId = null } }
     range.onblur = () => { dragging = false; dragX = null; dragId = null }
     range.oninput = () => {video.pause(); seek(+range.value)}
-    root.onfullscreenchange = () => document.fullscreenElement ? face(full,'minimize','退出全屏') : face(full,'maximize','全屏')
+    root.onfullscreenchange = () => document.fullscreenElement ? face(full,'minimize',zh('退出全屏')) : face(full,'maximize',zh('全屏'))
     root.onmousedown = e => { if (e.target.closest('button')) e.preventDefault() }
     box.disabled = !video.readyState
     box.onfocus = () => video.pause()
@@ -258,7 +258,7 @@ const Raw = (() => {
     }
     function edit(n,body) {
       if (editing) return
-      const field = editing = h('textarea',{rows:2,maxlength:4000,'aria-label':'改文字'},n.text)
+      const field = editing = h('textarea',{rows:2,maxlength:4000,'aria-label':zh('改文字')},n.text)
       body.replaceWith(field)
       field.focus({preventScroll:true})
       function close() { field.onblur=null; editing=null; field.replaceWith(body) }
@@ -281,32 +281,32 @@ const Raw = (() => {
       }
     }
     function card(n) {
-      const body = h('p',null,n.text)
+      const body = h('p',{translate:'no'},n.text)
       return h('li.here',{'data-note':n.id,onclick:e => {if (!e.target.closest('button,textarea')) jump(n)}},
         h('div.n-top',null,h('button.n-at.num',{'data-raw-at':n.at,onclick:()=>jump(n)},rawTime(n.at)),h('span.grow'),
-          h('span.n-tools',null,tool('pencil','改文字',()=>edit(n,body)),tool('trash','删除',()=>remove(d,c,n)))),body)
+          h('span.n-tools',null,tool('pencil',zh('改文字'),()=>edit(n,body)),tool('trash',zh('删除'),()=>remove(d,c,n)))),body)
     }
     function sync(c,p,choose) {
       badge.querySelector('button')?.remove()
       const latest = p?.versions?.[0]
-      if (latest) badge.append(h('button',{onclick:()=>choose(null,latest.v)},'回 '+(latest.v==='unsaved'?'未存':V(latest.v))))
+      if (latest) badge.append(h('button',{onclick:()=>choose(null,latest.v)},latest.v==='unsaved'?zh('回未存'):zh`回 ${V(latest.v)}`))
       const sig = JSON.stringify(c.rawInfo.notes)
       if (signature !== sig && !editing) {
         signature = sig
         notes = c.rawInfo.notes.filter(n=>!n.missing && n.file===f.name).sort((a,b)=>a.at-b.at)
         const y = scroll.scrollTop, lost = missing(d,c)
-        scroll.replaceChildren(notes.length ? h('ol',null,notes.map(card)) : h('p.side-empty.mute.small',null,'还没有评论'))
+        scroll.replaceChildren(notes.length ? h('ol',null,notes.map(card)) : h('p.side-empty.mute.small',null,zh('还没有评论')))
         if (lost) scroll.append(lost)
         scroll.scrollTop = y
         markers()
       }
       const count = notes.length, chatting = chatOn(d, c), num = count > 0 && h('span.count.blue.num', null, String(count))
       const topside = h('div.topside.row', null,
-        Chat.has() ? [tabBtn('raw', !chatting, 'message-circle', '原片评论', num), chatTab(d, c, chatting)] : [h('h3', null, '原片评论'), num],
+        Chat.has() ? [tabBtn('raw', !chatting, 'message-circle', zh('原片评论'), num), chatTab(d, c, chatting)] : [h('h3', null, zh('原片评论')), num],
         h('span.grow'),
         h('button.icon.side-toggle', { type: 'button', onclick: toggleSide }, ic('panel-right')))
       const sideCol = h('aside.inspector.side-col.raw-side', { 'data-tab': chatting ? 'chat' : 'raw', 'data-ck': key, 'data-unit': unitKey(d, c) },
-        h('div.side-mini', { 'aria-label': '原片评论数' }, h('span.side-stat', { title: '原片评论' }, ic('message-circle'), count > 0 && h('span.count.blue.num', null, String(count))), chatStat(d, c)),
+        h('div.side-mini', { 'aria-label': zh('原片评论数') }, h('span.side-stat', { title: zh('原片评论') }, ic('message-circle'), count > 0 && h('span.count.blue.num', null, String(count))), chatStat(d, c)),
         h('div.side-body', null, h('div.side-pane', { 'data-pane': 'raw', 'data-off': chatting ? '' : null }, panel.isConnected ? placeholder(panel) : panel),
           chatPane(d, c, chatting)))
       return [topside, sideCol]

@@ -12,17 +12,22 @@ function section(source, begin, end = '\n') {
 const prompt = runInNewContext(`
   ${section(html, 'const V = v =>')}
   ${section(html, 'const rawTime =', 'async function handoff(')}
+  ${section(chat, 'const TONGUE =')}
   ${section(chat, 'const REPLY =')}
+  ${section(chat, 'const PRESET =')}
+  ${section(chat, 'const stock =')}
+  const Words = {lang: 'zh'}
+  ${section(chat, 'function tongueOf(', 'let link =')}
   ${section(chat, 'const LONG =')}
   const agentOf = () => null
-  async function compare({ctx, room, agent, words}) {
+  async function compare({ctx, room, agent, words, lang}) {
     const read = {d: ctx, c: {}}
     const was = room, server = room?.msgs?.filter(m => !m.hide) || []
     const ended = ['failed', 'stopped'].includes(was?.state) ? was.state : ''
     const known = !!room?.sessions?.[agent], key = 'new-request', logFile = '/private/tmp/假对话.txt'
     ${section(chat, 'const plain = ', 'async function knows(')}
     const text = known ? await stillHandoff(read, words) : await wholeHandoff(read, words, past(key))
-    const o = {}, sel = {agent}
+    const o = {}, sel = {agent}, show = {text: words, lang: lang || undefined}
     ${section(chat, 'o.prompt = [known')}
     return o.prompt
   }

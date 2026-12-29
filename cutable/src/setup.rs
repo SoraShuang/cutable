@@ -366,17 +366,15 @@ impl Setup {
             .iter()
             .map(|id| sizes[id]["archiveBytes"].as_u64().unwrap())
             .sum::<u64>();
-        let note = if missing.iter().any(|id| id == "v2") {
-            "\nv2 首次使用时可能配置 Agent 插件。"
-        } else {
-            ""
-        };
-        let message = format!(
-            "下载 {}（约 {:.1} MB），装到 ~/.local/bin。不会覆盖已有工具或修改终端配置。{}",
-            missing.join("、"),
-            size as f64 / 1e6,
-            note
+        let comma = if words::english() { ", " } else { "、" };
+        let mut message = words::fill(
+            "下载 {}（约 {} MB），装到 ~/.local/bin。不会覆盖已有工具或修改终端配置。",
+            &[&missing.join(comma), &format!("{:.1}", size as f64 / 1e6)],
         );
+        if missing.iter().any(|id| id == "v2") {
+            message.push('\n');
+            message.push_str(words::say("v2 首次使用时可能配置 Agent 插件。"))
+        }
         if !confirm(w, message, false)? {
             let mut result = self.snapshot();
             result["cancelled"] = json!(true);
@@ -424,7 +422,7 @@ impl Setup {
         }
         if !confirm(
             w,
-            "将打开 Apple 的命令行工具安装器。安装完成后，请点「重新检测」。".into(),
+            words::say("将打开 Apple 的命令行工具安装器。安装完成后，请点「重新检测」。").into(),
             true,
         )? {
             let mut result = self.snapshot();

@@ -845,6 +845,11 @@ fn clean_show(v: &V, pics: &Path) -> Res<V> {
         }
         out["notes"] = json!(notes)
     }
+    match &v["lang"] {
+        V::Null => (),
+        lang if lang == "zh" || lang == "en" => out["lang"] = lang.clone(),
+        _ => return Err(wrong()),
+    }
     if let Some(list) = v.get("images").filter(|n| !n.is_null()) {
         let images = pics::pick(pics, list)?;
         if !images.is_empty() {
@@ -1038,14 +1043,17 @@ fn deliver(d: &Arc<Desk>, p: &Place, b: &V, source: Source<'_>) -> Res<V> {
             String::new()
         };
         let previous = brief::history(&p.file, &previous);
-        let reply = brief::reply(auto);
+        // 自动回报没有新的话，照用户最近那句来。
+        let lang = if auto { brief::last_lang(&previous) } else { brief::lang_of(&show) };
+        let reply = brief::reply(auto, lang);
         prompt = match p.kind() {
             "main" => brief::main(&p.dir, &previous, kind, &prompt, &log, &reply),
             "chapter" => brief::chapter(&ctx, &previous, kind, &prompt, &log, &reply),
             _ if previous.is_null() => {
-                brief::helper(&p.dir, &json!({"task":prompt,"chapter":p.chapter}), &prompt)
+                let room = json!({"task":prompt,"chapter":p.chapter});
+                brief::helper(&p.dir, &room, &prompt, lang)
             }
-            _ => brief::helper(&p.dir, &previous, &prompt),
+            _ => brief::helper(&p.dir, &previous, &prompt, lang),
         };
     }
     let mut usual = String::new();
@@ -1453,7 +1461,7 @@ fn recall(room: &V, dir: &Path, pics: &Path, agent: &str) -> String {
     let mut lines = vec![
         match strv(room, "kind") {
             "main" => brief::main(dir, &V::Null, agent, "", "", ""),
-            "helper" => brief::helper(dir, room, strv(room, "task")),
+            "helper" => brief::helper(dir, room, strv(room, "task"), ""),
             _ => format!("接着剪这一章：{}", dir.display()),
         },
         "前面聊过，最近几句：".into(),

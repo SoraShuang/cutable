@@ -14,6 +14,7 @@ extern "C" {
     fn pick_folder() -> *mut libc::c_char;
     fn align_buttons(view: *mut libc::c_void, inset: f64, extra: f64);
     fn accept_plain_plus();
+    fn speak_system_menu(chinese: bool);
 }
 
 pub fn folder(window: &WebviewWindow) -> Res<Option<PathBuf>> {
@@ -95,6 +96,80 @@ pub fn zoom(app: &App, item: &str) -> bool {
         }
     }
     true
+}
+
+// 菜单项和它的中文名。前一列是 Tauri 给的原名，About、Hide、Quit 后面还跟着应用名。
+pub type Named = (MenuItemKind<tauri::Wry>, &'static str);
+pub const MENU: [(&str, &str); 24] = [
+    ("About ", "关于 CuTable"),
+    ("Settings…", "设置…"),
+    ("Services", "服务"),
+    ("Hide Others", "隐藏其他"),
+    ("Hide ", "隐藏 CuTable"),
+    ("Quit ", "退出 CuTable"),
+    ("File", "文件"),
+    ("Close Window", "关闭窗口"),
+    ("Edit", "编辑"),
+    ("Undo", "撤销"),
+    ("Redo", "重做"),
+    ("Cut", "剪切"),
+    ("Copy", "复制"),
+    ("Paste", "粘贴"),
+    ("Select All", "全选"),
+    ("View", "显示"),
+    ("Zoom In", "放大"),
+    ("Zoom Out", "缩小"),
+    ("Actual Size", "实际大小"),
+    ("Toggle Full Screen", "进入全屏幕"),
+    ("Window", "窗口"),
+    ("Minimize", "最小化"),
+    ("Zoom", "缩放"),
+    ("Help", "帮助"),
+];
+fn name_menu(items: Vec<MenuItemKind<tauri::Wry>>, all: &mut Vec<Named>) -> tauri::Result<()> {
+    for item in items {
+        let text = match &item {
+            MenuItemKind::Submenu(m) => {
+                name_menu(m.items()?, all)?;
+                m.text()?
+            }
+            MenuItemKind::MenuItem(m) => m.text()?,
+            MenuItemKind::Predefined(m) => m.text()?,
+            _ => continue,
+        };
+        // 菜单库会用 & 标字母键，比之前先去掉。
+        let text = text.replace('&', "");
+        let mut names = MENU.iter();
+        if let Some((_, zh)) =
+            names.find(|(en, _)| text == *en || en.ends_with(' ') && text.starts_with(en))
+        {
+            all.push((item, zh))
+        }
+    }
+    Ok(())
+}
+// 只换标题，快捷键和点了做什么都不动。
+fn retitle(menu: &[Named]) {
+    for (item, zh) in menu {
+        let text = words::say(zh);
+        let _ = match item {
+            MenuItemKind::Submenu(m) => m.set_text(text),
+            MenuItemKind::MenuItem(m) => m.set_text(text),
+            MenuItemKind::Predefined(m) => m.set_text(text),
+            _ => Ok(()),
+        };
+    }
+}
+pub fn rename(app: &App) {
+    let menu = app.menu.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let Some(w) = app.window.get() else { return };
+    let done = w.run_on_main_thread(move || {
+        retitle(&menu);
+        unsafe { speak_system_menu(!words::english()) }
+    });
+    if let Err(e) = done {
+        eprintln!("菜单栏没换语言：{e}")
+    }
 }
 
 // 真实拖放和测试驱动共享预览、凭据和事件。WKWebView 返回窗口点，除以缩放倍数才是 CSS 像素。
@@ -218,15 +293,17 @@ fn reveal(w: &WebviewWindow, once: Arc<Once>, loaded: bool, start: Instant) {
 pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
     let state = app.clone();
     let menu_app = app.clone();
+    let names = app.clone();
+    words::load();
     *app.zoom.lock().unwrap() = saved_zoom();
     let tauri = tauri::Builder::default()
         .activate_ignoring_other_apps(false)
-        .menu(|handle| {
+        .menu(move |handle| {
             let menu = Menu::default(handle)?;
             if let Some(MenuItemKind::Submenu(first)) = menu.items()?.first() {
                 first.set_text("CuTable")?;
                 first.insert(
-                    &MenuItem::with_id(handle, "settings", "设置…", true, Some("CmdOrCtrl+,"))?,
+                    &MenuItem::with_id(handle, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?,
                     2,
                 )?;
                 first.insert(&PredefinedMenuItem::separator(handle)?, 3)?;
@@ -236,14 +313,17 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
                     if view.text()? == "View" {
                         let add = |id, text, key| MenuItem::with_id(handle, id, text, true, Some(key));
                         view.prepend_items(&[
-                            &add("zoom-in", "放大", "Cmd+NumpadAdd")?,
-                            &add("zoom-out", "缩小", "Cmd+-")?,
-                            &add("zoom-reset", "实际大小", "Cmd+0")?,
+                            &add("zoom-in", "Zoom In", "Cmd+NumpadAdd")?,
+                            &add("zoom-out", "Zoom Out", "Cmd+-")?,
+                            &add("zoom-reset", "Actual Size", "Cmd+0")?,
                             &PredefinedMenuItem::separator(handle)?,
                         ])?;
                     }
                 }
             }
+            let mut named = names.menu.lock().unwrap();
+            name_menu(menu.items()?, &mut named)?;
+            retitle(&named);
             Ok(menu)
         })
         .on_menu_event(move |handle, event| {
@@ -321,7 +401,8 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
             apply_zoom(&w, *state.zoom.lock().unwrap());
             w.with_webview(|v| unsafe {
                 configure_webview(v.inner().cast());
-                accept_plain_plus()
+                accept_plain_plus();
+                speak_system_menu(!words::english())
             })?;
             driver::prepare_window(&w)?;
             let fallback = w.clone();

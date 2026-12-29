@@ -12,6 +12,7 @@ mod online;
 mod setup;
 mod versions;
 mod window;
+mod words;
 
 use app::App;
 use axum::{
@@ -53,6 +54,11 @@ fn asset(p: &str) -> Option<Response> {
         "/player.js" => (include_bytes!("../../player.js"), JS),
         "/raw.js" => (include_bytes!("../../raw.js"), JS),
         "/chat.js" => (include_bytes!("../../chat.js"), JS),
+        "/words.js" => (include_bytes!("../../words.js"), JS),
+        "/en.json" => (
+            include_bytes!("../../en.json"),
+            "application/json; charset=utf-8",
+        ),
         "/icons.svg" => (include_bytes!("../../icons.svg"), "image/svg+xml"),
         "/logo/models/gpt.svg" => (include_bytes!("../../logo/models/gpt.svg"), "image/svg+xml"),
         "/logo/models/claude.svg" => (

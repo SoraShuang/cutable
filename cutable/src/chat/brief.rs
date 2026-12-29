@@ -1,16 +1,56 @@
 // 页面没开着时也能派活。章节交接和 index.html、chat.js 用同样的文字。
 use super::*;
+use std::sync::LazyLock;
 
 const NOTE_RULE: &str = "存版时 --prompt 和说明里只写一句总结，不要放上面的评论原文。评论只留在这台电脑上，存进版本的文字上传时会一起带走。";
-const REPLY: &str = "回复要求：全用中文，命令的说明也写中文，用平常的文字，不用 Markdown。收到后先用一句话应一声。改完只用一两句说结果，不列步骤，不写路径，不加 v2 规定的英文结尾。存版、上传没成的，用中文说一句。没改成的、改得跟要求不一样的，必须讲。拿不准的先问我。";
 
-// 自动回报只要结果。仅调整回复要求，保留历史和用户原话。
-pub(super) fn reply(wake: bool) -> String {
-    if wake {
-        REPLY.replace("收到后先用一句话应一声。", "")
-    } else {
-        REPLY.to_owned()
+// 写了字就跟着那些字的语言走。只点按钮、只贴图时，页面会在 show 里带上界面语言。
+fn tongue(lang: &str) -> Option<&'static str> {
+    match lang {
+        "zh" => Some("用中文回，命令的说明也用中文。"),
+        "en" => Some("用英文回，命令的说明也用英文。"),
+        "other" => Some("我这次写的不是中文，就别用中文回。我写的是什么语言，你就用什么语言回，命令的说明也一样。"),
+        _ => None,
     }
+}
+// 自动回报只要结果。仅调整回复要求，保留历史和用户原话。
+pub(super) fn reply(wake: bool, lang: &str) -> String {
+    let tongue = tongue(lang).unwrap_or("我最近写的话是什么语言，你就用什么语言回，命令的说明也一样。CuTable 写的这些提示不算。");
+    let first = if wake { "" } else { "收到后先用一句话应一声。" };
+    format!("回复要求：{tongue}用平常的文字，不用 Markdown。{first}改完只用一两句说结果，不列步骤，不写路径，不加 v2 规定的英文结尾。存版、上传没成的，说一句。没改成的、改得跟要求不一样的，必须讲。拿不准的先问我。")
+}
+// 这次该用哪种语言回，和 chat.js 的 tongueOf 一样。带着界面语言就照它，不然看写的字是不是中文。
+pub(super) fn lang_of(show: &V) -> &str {
+    let lang = strv(show, "lang");
+    if !lang.is_empty() {
+        return lang;
+    }
+    let notes = show["notes"].as_array().map_or(&[][..], |n| n);
+    let text = strv(show, "text");
+    let stock = !notes.is_empty()
+        && (matches!(text, "剪这一章" | "继续" | "接着剪")
+            || text == format!("改这 {} 条", notes.len()));
+    let mine = notes.iter().map(|n| strv(n, "text"));
+    let mine: Vec<_> = mine.chain((!stock).then_some(text)).collect();
+    static ALL: LazyLock<[Regex; 4]> = LazyLock::new(|| {
+        [r"\p{Han}", r"[\p{Hiragana}\p{Katakana}]", r"\p{Latin}+", r"\p{L}+"]
+            .map(|re| Regex::new(re).unwrap())
+    });
+    let [han, kana, latin, words] =
+        ALL.each_ref().map(|re| mine.iter().map(|s| re.find_iter(s).count()).sum::<usize>());
+    if han > 0 && kana == 0 && han >= latin {
+        "zh"
+    } else if han + kana > 0 || words >= if words::english() { 1 } else { 3 } {
+        "other"
+    } else {
+        ""
+    }
+}
+// 最近一次发话用的语言。
+pub(super) fn last_lang(room: &V) -> &str {
+    let mut all = room["msgs"].as_array().into_iter().flatten();
+    all.rfind(|m| m["kind"] == "me" && m["hide"] != true && m["status"] != "failed")
+        .map_or("", |m| lang_of(&m["show"]))
 }
 
 pub(super) fn context(d: &Arc<Desk>, id: &str, unit: &str, dirs: &[PathBuf]) -> Res<V> {
@@ -324,12 +364,13 @@ pub(super) fn main(
 先读 jianji，按第二节做。只负责整支视频的构思和派活，不动手剪，不渲染，不存版本。
 用 chapters 查看各章的名字、进度、版本、成片和剪辑回报。每次先查，章节可能改名。用户也会直接跟某一章说话，看到不是你派的活不用问。
 用 cut_chapter 把章名和要求交给那一章。用户明说要剪的直接派，可以几章同时剪。你自己想出来的先问用户。只有用户明说才用 persistent。
-用 call_agent 指定名字和任务，请帮手分析或制作素材。派活后不用等，完成时 CuTable 会通知你。命令说明用中文。")
+用 call_agent 指定名字和任务，请帮手分析或制作素材。派活后不用等，完成时 CuTable 会通知你。")
     };
     join(&[&intro, &past, words, reply])
 }
 
-pub(super) fn helper(dir: &Path, room: &V, words: &str) -> String {
+pub(super) fn helper(dir: &Path, room: &V, words: &str, lang: &str) -> String {
+    let tongue = tongue(lang).unwrap_or("最近一句要求是什么语言，就用什么语言回，命令的说明也一样。CuTable 写的这些提示不算。");
     let task = strv(room, "task");
     let place = if room["chapter"].as_u64().is_some_and(|n| n > 0) {
         "章节目录"
@@ -339,9 +380,9 @@ pub(super) fn helper(dir: &Path, room: &V, words: &str) -> String {
     let intro = format!("你是帮手。原始任务：{task}
 {place}：{0}/
 素材目录：{0}/素材/
-只往这个素材目录放新文件，不覆盖已有文件，不碰剪辑工程/、原片/，不剪辑、不存版本，不再叫别的 Agent。做完用一两句中文说结果和文件名，不写完整路径。
+只往这个素材目录放新文件，不覆盖已有文件，不碰剪辑工程/、原片/，不剪辑、不存版本，不再叫别的 Agent。做完用一两句说结果和文件名，不写完整路径。
 
-回复要求：全用中文，命令的说明也写中文，用平常的文字，不用 Markdown。", dir.display());
+回复要求：{tongue}用平常的文字，不用 Markdown。", dir.display());
     if task == words {
         intro
     } else {
@@ -357,7 +398,8 @@ mod tests {
     #[test]
     fn roles_and_locations() {
         let dir = Path::new("/private/tmp/假视频");
-        let intro = main(dir, &V::Null, "claude", "请剪第一章", "", REPLY);
+        let reply = reply(false, "");
+        let intro = main(dir, &V::Null, "claude", "请剪第一章", "", &reply);
         for word in [
             "假视频",
             "jianji",
@@ -369,17 +411,18 @@ mod tests {
             "call_agent",
             "用户明说要剪的直接派",
             "请剪第一章",
-            REPLY,
+            &reply,
         ] {
             assert!(intro.contains(word), "{word}");
         }
         let room = json!({"kind":"helper", "task":"做插图", "chapter":0});
-        let job = helper(dir, &room, "做插图");
+        let job = helper(dir, &room, "做插图", "");
         assert_eq!(job.matches("做插图").count(), 1);
         assert!(job.contains("/private/tmp/假视频/素材/"));
         assert!(job.contains("不碰剪辑工程/、原片/"));
-        assert!(job.ends_with("回复要求：全用中文，命令的说明也写中文，用平常的文字，不用 Markdown。"));
-        let change = helper(&dir.join("1-开场"), &room, "改成蓝色");
+        assert!(job.ends_with("回复要求：最近一句要求是什么语言，就用什么语言回，命令的说明也一样。CuTable 写的这些提示不算。用平常的文字，不用 Markdown。"));
+        let change = helper(&dir.join("1-开场"), &room, "改成蓝色", "en");
+        assert!(change.contains("回复要求：用英文回，命令的说明也用英文。用平常的文字"));
         assert!(change.contains("/private/tmp/假视频/1-开场/素材/"));
         assert!(change.ends_with("用户补充的要求，以这次为准：\n改成蓝色"));
     }
@@ -389,18 +432,52 @@ mod tests {
         let dir = Path::new("/private/tmp/假视频");
         let note = "用户也会直接跟某一章说话，看到不是你派的活不用问。";
         let room = json!({"sessions":{"claude":"s"}});
-        assert!(main(dir, &V::Null, "claude", "开始", "", REPLY).contains(note));
-        assert!(!main(dir, &room, "claude", "继续", "", REPLY).contains(note));
+        assert!(main(dir, &V::Null, "claude", "开始", "", "").contains(note));
+        assert!(!main(dir, &room, "claude", "继续", "", "").contains(note));
     }
 
     #[test]
-    fn command_descriptions_are_in_chinese() {
-        for wake in [false, true] {
-            let text = reply(wake);
-            assert!(text.starts_with(
-                "回复要求：全用中文，命令的说明也写中文，用平常的文字，不用 Markdown。"
-            ));
-            assert_eq!(text.contains("收到后先用一句话应一声。"), !wake);
+    fn replies_follow_the_user() {
+        let dir = Path::new("/private/tmp/假视频");
+        for (lang, tongue) in [
+            ("", "我最近写的话是什么语言，你就用什么语言回，命令的说明也一样。CuTable 写的这些提示不算。"),
+            ("zh", "用中文回，命令的说明也用中文。"),
+            ("en", "用英文回，命令的说明也用英文。"),
+        ] {
+            for wake in [false, true] {
+                let text = reply(wake, lang);
+                assert!(text.starts_with(&format!("回复要求：{tongue}用平常的文字，不用 Markdown。")));
+                assert_eq!(text.contains("收到后先用一句话应一声。"), !wake);
+                // 除了这一句，别处不再写死语言。
+                let rest = text.replace(tongue, "") + &main(dir, &V::Null, "claude", "", "", "");
+                assert!(!rest.contains("中文"));
+            }
+        }
+        let room = json!({"msgs":[
+            {"kind":"me", "show":{"text":"剪短"}},
+            {"kind":"me", "show":{"text":"继续", "lang":"en"}},
+            {"kind":"me", "status":"failed", "show":{"text":"没发成"}},
+            {"kind":"me", "hide":true, "show":{"text":"内部通知"}},
+            {"kind":"agent", "text":"Done"}
+        ]});
+        assert_eq!(last_lang(&room), "en");
+        assert_eq!(last_lang(&json!({"msgs":[room["msgs"][1], room["msgs"][0]]})), "zh");
+        assert_eq!(last_lang(&V::Null), "");
+        let notes = json!([{"text":"Too slow here, cut it"}]);
+        for (show, lang) in [
+            (json!({"text":"Make it a bit faster"}), "other"),
+            (json!({"text":"Rends la fin plus courte"}), "other"),
+            (json!({"text":"改这 1 条", "notes":notes}), "other"),
+            (json!({"text":"改这 1 条", "notes":[{"text":"这里剪短"}]}), "zh"),
+            (json!({"text":"重点看这句", "notes":notes}), "zh"),
+            (json!({"text":"把 final cut 那段去掉"}), "zh"),
+            (json!({"text":"Make 开场 a little shorter"}), "other"),
+            (json!({"text":"この部分を短くして"}), "other"),
+            (json!({"text":"OK"}), ""),
+            (json!({"text":"V3 1:20"}), ""),
+            (json!({"text":""}), ""),
+        ] {
+            assert_eq!(lang_of(&show), lang, "{show}");
         }
     }
 
@@ -447,7 +524,9 @@ mod tests {
         ]});
         let mut cases = vec![];
         let mut check = |ctx: &V, room: &V, agent: &str| {
-            cases.push(json!({"ctx":ctx, "room":room, "agent":agent, "words":"接着剪\n谢谢"}));
+            let lang = ["", "zh", "en", ""][cases.len() % 4];
+            let words = ["接着剪\n谢谢", "接着剪", "接着剪", "Make it shorter"][cases.len() % 4];
+            cases.push(json!({"ctx":ctx, "room":room, "agent":agent, "words":words, "lang":lang}));
         };
         check(&new, &V::Null, "claude");
         check(&old, &V::Null, "codex");
@@ -498,7 +577,7 @@ mod tests {
                     strv(case, "agent"),
                     strv(case, "words"),
                     "/private/tmp/假对话.txt",
-                    REPLY
+                    &reply(false, lang_of(&json!({"text":case["words"], "lang":case["lang"]})))
                 ),
                 expected
             );
@@ -515,7 +594,7 @@ mod tests {
         assert!(!text.contains("内部通知") && !text.contains("秘密") && !text.contains("没发成"));
         let again = log(&file, &room).unwrap();
         assert_eq!(fs::metadata(&again).unwrap().ino(), ino);
-        assert!(chapter(&old, &room, "claude", "继续", &again, REPLY)
+        assert!(chapter(&old, &room, "claude", "继续", &again, "")
             .contains(&format!("更早的在 {again}")));
         fs::remove_dir_all(home).unwrap();
     }

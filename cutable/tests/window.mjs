@@ -107,7 +107,7 @@ async function checkColumns(narrow = false, folded = false) {
   `)
   const stacked = width<960
   const sideWidth = folded ? 50 : Math.max(296,Math.min(398,width*.225))
-  const verWidth = stacked || narrow ? 68 : Math.max(130,Math.min(176,width*.1025))
+  const verWidth = stacked || narrow ? 68 : Math.max(148,Math.min(200,width*.116))
   const why = JSON.stringify({width,left,right,player,scroll})
   assert.ok(Math.abs(left.width-verWidth)<=1 && left.right<=player.left+1, why)
   assert.ok(right.width>0 && right.height>0 && (stacked ? right.top>=player.bottom-1 :
@@ -423,6 +423,34 @@ try {
   await drive({key:'0'})
   await wait('innerWidth===780')
   console.log('放大、缩小、还原和记住大小通过')
+
+  // 菜单栏跟着界面语言马上换，快捷键和点了做什么都不变。⌘W、⌘Q 会关窗口，⌘C、⌘V 会动剪贴板，只核对不按。
+  const menus = async () => (await drive({menu:'list'})).items
+  const speak = async lang => {
+    assert.equal(await js(`return (await fetch('/api/app/lang',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"lang":"${lang}"}'})).status`),200)
+    assert.equal(JSON.parse(fs.readFileSync(home+'/support/lang.json')).lang, lang)
+    return menus()
+  }
+  const HAN = /[\u4e00-\u9fff]/, moves = list => list.filter(x=>x[3]).map(x=>x.slice(1))
+  await speak('en')
+  const chinese = await speak('zh'), english = await speak('en')
+  assert.deepEqual(english.filter(x=>HAN.test(x[0])),[])
+  assert.deepEqual(moves(english),moves(chinese))
+  const both = list => list.map(x=>x[0])
+  for (const x of ['关于 CuTable','设置…','服务','隐藏 CuTable','隐藏其他','退出 CuTable','文件','关闭窗口','编辑','撤销','重做','剪切','复制','粘贴','全选',
+    '显示','放大','缩小','实际大小','进入全屏幕','窗口','最小化','缩放','帮助']) assert.ok(both(chinese).includes(x),'菜单里没有 '+x)
+  for (const [key,action] of [['x','cut:'],['c','copy:'],['v','paste:'],['a','selectAll:']]) {
+    assert.ok(english.some(x=>x[1]===key && x[3]===action),'⌘'+key.toUpperCase()+' 不见了')
+  }
+  for (const key of ['w','q']) assert.ok(english.some(x=>x[1]===key),'⌘'+key.toUpperCase()+' 不见了')
+  for (const lang of ['en','zh']) {
+    await speak(lang)
+    for (const [key,zoom] of [['=',1.1],['0',1]]) {
+      assert.deepEqual(await drive({key}), {hit:true})
+      await wait(`Math.abs(innerWidth-780/${zoom})<1.5`)
+    }
+  }
+  console.log('菜单栏中英切换通过。中文界面里还是英文的：',both(chinese).filter(x=>!HAN.test(x) && x!=='CuTable').join('、') || '没有')
 
   // 走实际的菜单、拖动、预检和撤销路径。废纸篓替身只接受这一份假工程。
   await drive({size:[1280,820]})

@@ -34,6 +34,7 @@ pub struct App {
     pub window: OnceLock<WebviewWindow>,
     pub drag_preview: Mutex<(V, bool)>,
     pub zoom: Mutex<f64>,
+    pub menu: Mutex<Vec<crate::window::Named>>,
     pub desk: RwLock<Option<Arc<Desk>>>,
     pub generation: AtomicU64,
     pub closing: AtomicBool,
@@ -51,6 +52,7 @@ impl App {
             window: OnceLock::new(),
             drag_preview: Mutex::new((json!([]), false)),
             zoom: Mutex::new(1.),
+            menu: Mutex::default(),
             desk: RwLock::new(None),
             generation: AtomicU64::new(0),
             closing: AtomicBool::new(false),
@@ -280,6 +282,12 @@ impl App {
                 self.window()?
                     .start_dragging()
                     .map_err(|e| bad(500, e.to_string()))?;
+                json!({"ok":true})
+            }
+            ("POST", "/api/app/lang") => {
+                if words::set(&b["lang"])? {
+                    crate::window::rename(self)
+                }
                 json!({"ok":true})
             }
             _ if *self

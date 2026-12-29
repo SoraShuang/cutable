@@ -24,10 +24,10 @@ try {
   --line:#e4e4e4;--thin:#ebebeb;--sel:#eceeed;--wash:#f5f5f5;--stroke:#d0d0d0;
   --button:#1a1a1a;--on:#fff;
   --yellow:#ffce42;--blue:#247cda;--red:#cf3729;--orange:#b85800;--green:#1f8a52;
-  --open-width:clamp(130px,10.25vw,176px);--versions:var(--open-width);
+  --open-width:clamp(148px,11.6vw,200px);--versions:var(--open-width);
   --side:clamp(296px,22.5vw,398px);
-  --pad:clamp(14px,1.14vw,22px);--ch:clamp(84px,6.9vw,120px);
-  --titleH:34px;--chapterH:calc(var(--ch) * .5625 + 47px);--topH:calc(var(--titleH) + var(--chapterH));--rightpad:clamp(16px,1.4vw,24px);
+  --pad:clamp(14px,1.14vw,22px);--ch:clamp(92px,7.4vw,130px);
+  --titleH:36px;--chapterH:calc(var(--ch) * .5625 + 50px);--topH:calc(var(--titleH) + var(--chapterH));--rightpad:clamp(16px,1.4vw,24px);
   --bar-pad:max(calc(116px / var(--zoom, 1)), calc(var(--open-width) + var(--pad) - 6px));
 }
 :root[data-theme=dark]{
@@ -41,7 +41,7 @@ try {
 *{box-sizing:border-box;scrollbar-width:none}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;background:var(--paper);color:var(--ink)}
-body{font:500 14px/20px -apple-system,"PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;user-select:none;overflow:hidden}
+body{font:500 16px/22px -apple-system,"PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;user-select:none;overflow:hidden}
 #app{height:100%;min-height:0}
 button,input,select,textarea{font:inherit;color:inherit;border:0;background:none;outline:none;padding:0;margin:0}
 input,textarea,p,pre{user-select:text}
@@ -51,14 +51,14 @@ button:active:enabled,a:active{opacity:.66}
 button:disabled{opacity:.42;cursor:default}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--quiet);outline-offset:1px}
 button.active,button.active:hover:enabled,a.active,.active:hover{background:var(--sel);color:var(--ink);font-weight:500}
-svg.ic{width:17px;height:17px;display:block;flex:none}
+svg.ic{width:18px;height:18px;display:block;flex:none}
 img{display:block}
 h1,h2,h3,p{margin:0}
-h2{font-size:18px;line-height:26px;font-weight:700}
-h3{font-size:14px;line-height:20px;font-weight:700}
+h2{font-size:19px;line-height:28px;font-weight:700}
+h3{font-size:15px;line-height:22px;font-weight:700}
 small,.mute,.muted{color:var(--sub)}
-small{font-size:12px;line-height:16px;font-weight:500}
-.small{font-size:13px;line-height:18px}
+small{font-size:13px;line-height:18px;font-weight:500}
+.small{font-size:14px;line-height:20px}
 b,strong{font-weight:700}
 .bb .tx,.n-scroll li p,.wc-node p,.wc-ver p,.wc-prompt{font-variant-numeric:normal}
 input::placeholder,textarea::placeholder{color:var(--quiet)}
@@ -68,14 +68,14 @@ input::placeholder,textarea::placeholder{color:var(--quiet)}
 .row,.bar,.tools,.choice,.heading{display:flex;align-items:center}
 .vr{height:16px;width:1px;background:var(--line);margin:0 6px;flex-shrink:0}
 .bad{color:var(--red)}.warn{color:var(--orange)}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--wash);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:500 13px/1.55 ui-monospace,Menlo,monospace;margin:8px 0 0;overflow:auto;user-select:text}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--wash);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:500 14px/1.55 ui-monospace,Menlo,monospace;margin:8px 0 0;overflow:auto;user-select:text}
 
 /* 按钮与通用控件 */
-.icon{width:28px;height:28px;padding:0}
+.icon{width:30px;height:30px;padding:0}
 .bar .icon img{width:22px;height:22px}
-.btn,.choice button,.choice a{height:29px;padding:0 9px;font-size:13px;font-weight:500}
-.btn.icon{width:28px;height:28px;padding:0}
-.btn.sm{height:26px;padding:0 9px;font-size:13px}
+.btn,.choice button,.choice a{height:31px;padding:0 9px;font-size:14px;font-weight:500}
+.btn.icon{width:30px;height:30px;padding:0}
+.btn.sm{height:28px;padding:0 9px;font-size:14px}
 .btn.outlined,.outlined{border:1px solid var(--line)}
 .btn.primary,.btn.hot{background:var(--button);color:var(--on);padding:0 11px}
 .btn.primary:hover:enabled,.btn.hot:hover:enabled{background:var(--button);opacity:.84}
@@ -86,7 +86,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--wash);border:1p
 .choice{gap:4px}
 .choice button,.choice a{color:var(--sub);font-weight:500}
 .choice :is(button,a):is(.active,[aria-current=page],[aria-pressed=true]){background:var(--sel);color:var(--ink);font-weight:500}
-.link{color:var(--sub);font-size:13px;font-weight:500;padding:2px 6px;height:28px}
+.link{color:var(--sub);font-size:14px;font-weight:500;padding:2px 6px;height:30px}
 .link:hover:enabled{background:var(--wash);color:var(--ink)}
 
 /* 复制按钮：双纸变对勾动画（单色克制） */
@@ -135,30 +135,31 @@ main.shell.no-side{grid-template-columns:var(--versions) minmax(0,1fr)}
   padding:0 10px 0 var(--bar-pad);gap:5px;min-width:0;
 }
 main.shell:is(.lib,.no-side) .bar{grid-column:1/-1}
-.bar>b{font-weight:700;margin-left:7px;font-size:14px;white-space:nowrap}
+.bar>b{font-weight:700;margin-left:7px;font-size:15px;white-space:nowrap}
 @media(min-width:960px){
   main.shell.desk-shell:not(.narrow) .bar::before{content:"";position:absolute;left:calc(var(--open-width) - 1px);top:0;bottom:0;width:1px;background:var(--line);pointer-events:none}
   :root[data-ver-shut] main.shell.desk-shell .bar::before{display:none}
 }
-.name{flex-shrink:1;gap:6px;font-weight:700;font-size:16px;padding:4px 7px;min-width:0;height:29px;border-radius:7px}
+.name{flex-shrink:1;gap:6px;font-weight:700;font-size:19px;padding:4px 7px;min-width:0;height:31px;border-radius:7px}
 .name span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.name .ic{width:14px;height:14px;color:var(--sub)}
-.disk-pill{height:27px;padding:0 8px;gap:5px;border-radius:7px;font-size:13px;font-weight:500;color:var(--orange);background:color-mix(in srgb,var(--orange) 11%,transparent)}
+.name .ic{width:15px;height:15px;color:var(--sub)}
+.disk-pill{height:29px;padding:0 8px;gap:5px;border-radius:7px;font-size:14px;font-weight:500;color:var(--orange);background:color-mix(in srgb,var(--orange) 11%,transparent)}
 .disk-pill:hover{background:color-mix(in srgb,var(--orange) 18%,transparent)}
-.disk-pill .ic{width:14px;height:14px}
-.rail-link{height:29px;padding:0 8px;font-size:13px;color:var(--sub)}
+.disk-pill .ic{width:15px;height:15px}
+.rail-link{height:31px;padding:0 8px;font-size:14px;color:var(--sub)}
 .rail-link:hover{color:var(--ink)}
+@media(max-width:480px){:root[lang=en] .rail-link{padding:0 4px}} /* 英文长，不收一点顶栏会被撑宽 */
 
 /* 顶栏左边「logo + 视频库」，和红绿灯隔开，免得点错。在视频库里是页名，位置一样但不能点 */
 .bar>b.home{margin-left:0;display:inline-flex;align-items:center}
-.home{height:32px;padding:0 8px 0 5px;gap:7px;border-radius:8px;font-weight:700;font-size:14px;flex-shrink:0}
+.home{height:32px;padding:0 8px 0 5px;gap:7px;border-radius:8px;font-weight:700;font-size:15px;flex-shrink:0}
 a.home:hover{background:var(--wash)}
 .home img{width:25px;height:25px;object-fit:contain;flex:none}
 
 /* 通用 16:9 画面与计数圆点 */
 .shot{display:block;position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:5px;background:var(--wash);flex-shrink:0}
 .shot>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.count{display:inline-flex;justify-content:center;align-items:center;min-width:17px;padding:0 5px;border-radius:12px;height:17px;background:var(--yellow);color:#432f00;font-size:11px;font-weight:700;line-height:1}
+.count{display:inline-flex;justify-content:center;align-items:center;min-width:19px;padding:0 5px;border-radius:12px;height:19px;background:var(--yellow);color:#432f00;font-size:13px;font-weight:700;line-height:1}
 .count:empty{display:none}
 .count.blue{background:var(--blue);color:#fff}
 
@@ -174,17 +175,17 @@ a.home:hover{background:var(--wash)}
 .version.unsaved .shot{border:1px dashed var(--stroke);background:transparent}
 .version.missing{opacity:.58}
 .version .row{gap:6px;width:100%}
-.version strong{font-weight:700;font-size:14px}
-.version .latest{font-weight:500;color:var(--sub);font-size:12px}
+.version strong{font-weight:700;font-size:15px}
+.version .latest{font-weight:500;color:var(--sub);font-size:13px}
 .version .v-up{color:var(--sub);display:inline-flex}
-.version .v-up .ic{width:13px;height:13px}
+.version .v-up .ic{width:14px;height:14px}
 .version .shot{display:grid;place-items:center;color:var(--quiet)}
 .version .shot>.ic{width:18px;height:18px;opacity:.65}
 .version .shot>img{z-index:1}
-.version small{font-weight:500;font-size:12px;line-height:16px;color:var(--sub)}
-.versions .empty-ver{font-size:13px;margin:8px 7px;color:var(--sub)}
+.version small{font-weight:500;font-size:13px;line-height:18px;color:var(--sub)}
+.versions .empty-ver{font-size:14px;margin:8px 7px;color:var(--sub)}
 .versions .app-v2-miss{padding:12px 7px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
-.versions .app-v2-miss p{font-size:13px;color:var(--sub)}
+.versions .app-v2-miss p{font-size:14px;color:var(--sub)}
 :root[data-ver-shut] .desk-shell .versions .heading :is(h3,small,.grow),
 .narrow .versions .heading :is(h3,small,.grow){display:none}
 :root[data-ver-shut] .desk-shell .versions .heading,
@@ -198,7 +199,7 @@ a.home:hover{background:var(--wash)}
 :root[data-ver-shut] .desk-shell .version .row,
 .narrow .version .row{justify-content:center;gap:3px}
 :root[data-ver-shut] .desk-shell .version strong,
-.narrow .version strong{font-size:13px}
+.narrow .version strong{font-size:14px}
 
 /* 中央工作区：章节栏 + 播放器 + 原片区 */
 .workspace{grid-column:2;grid-row:2;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden auto}
@@ -216,7 +217,7 @@ a.home:hover{background:var(--wash)}
 .clip.ch{
   position:relative;display:flex;flex-direction:column;align-items:stretch;gap:5px;
   width:calc(var(--ch) + 14px);padding:6px 7px 7px;border-radius:7px;
-  font-size:13px;line-height:18px;flex:none;color:var(--ink);
+  font-size:15px;line-height:21px;flex:none;color:var(--ink);
 }
 .clip.ch:hover{background:var(--wash)}
 .clip.ch,.unit-row,.project,.lib-title{-webkit-user-select:none} /* 点右键时不把字选成蓝的 */
@@ -260,13 +261,13 @@ a.home:hover{background:var(--wash)}
 .raw-player.audio-only .p-media>.ic{width:46px;height:46px;color:#eee}
 .raw-player.audio-only video.raw{display:none}
 .p-missing{display:grid;align-content:center;justify-items:center;gap:12px;aspect-ratio:16/9;width:100%;border-radius:7px;border:1px solid var(--line);background:var(--wash);color:var(--sub);padding:20px;text-align:center}
-.p-version{position:absolute;top:16px;left:16px;z-index:5;padding:3px 10px;border-radius:7px;background:rgba(20,20,20,.78);color:#fff;font-size:13px;font-weight:700}
+.p-version{position:absolute;top:16px;left:16px;z-index:5;padding:3px 10px;border-radius:7px;background:rgba(20,20,20,.78);color:#fff;font-size:14px;font-weight:700}
 
 /* 画面浮层：评论胶囊与评论框（不用 cqw / @container，防止 WebKit 缩放算错；不用 backdrop-filter，它照不到视频，还会在画面上留一块空白） */
 .p-cap{
   position:absolute;z-index:2;left:50%;bottom:12.5%;translate:-50% 0;
-  height:30px;padding:0 13px;gap:7px;border-radius:30px;
-  background:none;color:#fff;font-size:13px;font-weight:500;line-height:1;white-space:nowrap;
+  height:32px;padding:0 13px;gap:7px;border-radius:30px;
+  background:none;color:#fff;font-size:14px;font-weight:500;line-height:1;white-space:nowrap;
   opacity:0;pointer-events:none;transition:opacity 80ms;
 }
 .rawview .p-cap,.oldview .p-cap{bottom:5%}
@@ -305,20 +306,20 @@ a.home:hover{background:var(--wash)}
 .p-say[inert]{pointer-events:none}
 .p-say>.s-in{display:grid;gap:4px;padding:12px 14px 10px;transform-origin:inherit}
 .p-say .s-top{display:flex;align-items:flex-start;gap:6px;min-width:0}
-.p-say .s-bot{display:flex;align-items:center;gap:4px;min-width:0;color:#ddd;font-size:13px;margin-top:2px}
-.p-say textarea{flex:1;width:0;min-width:0;min-height:42px;max-height:108px;field-sizing:content;padding:0;color:#fff;font-size:14px;line-height:21px;resize:none;caret-color:#fff}
+.p-say .s-bot{display:flex;align-items:center;gap:4px;min-width:0;color:#ddd;font-size:14px;margin-top:2px}
+.p-say textarea{flex:1;width:0;min-width:0;min-height:46px;max-height:108px;field-sizing:content;padding:0;color:#fff;font-size:16px;line-height:23px;resize:none;caret-color:#fff}
 .p-say textarea:focus-visible{outline:none}
 .p-say textarea::placeholder{color:#aaa}
-.p-say .s-time-grp{display:inline-flex;align-items:center;gap:2px;color:#eee;font-size:13px;font-weight:500;flex:none}
+.p-say .s-time-grp{display:inline-flex;align-items:center;gap:2px;color:#eee;font-size:14px;font-weight:500;flex:none}
 .p-say .s-time-grp>.ic{width:15px;height:15px;color:#ccc;margin-right:3px}
-.p-say .s-time-grp .n-at{padding:0 2px;font-size:13px;font-weight:500;color:#fff}
+.p-say .s-time-grp .n-at{padding:0 2px;font-size:14px;font-weight:500;color:#fff}
 .p-say .vr{background:#ffffff35;margin:0 4px}
-.p-say .s-btn{width:28px;height:28px;padding:0;color:#ddd;border-radius:7px}
+.p-say .s-btn{width:30px;height:30px;padding:0;color:#ddd;border-radius:7px}
 .p-say .s-btn:hover:enabled{background:#fff2;color:#fff}
 .p-say .s-btn.by{width:20px;height:24px;color:#bbb}
 .p-say .s-btn.by .ic{width:14px;height:14px}
 .p-say .s-btn[aria-pressed=true]{background:var(--yellow);color:#181818}
-.p-say .s-go{width:28px;height:28px;padding:0;border-radius:50%;background:#fff;color:#181818;margin-left:3px}
+.p-say .s-go{width:30px;height:30px;padding:0;border-radius:50%;background:#fff;color:#181818;margin-left:3px}
 .p-say .s-go:hover:enabled{background:#fff;opacity:.86}
 .p-say .s-go:disabled{background:#ffffff24;color:#ffffff55;opacity:1}
 .p-say .s-go .ic{width:15px;height:15px}
@@ -327,7 +328,7 @@ a.home:hover{background:var(--wash)}
   .p-say>.s-in{display:flex;align-items:center;gap:4px;padding:5px 7px}
   .p-say .s-top,.p-say .s-bot{display:contents}
   .p-say .s-time-grp{order:1}.p-say .s-pen{order:2}
-  .p-say textarea{order:3;flex:1;min-height:28px;max-height:64px;padding:3px 6px;line-height:21px;font-size:14px}
+  .p-say textarea{order:3;flex:1;min-height:28px;max-height:64px;padding:3px 6px}
   .p-say textarea:placeholder-shown{white-space:nowrap;overflow:hidden}
   .p-say .s-undo{order:4}.p-say .s-clear{order:5}.p-say .s-dock{order:6}.p-say .s-close{order:7}.p-say .s-go{order:8}
   .p-say .grow,.p-say .vr{display:none}
@@ -353,36 +354,36 @@ a.home:hover{background:var(--wash)}
 .p-marks button.prev{z-index:0;width:6px;height:6px;background:#979797;box-shadow:0 0 0 1.25px var(--paper)}
 .p-marks button.prev.many::after{inset:0 -3px 0 3px;opacity:.7}
 .p-marks button.prev.near{z-index:2;scale:1.35;background:var(--ink)}
-.p-tip{position:absolute;z-index:5;bottom:calc(100% + 4px);left:0;translate:-50% 0;max-width:min(320px,100%);padding:3px 9px;border-radius:7px;background:#191919eb;color:#fff;font-size:13px;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 10px #0003;opacity:0;pointer-events:none;transition:opacity .12s}
+.p-tip{position:absolute;z-index:5;bottom:calc(100% + 4px);left:0;translate:-50% 0;max-width:min(320px,100%);padding:3px 9px;border-radius:7px;background:#191919eb;color:#fff;font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 10px #0003;opacity:0;pointer-events:none;transition:opacity .12s}
 .p-tip b{margin-right:6px;color:var(--yellow);font-weight:700}
 .p-tip.was{width:max-content;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;padding:4px 9px;line-height:1.45;color:#eee}
 .p-tip.was b{color:#bbb}
 .p-line:is(:hover,.held) .p-tip{opacity:1}
 
 .p-row{display:flex;align-items:center;gap:5px;margin:0 -4px;padding-bottom:10px;min-height:42px;flex-wrap:wrap}
-.p-btn{width:28px;height:28px;padding:0;color:var(--ink)}
-.p-btn .ic{width:19px;height:19px}
-.p-speed{height:28px;padding:0 7px;font-size:13px;font-weight:500;color:var(--ink)}
-.p-vol{display:flex;align-items:center;height:28px}
+.p-btn{width:30px;height:30px;padding:0;color:var(--ink)}
+.p-btn .ic{width:20px;height:20px}
+.p-speed{height:30px;padding:0 7px;font-size:14px;font-weight:500;color:var(--ink)}
+.p-vol{display:flex;align-items:center;height:30px}
 .p-vol input{width:0;opacity:0;pointer-events:none;accent-color:var(--ink);height:4px;transition:width .16s,opacity .16s,margin .16s}
 .p-vol:is(:hover,:focus-within) input{width:64px;margin:0 6px 0 4px;opacity:1;pointer-events:auto}
-.p-time{margin-left:5px;font-size:13px;font-weight:500;color:var(--sub);white-space:nowrap}
+.p-time{margin-left:5px;font-size:14px;font-weight:500;color:var(--sub);white-space:nowrap}
 .p-time b{color:var(--ink);font-weight:500}
 .p-mid{flex:1;min-width:8px}
 .p-end{display:flex;align-items:center;gap:inherit;margin-left:auto;min-width:0} /* 一行放不下就整组换行，全屏一直在最右 */
-.old-pill,.raw-pill{display:inline-flex;align-items:center;gap:5px;height:25px;padding:0 9px;margin-left:6px;border-radius:6px;background:var(--wash);color:var(--sub);font-size:13px;max-width:220px;overflow:hidden}
+.old-pill,.raw-pill{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 9px;margin-left:6px;border-radius:6px;background:var(--wash);color:var(--sub);font-size:14px;max-width:220px;overflow:hidden}
 .old-pill strong,.raw-pill button{color:var(--ink);font-weight:500}
 .raw-player .p-row{flex-wrap:nowrap}.raw-player .p-row>:not(.raw-pill){flex-shrink:0}.raw-player .p-mid{flex-shrink:1}.raw-pill{min-width:0}
 .raw-pill>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.raw-pill button{padding:0 4px;height:21px;font-size:13px}
+.raw-pill button{padding:0 4px;height:23px;font-size:14px}
 .p-ops{display:inline-flex;align-items:center;gap:5px;min-width:0}
-.p-ops select{height:28px;padding:0 8px;border:1px solid var(--line);border-radius:7px;background:var(--paper);font-size:13px;max-width:150px}
-.p-ops .v2-tag{font-size:13px;color:var(--sub);white-space:nowrap}
+.p-ops select{height:30px;padding:0 8px;border:1px solid var(--line);border-radius:7px;background:var(--paper);font-size:14px;max-width:150px}
+.p-ops .v2-tag{font-size:14px;color:var(--sub);white-space:nowrap}
 .p-ops .v2-tag .ok-tag{display:inline-flex;align-items:center;gap:4px;color:var(--sub)}
 .p-ops .v2-tag .ok-tag .ic{width:14px;height:14px;color:var(--green)}
-.p-ops .v2-tag button.warn{color:var(--orange);font-size:13px;padding:2px 6px;height:26px}
-.p-ops .btn .ic{width:16px;height:16px}
-.p-ops .v2-ic{width:28px;height:28px;padding:0;color:var(--ink)}
+.p-ops .v2-tag button.warn{color:var(--orange);font-size:14px;padding:2px 6px;height:26px}
+.p-ops .btn .ic{width:17px;height:17px}
+.p-ops .v2-ic{width:30px;height:30px;padding:0;color:var(--ink)}
 .p-ops .v2-ic .ic{width:17px;height:17px}
 
 /* 全屏播放器 */
@@ -407,11 +408,11 @@ a.home:hover{background:var(--wash)}
 /* 底部原片/素材列表 */
 section.raw{flex:1 0 auto;min-height:96px;border-top:1px solid var(--line);padding:0 var(--pad) 16px}
 section.raw .sec-head{height:40px;display:flex;align-items:center;gap:6px}
-section.raw .sec-head h3{font-size:14px;font-weight:700}
-section.raw .sec-head small{font-size:12px;color:var(--sub)}
+section.raw .sec-head h3{font-size:15px;font-weight:700}
+section.raw .sec-head small{font-size:13px;color:var(--sub)}
 .files{display:grid;grid-template-columns:1fr 1fr;column-gap:clamp(18px,2.5vw,44px);row-gap:2px;margin:0 -6px}
 .file-item{min-width:0}
-.file{display:flex;align-items:center;min-width:0;padding:6px;border-radius:6px;gap:8px;font-size:13px;cursor:pointer}
+.file{display:flex;align-items:center;min-width:0;padding:6px;border-radius:6px;gap:8px;font-size:14px;cursor:pointer}
 .file:hover{background:var(--wash)}
 .file.active{background:var(--sel)}
 .file .file-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;justify-content:flex-start;padding:0;border-radius:4px}
@@ -432,25 +433,25 @@ section.raw .sec-head small{font-size:12px;color:var(--sub)}
 .file .del:hover:enabled{color:var(--red)}
 .file-slot video,.file-slot audio,.file-slot img{max-width:100%;max-height:240px;margin:6px 0 8px 6px;border-radius:6px}
 section.raw .raw-miss{margin-top:12px;border-top:1px solid var(--thin);padding-top:10px}
-section.raw .raw-miss summary{cursor:pointer;font-size:13px;color:var(--sub);padding:4px 0}
-section.raw .tip.bad{margin:8px 0;padding:8px 11px;border-radius:8px;background:color-mix(in srgb,var(--red) 10%,transparent);color:var(--red);font-size:13px}
+section.raw .raw-miss summary{cursor:pointer;font-size:14px;color:var(--sub);padding:4px 0}
+section.raw .tip.bad{margin:8px 0;padding:8px 11px;border-radius:8px;background:color-mix(in srgb,var(--red) 10%,transparent);color:var(--red);font-size:14px}
 
 /* 右侧栏（顶栏段 .topside + 内容段 .inspector） */
 .topside,.inspector{grid-column:3;border-left:1px solid var(--line)}
 .topside{grid-row:1;padding:0 10px;gap:3px;border-bottom:1px solid var(--line)}
-.topside button:not(.icon){font-size:14px;font-weight:500;height:30px;padding:0 9px;color:var(--sub)}
+.topside button:not(.icon){font-size:15px;font-weight:500;height:32px;padding:0 9px;color:var(--sub)}
 .topside button:not(.icon):is(.active,[aria-pressed=true]){background:var(--sel);color:var(--ink);font-weight:500}
-.topside h3{font-size:14px;font-weight:700;padding-left:calc(var(--rightpad) - 10px);margin-right:4px}
+.topside h3{font-size:15px;font-weight:700;padding-left:calc(var(--rightpad) - 10px);margin-right:4px}
 .topside .icon{color:var(--ink)}
 .inspector{grid-row:2;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.crumb{border-bottom:1px solid var(--thin);height:40px;padding:0 calc(var(--rightpad) - 6px) 0 var(--rightpad);font-size:13px;gap:6px;flex-shrink:0}
+.crumb{border-bottom:1px solid var(--thin);height:40px;padding:0 calc(var(--rightpad) - 6px) 0 var(--rightpad);font-size:14px;gap:6px;flex-shrink:0}
 .crumb>.ic{width:13px;height:13px;color:var(--quiet)}
-.crumb .icon{color:var(--sub);width:26px;height:26px}
-.crumb .icon .ic{width:15px;height:15px}
+.crumb .icon{color:var(--sub);width:28px;height:28px}
+.crumb .icon .ic{width:16px;height:16px}
 .side-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .side-pane{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .side-pane[data-off]{display:none}
-.side-empty{display:none;padding:24px var(--rightpad);color:var(--sub);font-size:13px}
+.side-empty{display:none;padding:24px var(--rightpad);color:var(--sub);font-size:14px}
 .side-pane:not([data-off]):has(.n-list:is([hidden],[data-empty])) .side-empty{display:block}
 .n-scroll>.side-empty{display:block;padding:24px 0}
 .side-mini{display:none}
@@ -468,49 +469,53 @@ section.raw .tip.bad{margin:8px 0;padding:8px 11px;border-radius:8px;background:
 .n-scroll li.here{cursor:pointer}
 .n-scroll li:last-child{border-bottom:0}
 .n-scroll li.on{background:color-mix(in srgb,var(--sel) 55%,transparent);margin:0 calc(-1 * var(--rightpad));padding-inline:var(--rightpad)}
-.n-top{display:flex;align-items:center;gap:8px;margin-bottom:5px;min-height:22px}
-.n-at{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;border-radius:4px;padding:1px 4px;margin-left:-4px;color:var(--ink)}
+.n-top{display:flex;align-items:center;gap:8px;margin-bottom:5px;min-height:24px}
+.n-at{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:700;border-radius:4px;padding:1px 4px;margin-left:-4px;color:var(--ink)}
 .n-at::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--yellow);flex:none}
 .raw-side .n-at::before{background:var(--blue)}
 li.done .n-at::before{background:#fff;box-shadow:0 0 0 1px #0005}
 :root[data-theme=dark] li.done .n-at::before{background:#d4d4d4;box-shadow:none}
 .n-scroll li:hover .n-at{background:var(--sel)}
-.n-ver{font-size:12px;color:var(--sub)}
-.n-done{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--sub)}
-.n-done .ic{width:13px;height:13px}
+.n-ver{font-size:13px;color:var(--sub)}
+.n-done{display:inline-flex;align-items:center;gap:3px;font-size:13px;color:var(--sub)}
+.n-done .ic{width:14px;height:14px}
 .n-tools{display:inline-flex;align-items:center;gap:2px;opacity:0;transition:opacity .12s}
 .n-scroll li:hover .n-tools,.n-scroll li:focus-within .n-tools,.raw-side .n-tools{opacity:1}
-.n-tools button{width:24px;height:24px;padding:0;color:var(--sub);border-radius:5px}
-.n-tools button .ic{width:14px;height:14px}
+.n-tools button{width:26px;height:26px;padding:0;color:var(--sub);border-radius:5px}
+.n-tools button .ic{width:15px;height:15px}
 .n-tools button.bad:hover{color:var(--red)}
-.n-scroll li p{line-height:22px;white-space:pre-wrap;overflow-wrap:anywhere;text-wrap:pretty}
+.n-scroll li p{line-height:25px;white-space:pre-wrap;overflow-wrap:anywhere;text-wrap:pretty}
 .n-scroll li.done p{color:var(--sub)}
-.n-scroll li textarea{width:100%;padding:6px 8px;border:1px solid var(--stroke);border-radius:7px;background:var(--paper);line-height:22px;resize:vertical}
+.n-scroll li textarea{width:100%;padding:6px 8px;border:1px solid var(--stroke);border-radius:7px;background:var(--paper);line-height:25px;resize:vertical}
 .n-sketch{display:block;width:clamp(132px,11vw,190px);margin-top:11px;border-radius:6px;overflow:hidden;border:1px solid var(--thin);padding:0}
 .n-sketch img{width:100%;height:auto;display:block;object-fit:cover}
 .n-foot{padding:12px var(--rightpad) 16px;flex-shrink:0}
-.n-foot .btn{width:100%;height:36px;border:1px solid var(--line);font-size:13px;gap:8px;box-shadow:0 1px 2px #00000008}
-.n-flight{position:fixed;z-index:90;display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;background:var(--yellow);color:#432f00;font-size:12px;font-weight:700;pointer-events:none;translate:-50% -50%;box-shadow:0 4px 12px #0003}
+.n-foot .btn{width:100%;height:38px;border:1px solid var(--line);font-size:14px;gap:8px;box-shadow:0 1px 2px #00000008}
+.n-flight{position:fixed;z-index:90;display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;background:var(--yellow);color:#432f00;font-size:13px;font-weight:700;pointer-events:none;translate:-50% -50%;box-shadow:0 4px 12px #0003}
 .n-flight .ic{width:13px;height:13px}
 
 /* 对话（右栏第三页） */
 .topside:has([data-tab=chat]){gap:2px}
 .topside:has([data-tab=chat]) button:not(.icon){padding:0 8px;gap:5px}
 @media(min-width:960px) and (max-width:1510px){.topside:has([data-tab=chat]) button:not(.icon)>.ic{display:none}}
+/* 英文比中文长：先收起图标，再窄一点两边各少 2px，不然整页会被撑宽 */
+@media(min-width:960px) and (max-width:1670px){:root[lang=en] .topside:has([data-tab=chat]) button:not(.icon)>.ic{display:none}}
+@media(min-width:960px) and (max-width:1510px){:root[lang=en] .topside:has([data-tab=chat]) button:not(.icon){padding:0 6px;gap:4px}}
+@media(max-width:480px){:root[lang=en] .topside:has([data-tab=chat]) button:not(.icon)>.ic{display:none}}
 .tab-dot{width:7px;height:7px;border-radius:50%;background:var(--blue);flex:none}
 .side-col[data-tab=chat]>.crumb{display:none!important}
 .chat{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .ch-main{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .ch-log{display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto}
 .ch-rows{flex:1 0 auto;display:flex;flex-direction:column;gap:4px;padding:14px 14px 6px;overflow:clip}
-.ch-t{align-self:center;font-size:12px;color:var(--quiet);margin:2px 0 8px}
+.ch-t{align-self:center;font-size:13px;color:var(--quiet);margin:2px 0 8px}
 .ch-rows>*+.ch-t{margin-top:14px}
-.bb,.ch-source,.ch-box textarea{font-size:14px;line-height:22px}
+.bb,.ch-source,.ch-box textarea{font-size:16px;line-height:25px}
 .ch-source,.ch-box textarea{font-variant-numeric:normal}
 .bb{max-width:86%;border-radius:17px;padding:8px 13px;min-width:0}
 .bb .tx{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:7;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
 .bb .tx.open{display:block}
-.bb .tx-more{display:flex;width:calc(100% + 12px);margin:3px -6px -4px;height:22px;gap:4px;font-size:12px;color:inherit;opacity:.66}
+.bb .tx-more{display:flex;width:calc(100% + 12px);margin:3px -6px -4px;height:24px;gap:4px;font-size:13px;color:inherit;opacity:.66}
 .bb .tx-more[hidden]{display:none}
 .bb .tx-more:hover:enabled{background:none;opacity:1}
 .bb .tx-more .ic{width:14px;height:14px}
@@ -542,22 +547,22 @@ li.done .n-at::before{background:#fff;box-shadow:0 0 0 1px #0005}
 .ch-full img{width:100%;height:100%;object-fit:contain}
 .me ::selection{background:#7fb4f066}
 .me ol{list-style:none;margin:5px 0 1px;padding:0;display:grid;gap:2px}
-.me li{display:flex;gap:8px;font-size:13px;min-width:0}
+.me li{display:flex;gap:8px;font-size:14px;min-width:0}
 .me li b{display:inline-flex;align-items:center;gap:6px;flex:none;min-width:42px}
 .me li b::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--yellow)}
 .me li b.blue::before{background:var(--blue)}
 .me li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ch-lost{height:24px;padding:0 6px;margin:2px -2px 0 0;font-size:12px;color:var(--red)}
+.ch-lost{height:24px;padding:0 6px;margin:2px -2px 0 0;font-size:13px;color:var(--red)}
 .ai{display:flex;align-items:flex-end;gap:7px;align-self:stretch}
 .ai>img,.ch-bot{width:22px;height:22px;padding:4px;border-radius:50%;background:var(--wash);flex:none}
 .ch-bot .ic{width:14px;height:14px}
 .ai .bb{background:var(--sel);border-bottom-left-radius:5px;max-width:82%}
 .ch-me+.ai,.ai+.ch-me,.ch-me+.ch-me{margin-top:8px}
 .ai:has(+.ai)>:is(img,.ch-bot){visibility:hidden}
-.ch-wait{display:flex;align-items:center;gap:4px;min-height:38px}
+.ch-wait{display:flex;align-items:center;gap:4px;min-height:40px}
 .ch-wait i{width:6px;height:6px;border-radius:50%;background:var(--sub);animation:ch-dot 1.35s ease-in-out infinite}
 .ch-wait i:nth-child(2){animation-delay:.18s}.ch-wait i:nth-child(3){animation-delay:.36s}
-.ch-wait span{margin-left:6px;font-size:13px;color:var(--sub)}
+.ch-wait span{margin-left:6px;font-size:14px;color:var(--sub)}
 .ch-wait span:empty{display:none}
 @keyframes ch-dot{0%,70%,100%{opacity:.35}30%{opacity:1}}
 .ai .vid{padding:4px;width:196px;max-width:none;display:block;text-align:left;white-space:normal;margin-top:4px}
@@ -566,13 +571,13 @@ li.done .n-at::before{background:#fff;box-shadow:0 0 0 1px #0005}
 .vid img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .vid u i{position:absolute;inset:0;margin:auto;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#000a;color:#fff}
 .vid u i .ic{width:14px;height:14px}
-.vid p{display:flex;justify-content:space-between;padding:5px 9px 4px;font-size:13px;line-height:18px;user-select:none}
-.vid p small{color:var(--sub);line-height:18px}
+.vid p{display:flex;justify-content:space-between;padding:5px 9px 4px;font-size:14px;line-height:20px;user-select:none}
+.vid p small{color:var(--sub);line-height:20px}
 .ch-note{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .ch-note .btn{background:var(--paper);margin-right:-5px}
 .ch-note:has(.btn+.btn)>span{flex-basis:100%}
-.ch-end{align-self:center;padding:10px 0 4px;font-size:12px}
-.ch-swap{align-self:center;display:flex;align-items:center;gap:5px;max-width:100%;margin:6px 0;font-size:13px;line-height:18px;color:var(--sub)}
+.ch-end{align-self:center;padding:10px 0 4px;font-size:13px}
+.ch-swap{align-self:center;display:flex;align-items:center;gap:5px;max-width:100%;margin:6px 0;font-size:14px;line-height:20px;color:var(--sub)}
 .ch-swap b{font-weight:500;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ch-swap :is(img,.ch-bot,.ic){width:14px;height:14px;flex:none}
 .ch-swap .ch-bot{padding:0;background:none}
@@ -583,7 +588,7 @@ li.done .n-at::before{background:#fff;box-shadow:0 0 0 1px #0005}
 .ch-copy:hover:enabled{background:none;color:var(--ink)}
 :is(.bb:hover>.ch-copy,.ch-copy:focus-visible,.ch-copy[data-copied="1"],.ch-copy[data-copied="re"]){opacity:1;pointer-events:auto}
 .ch-down{position:absolute;bottom:4px;left:50%;translate:-50% 0;width:30px;height:30px;padding:0;border-radius:50%;background:var(--paper);border:1px solid var(--line);box-shadow:0 2px 8px #0002}
-.ch-stage{position:absolute;inset:0 0 49px;z-index:2;overflow:clip;pointer-events:none;user-select:none}
+.ch-stage{position:absolute;inset:0 0 51px;z-index:2;overflow:clip;pointer-events:none;user-select:none}
 .ch-stage *{pointer-events:none;user-select:none}
 .ch-stage>*{position:absolute;max-width:none;margin:0}
 .ch-stage .ch-wait{max-width:none}
@@ -602,32 +607,33 @@ li.done .n-at::before{background:#fff;box-shadow:0 0 0 1px #0005}
 @media(prefers-reduced-motion:reduce){.ch-wait i{animation:none}}
 .ch-box{position:relative;margin:8px 14px 14px;border:1px solid var(--stroke);border-radius:12px;padding:10px 8px 8px 12px;box-shadow:0 1px 2px #00000008;cursor:text;flex-shrink:0}
 .ch-box:focus-within{border-color:var(--quiet)}
-.ch-box textarea{display:block;width:100%;min-height:22px;max-height:min(176px,30vh);field-sizing:content;resize:none;overflow:auto;padding-right:4px}
+.ch-box textarea{display:block;width:100%;min-height:25px;max-height:min(200px,30vh);field-sizing:content;resize:none;overflow:auto;padding-right:4px}
 .ch-box textarea:focus-visible{outline:none}
 .ch-box textarea::placeholder{color:var(--quiet)}
-.ch-box .row{margin-top:8px;gap:4px;min-height:28px}
+.ch-box .row{margin-top:8px;gap:4px;min-height:30px}
 .ch-box .mdl,.ch-models{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;font-variant-numeric:normal}
-.ch-box .mdl{margin-left:-6px;height:28px;padding:0 6px;font-size:13px;font-weight:500;gap:6px;min-width:0;flex-shrink:1}
+.ch-box .mdl{margin-left:-6px;height:30px;padding:0 6px;font-size:14px;font-weight:500;gap:6px;min-width:0;flex-shrink:1}
 .mdl span{flex:none;max-width:150px;overflow:hidden;text-overflow:ellipsis}
 .mdl i{flex:0 99 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal;font-weight:500;color:var(--sub)}
+@media(max-width:420px){.ch-box .mdl i{display:none}}
 .ch-box .mdl:disabled{opacity:1}.mdl:disabled>.ic:last-child{display:none}
-.mdl img{width:15px;height:15px}.mdl svg{width:14px;height:14px;color:var(--quiet)}
-.mdl .ch-zap{width:12px;height:12px;margin:0 -3px 0 -1px;fill:#10a37f}
-.mdl .ch-bot{width:15px;height:15px;padding:0;background:none}
-.ch-crew{position:relative;gap:4px;height:28px;padding:0 6px;font-size:13px}
+.mdl img{width:16px;height:16px}.mdl svg{width:15px;height:15px;color:var(--quiet)}
+.mdl .ch-zap{width:13px;height:13px;margin:0 -3px 0 -1px;fill:#10a37f}
+.mdl .ch-bot{width:16px;height:16px;padding:0;background:none}
+.ch-crew{position:relative;gap:4px;height:30px;padding:0 6px;font-size:14px}
 .ch-crew[data-live]::after{content:"";position:absolute;left:18px;top:3px;width:7px;height:7px;background:var(--blue);border-radius:50%}
 .ch-crew[aria-expanded=true]{background:var(--sel)}
 .ch-crew-list{overflow:auto}
-.ch-task,.ctx-menu .ch-task{display:flex;width:100%;gap:9px;padding:0 10px;height:36px;text-align:left;font-size:14px}
+.ch-task,.ctx-menu .ch-task{display:flex;width:100%;gap:9px;padding:0 10px;height:38px;text-align:left;font-size:15px}
 .ch-task img,.ch-path img{width:14px;height:14px;flex:none}
 .ch-task .grow,.ch-path>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ch-task-state{display:flex;align-items:center;gap:6px;color:var(--sub);font-size:13px;flex:none}
+.ch-task-state{display:flex;align-items:center;gap:6px;color:var(--sub);font-size:14px;flex:none}
 .ch-task-state[data-since]::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--blue)}
 .ch-task-state .ic{width:14px;height:14px}
 .ai .ch-cuts{width:100%;padding:3px;margin-top:4px}
 .ch-cuts .ch-task:hover{background:var(--paper);border-radius:14px}
-.ch-step{display:flex;gap:8px;color:var(--sub);font-size:13px;padding:2px 0 2px 32px;overflow-wrap:anywhere}
-.ch-step .ic{width:14px;height:14px;flex:none;margin-top:3px}
+.ch-step{display:flex;gap:8px;color:var(--sub);font-size:14px;padding:2px 0 2px 32px;overflow-wrap:anywhere}
+.ch-step .ic{width:14px;height:14px;flex:none;margin-top:4px}
 .ch-step>span{min-width:0}
 .ch-seg:not([data-long]){white-space:nowrap}
 .ch-step+.ch-me,.ai+.ch-step,.ch-step+.ai,.ch-me+.ch-step{margin-top:8px}
@@ -640,10 +646,10 @@ main.shell .topside.row:has(.ch-path)>:not(.ch-path,.side-toggle,.grow){display:
 .ch-box .row:has(.ch-crew:not([hidden])){gap:3px}
 .ch-box:has(.ch-crew:not([hidden])) .mdl{gap:4px;padding-right:3px}
 .ch-box:has(.ch-crew:not([hidden])) .mdl span{max-width:100px}
-.ch-go{width:28px;height:28px;border-radius:50%;background:var(--button);color:var(--on);padding:0}
+.ch-go{width:30px;height:30px;border-radius:50%;background:var(--button);color:var(--on);padding:0}
 .ch-go:hover:enabled{background:var(--button);opacity:.84}
-.ch-go svg{width:15px;height:15px}
-.ch-stop{width:28px;height:28px;border-radius:50%;background:var(--sel);padding:0}
+.ch-go svg{width:16px;height:16px}
+.ch-stop{width:30px;height:30px;border-radius:50%;background:var(--sel);padding:0}
 .ch-stop:hover:enabled{background:var(--line)}
 .ch-stop::before{content:"";width:10px;height:10px;border-radius:2px;background:currentColor}
 .ctx-menu.ch-models{width:min(300px,calc(100vw - 16px));padding:0;border-radius:12px;overflow:hidden}
@@ -654,8 +660,8 @@ main.shell .topside.row:has(.ch-path)>:not(.ch-path,.side-toggle,.grow){display:
 :root[data-theme=dark] .ch-ef[data-agent=claude]{--t:#e58f70}
 :root[data-theme=dark] .ch-ef[data-agent=codex]{--t:#3cc7a3}
 .ch-lv{position:relative;margin-bottom:11px}
-.ch-lv b{display:block;font-size:17px;line-height:22px;font-weight:700;color:var(--t)}
-.ch-models .ch-who{display:inline-block;width:auto;max-width:calc(100% - 60px);height:17px;padding:0;font-size:13px;font-weight:500;line-height:17px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;vertical-align:top}
+.ch-lv b{display:block;font-size:19px;line-height:24px;font-weight:700;color:var(--t)}
+.ch-models .ch-who{display:inline-block;width:auto;max-width:calc(100% - 60px);height:19px;padding:0;font-size:14px;font-weight:500;line-height:19px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;vertical-align:top}
 .ch-models .ch-who:hover{background:none}
 .ch-models .ch-back{position:absolute;left:-7px;top:5px;width:30px;height:30px;padding:0;justify-content:center;border-radius:8px}
 .ch-models .ch-back .ic{width:20px;height:20px;color:var(--ink)}
@@ -671,7 +677,7 @@ main.shell .topside.row:has(.ch-path)>:not(.ch-path,.side-toggle,.grow){display:
 .ch-sl s{top:-2px;left:calc((100% - 32px)*var(--p));width:32px;height:32px;border-radius:50%;background:#fff;box-shadow:0 1px 5px #0003,0 0 0 .5px #0000001a;transition:left .16s cubic-bezier(.2,.8,.3,1)}
 .ch-sl[data-drag] :is(u,s){transition:none}
 .ch-sl:focus-visible{outline:2px solid var(--quiet);outline-offset:3px}
-.ch-mp{display:flex;height:min(318px,calc(var(--room) - 2px))}
+.ch-mp{display:flex;height:min(343px,calc(var(--room) - 2px))}
 .ch-rail{width:44px;flex:none;display:flex;flex-direction:column;gap:4px;padding:8px 0;border-right:1px solid var(--thin)}
 .ch-models .ch-rail button{position:relative;height:34px;padding:0;justify-content:center;background:none}
 .ch-rail :is(img,.ch-bot){width:18px;height:18px;padding:0;background:none;opacity:.42}
@@ -679,7 +685,7 @@ main.shell .topside.row:has(.ch-path)>:not(.ch-path,.side-toggle,.grow){display:
 .ch-rail [aria-selected=true] :is(img,.ch-bot){opacity:1}
 .ch-rail [aria-selected=true]::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:0 2px 2px 0;background:var(--ink)}
 .ch-ls{position:relative;flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;padding:0 5px 5px}
-.ch-hd{padding:9px 5px 3px;font-size:12px;line-height:20px;color:var(--quiet)}
+.ch-hd{padding:9px 5px 3px;font-size:13px;line-height:20px;color:var(--quiet)}
 .ch-models .ch-ls button{padding:0 9px;font-weight:500}
 .ch-ls span{flex:1;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .ch-models .ch-ls .ic{width:14px;height:14px;color:var(--ink)}
@@ -687,12 +693,12 @@ main.shell .topside.row:has(.ch-path)>:not(.ch-path,.side-toggle,.grow){display:
 .ch-models .ch-ls:has([data-at]) button:not([data-at]){background:none}
 .ch-models button:focus-visible{outline-offset:-2px}
 .lk{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:0 18px 20px;overflow:auto}
-.lk h3{font-size:16px;text-align:center;margin:0 0 8px}
+.lk h3{font-size:19px;text-align:center;margin:0 0 8px}
 .lk-in{display:grid;gap:8px;padding:10px 4px 6px}
 .lk-r{min-height:62px;display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:2px 10px;padding:11px 12px;border:1px solid var(--stroke);border-radius:12px;flex-shrink:0}
 .lk-r img{width:32px;height:32px;padding:7px;border-radius:9px;background:var(--wash)}
-.lk-r b{font-size:14px;display:block;line-height:19px}
-.lk-r small{font-size:12px;color:var(--sub);line-height:16px;display:block}
+.lk-r b{font-size:15px;display:block;line-height:19px}
+.lk-r small{font-size:13px;color:var(--sub);line-height:18px;display:block}
 .lk-r .btn{height:30px;padding:0 13px}
 .ctx-menu button:disabled:hover{background:none}
 @media(min-width:960px){body:has(.side-pane[data-pane=chat]:not([data-off]) .ch-box:not([hidden])) .app-copy{bottom:118px}}
@@ -701,28 +707,28 @@ main.shell .topside.row:has(.ch-path)>:not(.ch-path,.side-toggle,.grow){display:
 .side-pane[data-pane=changes]{overflow:auto;padding:0 var(--rightpad) 20px}
 .wc{display:block;min-width:0;overflow-wrap:anywhere}
 .wc-card{background:var(--wash);border-radius:8px;margin:18px 0 20px;padding:12px 13px}
-.wc-label{width:100%;justify-content:flex-start;padding:0;margin-bottom:8px;gap:6px;font-size:14px;font-weight:700;color:var(--ink)}
+.wc-label{width:100%;justify-content:flex-start;padding:0;margin-bottom:8px;gap:6px;font-size:15px;font-weight:700;color:var(--ink)}
 .wc-label:hover{background:none}
 .wc-label .ic{width:14px;height:14px;color:var(--sub);transition:transform .14s}
 .wc-card.expanded .wc-label .ic{transform:rotate(180deg)}
-.wc-prompt{font-size:14px;line-height:22px;color:var(--ink);white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;cursor:pointer}
+.wc-prompt{font-size:16px;line-height:25px;color:var(--ink);white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;cursor:pointer}
 .wc-card.expanded .wc-prompt{display:block;max-height:42vh;overflow:auto;cursor:text}
 .wc-prompt p+p{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
-.wc-meta{display:flex;align-items:center;gap:7px;margin-top:16px;font-size:13px;color:var(--sub)}
+.wc-meta{display:flex;align-items:center;gap:7px;margin-top:16px;font-size:14px;color:var(--sub)}
 .wc-logo{width:16px;height:16px;object-fit:contain;flex:none}
 .wc-ver{margin:10px 0 6px}
-.wc-ver h2{font-size:18px;line-height:26px;font-weight:700;margin-bottom:6px}
-.wc-ver p{font-size:14px;line-height:22px;color:var(--ink);white-space:pre-wrap}
+.wc-ver h2{font-size:19px;line-height:28px;font-weight:700;margin-bottom:6px}
+.wc-ver p{font-size:16px;line-height:25px;color:var(--ink);white-space:pre-wrap}
 .wc-tl{position:relative;margin:16px 0 0 5px}
 .wc-node{position:relative;padding:0 0 20px 22px;cursor:pointer}
 .wc-node:not(:last-child)::before{content:"";position:absolute;top:11px;left:0;width:1px;height:100%;background:var(--line)}
 .wc-node::after{content:"";position:absolute;top:6px;left:-4px;width:7px;height:7px;border-radius:50%;border:1.5px solid var(--quiet);background:var(--paper);box-shadow:0 0 0 3px var(--paper)}
 .wc-node.active::after{background:var(--ink);border-color:var(--ink)}
-.wc-pill{display:inline-flex;font-size:13px;font-weight:500;color:var(--sub);padding:1px 6px;margin:0 0 4px -6px;border-radius:5px}
+.wc-pill{display:inline-flex;font-size:14px;font-weight:500;color:var(--sub);padding:1px 6px;margin:0 0 4px -6px;border-radius:5px}
 .wc-node:hover .wc-pill,.wc-node.active .wc-pill{background:var(--sel);color:var(--ink)}
-.wc-node p{line-height:22px;text-wrap:pretty}
+.wc-node p{line-height:25px;text-wrap:pretty}
 .wc-whole{margin-top:14px;display:grid;gap:8px}
-.wc-whole-item{padding:9px 11px;border-radius:8px;background:var(--wash);font-size:14px;line-height:22px}
+.wc-whole-item{padding:9px 11px;border-radius:8px;background:var(--wash);font-size:16px;line-height:25px}
 .wc-whole-item small{display:block;margin-bottom:3px;font-weight:500}
 
 /* 视频库 */
@@ -746,34 +752,34 @@ main.shell.overview .bar{grid-column:1/3;--bar-pad:max(calc(116px / var(--zoom,1
 .project .shot:not(:has(img)),.unit-row .ch-pic:not(:has(img)){border:1px dashed var(--stroke)}
 .project .shot .ic{width:16px;height:16px}
 .project b,.unit-row b,.agent-line span,.retitle b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.project b{margin-top:6px;font-size:13px;line-height:20px;font-weight:500}
+.project b{margin-top:6px;font-size:15px;line-height:22px;font-weight:500}
 .project small{display:block;overflow:hidden;text-overflow:ellipsis}
-.library-foot,.library-batch{flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px;height:30px;font-size:13px;color:var(--sub)}
+.library-foot,.library-batch{flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px;height:32px;font-size:14px;color:var(--sub)}
 .library-foot{margin:7px 9px 13px}
 .library-batch{margin:0 9px 7px}
 :is(.library-foot,.library-batch) .ic{width:14px;height:14px}
 .library-batch[aria-pressed=true],.library-batch[aria-pressed=true]:hover{background:var(--sel);color:var(--ink)}
 .overview .content{grid-area:2/2;padding:0 calc(var(--pad) - 10px) 30px;container-type:inline-size}
 .lib-title{display:flex;align-items:center;gap:5px;padding:8px 10px 0;min-height:50px}
-.lib-title .retitle,.lib-title .retitle-in{min-width:0;flex-shrink:1;font-size:20px;line-height:26px;font-weight:700;padding:0 4px;margin-left:-4px}
+.lib-title .retitle,.lib-title .retitle-in{min-width:0;flex-shrink:1;font-size:22px;line-height:30px;font-weight:700;padding:0 4px;margin-left:-4px}
 .lib-title .retitle b{font-weight:inherit}
 .lib-title .retitle-in{flex:1;border:1px solid var(--stroke);border-radius:6px;resize:none}
-.lib-title small{margin-left:1px;flex:none;font-size:13px;line-height:20px}
+.lib-title small{margin-left:1px;flex:none;font-size:14px;line-height:20px}
 .unit-row{scroll-margin-bottom:50px;width:100%;display:flex;gap:clamp(10px,1.85cqw,22px);padding:11px 10px;text-align:left;position:relative}
 .unit-row+.unit-row::before{content:"";position:absolute;inset:0 0 auto;height:1px;background:var(--thin)}
 .unit-row+.unit-row{padding-top:12px}
 .unit-row .ch-pic{width:clamp(80px,14.75cqw,174px)}
-.unit-row b{font-size:14px;font-weight:700}
-.agent-line{display:flex;align-items:center;gap:8px;font-size:13px;line-height:20px;color:var(--sub);margin-top:5px}
-.agent-line img,.agent-line .ic{width:13px;height:13px;flex:none}
-.unit-state{font-size:13px;color:var(--sub);display:flex;align-items:center;gap:7px;flex:none}
+.unit-row b{font-size:16px;line-height:24px;font-weight:700}
+.agent-line{display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px;color:var(--sub);margin-top:5px}
+.agent-line img,.agent-line .ic{width:14px;height:14px;flex:none}
+.unit-state{font-size:14px;color:var(--sub);display:flex;align-items:center;gap:7px;flex:none}
 .unit-state.unseen{color:var(--ink)}
 .cutting::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--blue)}
 .project .cutting::before{margin:0 6px 1px 0}
 .overview .add-unit{margin:10px 0 0 6px;color:var(--sub);gap:8px}
 .overview:has(.dock) .content{padding-bottom:90px}
 .overview .dock{position:absolute;grid-area:2/2/3/3;width:max-content;max-width:calc(100% - 20px);flex-wrap:wrap;justify-content:center}
-.overview .dock strong{white-space:nowrap;font-size:12px;line-height:16px;font-weight:500}
+.overview .dock strong{white-space:nowrap;font-size:13px;line-height:18px;font-weight:500}
 .overview .dock .choice{gap:2px}
 .overview .dock .choice button{padding:0 8px}
 @container (max-width:510px){
@@ -800,7 +806,7 @@ main.shell.overview .bar{grid-column:1/3;--bar-pad:max(calc(116px / var(--zoom,1
   .overview .bar .home{width:25px;overflow:hidden;padding:0;gap:0}
 }
 .poster{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--wash);color:var(--sub)}
-.poster strong{font-size:20px;font-weight:700;color:var(--ink)}
+.poster strong{font-size:19px;line-height:28px;font-weight:700;color:var(--ink)}
 .poster .ic{width:26px;height:26px;color:var(--quiet)}
 .project.pick-card .pick-box{position:absolute;left:12px;top:12px;z-index:2;width:21px;height:21px;border-radius:6px;background:#fffd;border:1px solid #0004;display:grid;place-items:center;pointer-events:none}
 .project.pick-card:has([aria-pressed=true]) .pick-box{background:#191919;color:#fff;border-color:#fff}
@@ -828,31 +834,31 @@ dialog#dlg:has(.sheet-handoff){width:496px}
 dialog#dlg:has(.sheet-settings){width:474px}
 dialog#dlg:has([data-chat-models]){width:640px}
 dialog#dlg form{display:flex;flex-direction:column;max-height:92vh;padding:22px 24px 20px}
-dialog#dlg h2{font-size:18px;line-height:26px;font-weight:700;margin-bottom:18px;flex:none}
+dialog#dlg h2{font-size:19px;line-height:28px;font-weight:700;margin-bottom:18px;flex:none}
 dialog#dlg .dlg-body{flex:1;min-height:0;overflow:auto}
-dialog#dlg label{display:block;font-size:13px;font-weight:500}
+dialog#dlg label{display:block;font-size:14px;font-weight:500}
 dialog#dlg input[type=text],dialog#dlg textarea{
   display:block;margin-top:7px;width:100%;border-radius:9px;padding:8px 11px;
-  border:1px solid var(--stroke);background:var(--paper);font-size:14px;font-weight:500;line-height:22px;
+  border:1px solid var(--stroke);background:var(--paper);font-size:16px;font-weight:500;line-height:22px;
 }
-dialog#dlg input[type=text]{height:37px}
+dialog#dlg input[type=text]{height:40px}
 dialog#dlg textarea{height:107px;resize:vertical}
 dialog#dlg input[type=text]:focus,dialog#dlg textarea:focus{border-color:var(--quiet);outline:none}
-dialog#dlg .hint{display:block;margin-top:8px;font-size:13px;color:var(--sub)}
-dialog#dlg .totals{display:flex;align-items:center;gap:5px;margin-top:12px;font-size:13px;color:var(--sub)}
+dialog#dlg .hint{display:block;margin-top:8px;font-size:14px;color:var(--sub)}
+dialog#dlg .totals{display:flex;align-items:center;gap:5px;margin-top:12px;font-size:14px;color:var(--sub)}
 dialog#dlg .totals .vr{height:12px;margin:0 4px}
 dialog#dlg .actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;margin-top:20px;flex:none}
-dialog#dlg .actions button{padding:0 16px;min-width:71px;height:32px;font-size:14px}
+dialog#dlg .actions button{padding:0 16px;min-width:71px;height:34px;font-size:14px}
 
 /* 设置弹窗 */
 .sheet-settings h2{margin-bottom:12px}
 .pref{padding:15px 0;border-bottom:1px solid var(--line)}
 .pref:first-of-type{padding-top:4px}
 .pref:last-of-type{border-bottom:0;padding-bottom:6px}
-.pref h3{font-weight:700;font-size:14px}
+.pref h3{font-weight:700;font-size:15px}
 .pref .choice{gap:3px}
-.pref .choice button{height:30px;padding-inline:11px}
-.pref .choice .ic{width:15px;height:15px}
+.pref .choice button{height:32px;padding-inline:11px}
+.pref .choice .ic{width:16px;height:16px}
 .ch-shop{display:grid;grid-template-columns:212px minmax(0,1fr);height:min(270px,60dvh);margin-top:11px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .ch-whos,.ch-tgs{min-width:0;overflow:auto;padding:7px}
 .ch-whos{display:flex;flex-direction:column;gap:3px;border-right:1px solid var(--line)}
@@ -861,10 +867,10 @@ dialog#dlg .actions button{padding:0 16px;min-width:71px;height:32px;font-size:1
 .ch-whos :is(img,.ch-bot){flex:none;width:18px;height:18px;padding:0;background:none}
 .ch-whos button>span:last-child{flex:1;min-width:0}
 .ch-brand,.ch-tg span{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0}
-.ch-brand b{font-size:14px;line-height:20px}
+.ch-brand b{font-size:15px;line-height:20px}
 .ch-plan{display:flex;align-items:center;gap:7px;margin-top:2px}
 .ch-plan::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--green)}
-.ch-tg{--track:#d9d9d9;display:flex;justify-content:space-between;gap:10px;width:100%;min-height:34px;padding:4px 9px;font-size:13px;text-align:left}
+.ch-tg{--track:#d9d9d9;display:flex;justify-content:space-between;gap:10px;width:100%;min-height:36px;padding:4px 9px;font-size:14px;text-align:left}
 :root[data-theme=dark] .ch-tg{--track:#4a4a4a}
 .ch-tg:is(:disabled,:active:enabled){opacity:1}
 .ch-shop button:focus-visible{outline-offset:-2px}
@@ -886,16 +892,16 @@ dialog#dlg .actions button{padding:0 16px;min-width:71px;height:32px;font-size:1
 .folderline small{display:block;margin-top:2px}
 .folderline small[data-low]{color:var(--orange)}
 .app-tools{margin-top:6px}
-.s-trow{display:grid;grid-template-columns:22px auto minmax(0,1fr) auto;align-items:center;gap:4px 10px;min-height:38px;padding:4px 0}
-.s-tname{font-size:14px}
-.s-tmid{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;font-size:13px;color:var(--sub)}
+.s-trow{display:grid;grid-template-columns:22px auto minmax(0,1fr) auto;align-items:center;gap:4px 10px;min-height:40px;padding:4px 0}
+.s-tname{font-size:15px}
+.s-tmid{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;font-size:14px;color:var(--sub)}
 .s-tmid.blue{color:var(--blue)}.s-tmid.green{color:var(--green)}.s-tmid.orange{color:var(--orange)}.s-tmid.bad{color:var(--red)}
 .s-tact{display:inline-flex;align-items:center;gap:4px}
 .ob-bar{grid-column:1/-1;height:3px;border-radius:99px;background:var(--line);overflow:hidden}
 .ob-bar i{display:block;height:100%;background:var(--blue);transform-origin:0 50%;transition:transform .16s linear}
 .ob-bar.indet i{width:35%;animation:ob-slide 1.1s ease-in-out infinite}
 @keyframes ob-slide{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}
-.ob-detail{grid-column:1/-1;max-height:110px;font-size:12px}
+.ob-detail{grid-column:1/-1;max-height:110px;font-size:13px}
 .ob-status{width:16px;height:16px;display:inline-flex;flex:none}
 .ob-status svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ob-status .st-layer{display:none}
@@ -908,7 +914,7 @@ dialog#dlg .actions button{padding:0 16px;min-width:71px;height:32px;font-size:1
   dialog#dlg form{padding:16px 20px 14px}
   dialog#dlg h2{margin-bottom:10px}
   .pref{padding:10px 0}
-  .s-trow{min-height:33px;padding:2px 0}
+  .s-trow{padding:2px 0}
   dialog#dlg .actions{margin-top:12px}
 }
 
@@ -923,17 +929,17 @@ dialog#dlg .actions button{padding:0 16px;min-width:71px;height:32px;font-size:1
 .menu{width:321px;max-height:calc(100vh - 54px);overflow:auto}
 .menu a{padding:8px 10px 8px 8px;gap:12px;display:flex;justify-content:flex-start;border-radius:8px;width:100%}
 .menu a[aria-current=page]{background:var(--sel)}
-.menu a b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;font-size:14px}
+.menu a b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;font-size:15px}
 .menu a small{display:block;margin-top:2px;color:var(--sub)}
 .menu .shot{width:64px;border-radius:5px}
 .menu .poster strong{display:none}
 .menu .poster .ic{width:16px;height:16px}
 .menu .check-ic{width:16px;height:16px;flex:none;color:var(--ink)}
 .menu hr{border:none;border-top:1px solid var(--thin);margin:5px 6px}
-.menu a.all{padding:9px 10px;font-size:13px;gap:9px;color:var(--ink)}
+.menu a.all{padding:9px 10px;font-size:14px;gap:9px;color:var(--ink)}
 .ctx-menu{min-width:152px;border-radius:11px;padding:5px}
-.ctx-menu button{display:flex;width:100%;justify-content:flex-start;height:31px;padding:0 10px;font-size:13px;gap:8px;border-radius:7px}
-.ctx-menu button .ic{width:15px;height:15px;color:var(--sub)}
+.ctx-menu button{display:flex;width:100%;justify-content:flex-start;height:34px;padding:0 10px;font-size:14px;gap:8px;border-radius:7px}
+.ctx-menu button .ic{width:16px;height:16px;color:var(--sub)}
 .ctx-menu button.bad{color:var(--red)}
 .ctx-menu button.bad .ic{color:var(--red)}
 
@@ -941,11 +947,11 @@ dialog#dlg .actions button{padding:0 16px;min-width:71px;height:32px;font-size:1
 #toast{
   margin:0;position:fixed;left:50%;bottom:22px;translate:-50% 0;inset:auto auto 22px 50%;
   border:1px solid #0002;border-radius:10px;padding:9px 14px;background:#1c1c1c;color:#fff;
-  box-shadow:0 8px 26px #0003;font-size:14px;max-width:min(480px,92vw);overflow:hidden;
+  box-shadow:0 8px 26px #0003;font-size:16px;max-width:min(480px,92vw);overflow:hidden;
 }
 :root[data-theme=dark] #toast{background:#2d2d2d;border-color:#ffffff24}
 #toast .t-row{display:flex;align-items:center;gap:10px}
-#toast button{color:var(--yellow);font-weight:500;padding:1px 6px;height:24px}
+#toast button{color:var(--yellow);font-weight:500;padding:1px 6px;height:26px}
 #toast button:hover{background:#ffffff1a}
 #toast .t-line{position:absolute;left:0;right:0;bottom:0;height:2px;background:#ffffff40;transform-origin:0 50%}
 body:has(.dock) #toast{bottom:86px}
@@ -982,7 +988,7 @@ body:has(.dock) #toast{bottom:86px}
 .steps{display:flex;gap:7px;margin-bottom:22px}
 .steps i{width:6px;height:6px;border-radius:50%;background:var(--stroke)}
 .steps i.cur,.steps i.done{background:var(--ink)}
-.welcome h1,.welcome h2{font-size:23px;line-height:32px;font-weight:700;text-align:center}
+.welcome h1,.welcome h2{font-size:24px;line-height:34px;font-weight:700;text-align:center}
 .welcome>.mark{width:94px;height:94px;object-fit:contain;margin-bottom:18px}
 .welcome>.mark+h2{margin-bottom:28px}
 .ob-cards{display:flex;gap:18px;margin:28px 0 30px;flex-wrap:wrap;justify-content:center}
@@ -1008,28 +1014,28 @@ body:has(.dock) #toast{bottom:86px}
 .ob-done-pill{fill:var(--green)}.ob-done-check{stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .ob-ring-error{stroke:var(--red);stroke-width:2.5}
 .ob-error-pill{fill:var(--red)}.ob-error-mark{fill:#fff}
-.t-name{font-size:17px;line-height:24px;font-weight:700}
-.t-status{font-size:13px;line-height:19px;color:var(--sub)}
+.t-name{font-size:19px;line-height:24px;font-weight:700}
+.t-status{font-size:14px;line-height:20px;color:var(--sub)}
 .t-status.blue{color:var(--blue)}.t-status.green{color:var(--green)}.t-status.bad{color:var(--red)}
 .t-foot{display:flex;align-items:center;gap:6px;margin-top:6px;min-height:26px}
 .ob-card-detail{width:min(460px,90vw);max-height:110px;margin:0 0 18px}
 .ob-cta{display:flex;flex-direction:column;align-items:center;gap:8px}
-.welcome .btn.primary{height:37px;min-width:140px;padding:0 18px;font-size:14px;border-radius:9px}
+.welcome .btn.primary{height:38px;min-width:140px;padding:0 18px;font-size:14px;border-radius:9px}
 .welcome .app-acts{display:flex;gap:10px;margin-top:24px}
-.welcome .app-acts .btn{height:36px;padding:0 18px;font-size:14px}
+.welcome .app-acts .btn{height:38px;padding:0 18px;font-size:14px}
 .welcome[data-drag-over=ok]{outline:2px dashed var(--blue);outline-offset:14px;border-radius:16px}
 .welcome[data-drag-over=no]{outline:2px dashed var(--red);outline-offset:14px;border-radius:16px}
-.app-err{min-height:20px;margin-top:10px;font-size:13px;color:var(--red);display:flex;align-items:center;gap:8px}
+.app-err{min-height:20px;margin-top:10px;font-size:14px;color:var(--red);display:flex;align-items:center;gap:8px}
 .app-err:empty{display:none}
 [data-app-settings]{position:relative}
 [data-app-settings][data-installing]::after{content:"";position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 2px var(--paper);animation:install-pulse 1.6s ease-in-out infinite}
 @keyframes install-pulse{50%{opacity:.35}}
 .app-drop-ring{position:fixed;inset:6px;z-index:70;border:2px solid var(--blue);border-radius:12px;pointer-events:none}
 .app-drop-ring[data-reject]{border-color:var(--stroke)}
-.app-drop-pill{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:71;display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:11px;background:#1c1c1c;color:#fff;font-size:14px;font-weight:500;box-shadow:0 8px 26px #0004;pointer-events:none;white-space:nowrap}
+.app-drop-pill{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:71;display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:11px;background:#1c1c1c;color:#fff;font-size:16px;font-weight:500;box-shadow:0 8px 26px #0004;pointer-events:none;white-space:nowrap}
 .app-drop-pill i{width:7px;height:7px;border-radius:50%;background:var(--blue)}
 .app-drop-pill[data-reject] i{background:var(--quiet)}
-.app-copy{position:fixed;right:20px;bottom:20px;z-index:50;width:min(280px,calc(100vw - 32px));padding:11px 13px;border-radius:12px;background:var(--paper);border:1px solid var(--line);box-shadow:0 8px 26px #0002;display:grid;gap:8px;font-size:13px}
+.app-copy{position:fixed;right:20px;bottom:20px;z-index:50;width:min(280px,calc(100vw - 32px));padding:11px 13px;border-radius:12px;background:var(--paper);border:1px solid var(--line);box-shadow:0 8px 26px #0002;display:grid;gap:8px;font-size:14px}
 body:has(#toast:popover-open) .app-copy{bottom:74px}
 @media(min-width:960px){body:has(.side-pane:not([data-off]) .n-foot:not([hidden])) .app-copy{bottom:76px}}
 .app-copy-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -1049,7 +1055,7 @@ body:has(#toast:popover-open) .app-copy{bottom:74px}
 }
 @media(min-height:1000px){
   .heading{height:48px}.files{row-gap:5px}.file .shot{width:64px}
-  .v2-list{gap:11px}.n-scroll li{padding:20px 0}.n-scroll li p,.wc-node p{font-size:15px;line-height:23px}
+  .v2-list{gap:11px}.n-scroll li{padding:20px 0}.n-scroll li :is(p,textarea),.wc-node p{font-size:17px;line-height:27px}
 }
 @media(max-width:959px){
   main.shell.desk-shell{
@@ -1064,11 +1070,12 @@ body:has(#toast:popover-open) .app-copy{bottom:74px}
   main.shell.desk-shell .version :is(.shot,small,.latest,.v-up){display:none}
   main.shell.desk-shell .versions .empty-ver{display:none}
   :root main.shell.desk-shell .versions .app-v2-miss{display:flex;align-items:center;padding:6px 0;gap:6px;text-align:center}
-  main.shell.desk-shell .versions .app-v2-miss :is(p,.btn){font-size:12px}
-  main.shell.desk-shell .versions .app-v2-miss .btn{padding:0 5px}
+  main.shell.desk-shell .versions .app-v2-miss :is(p,.btn){font-size:13px}
+  main.shell.desk-shell .versions .app-v2-miss .btn{height:auto;min-height:28px;padding:4px 3px;line-height:16px;white-space:normal}
   main.shell.desk-shell .version{padding:8px 4px;align-items:center}
   main.shell.desk-shell .version .row{justify-content:center;gap:3px}
-  main.shell.desk-shell .version strong{font-size:13px}
+  main.shell.desk-shell .version strong{font-size:14px}
+  :root[lang=en] main.shell.desk-shell .version strong{font-size:13px}
   main.shell.desk-shell .workspace{grid-column:2;grid-row:2;overflow:visible;min-height:auto}
   main.shell.desk-shell .topside{grid-column:2;grid-row:3;border-left:0;border-top:1px solid var(--line);height:42px;justify-content:flex-start;padding:0 var(--pad)}
   main.shell.desk-shell .topside>*:not(.side-toggle){display:inline-flex!important}
@@ -1102,7 +1109,7 @@ body:has(#toast:popover-open) .app-copy{bottom:74px}
   .ws-head{display:flex;align-items:center}
   .ws-head .ws-title{height:46px;align-items:center;flex:0 1 auto;max-width:42%;padding-right:0}
   .ws-head .chapters{flex:1 1 0;padding-left:4px}
-  .clip.ch{width:auto;max-width:136px;padding:4px 8px;flex-direction:row;align-items:center;gap:6px}
+  .clip.ch{width:auto;max-width:150px;padding:4px 8px;flex-direction:row;align-items:center;gap:6px}
   .clip.ch .ch-pic{width:34px;flex:none}
   .chapters .vr{height:22px}
   .p-row{min-height:36px;padding-bottom:6px}
@@ -1119,6 +1126,7 @@ body:has(#toast:popover-open) .app-copy{bottom:74px}
 <div id="toast" role="status" popover="manual"></div>
 <div id="ch-menu" class="ctx-menu" popover="auto" role="menu"></div>
 <div id="card-menu" class="ctx-menu" popover="auto" role="menu"></div>
+<script src="/words.js"></script>
 <script src="/raw.js"></script>
 <script src="/player.js"></script>
 <script src="/chat.js"></script>
@@ -1132,9 +1140,9 @@ function h(tag, attrs, ...kids) {
     if (v == null || v === false) continue
     if (k.startsWith('on')) e.addEventListener(k.slice(2), v)
     else if (k in e && typeof v !== 'string') e[k] = v
-    else e.setAttribute(k, v === true ? '' : v)
+    else { e.setAttribute(k, v === true ? '' : v); Words.tie(e, k, v) }
   }
-  e.append(...kids.flat(9).filter(x => x != null && x !== false))
+  e.append(...kids.flat(9).filter(x => x != null && x !== false).map(Words.node))
   return e
 }
 function ic(name) { // 手绘图标，图形在 icons.svg
@@ -1249,10 +1257,10 @@ function capMorph({ stage, cap, say, body }) {
 async function call(url, data) {
   let r
   try { r = await fetch(url, data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : undefined) }
-  catch { throw new Error(OFFLINE) }
+  catch { throw new Error(zh(OFFLINE)) }
   const j = await r.json().catch(() => ({}))
   if (r.status === 503 && appState && !url.startsWith('/api/app')) syncApp(false)
-  if (!r.ok) throw Object.assign(new Error(j.error || '出错了'), { code: r.status, data: j })
+  if (!r.ok) throw Object.assign(new Error(Words.said(j.error) || zh('出错了')), { code: r.status, data: j })
   return j
 }
 const OFFLINE = '连不上工作台服务'
@@ -1275,13 +1283,14 @@ const attempt = fn => async (...a) => { try { await fn(...a) } catch (e) { toast
 const src = p => '/media?path=' + encodeURIComponent(p)
 const thumb = (p, t, big) => '/thumb?path=' + encodeURIComponent(p) + (t ? '&t=' + Math.round(t) : '') + (big ? '&big=1' : '')
 const gb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB'
-const when = t => new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+const when = t => Words.date(t, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 const V = v => (v || '').toUpperCase()
 const vnum = v => Number(/\d+/.exec(v || '')?.[0] || 0)
 const out = u => ({ href: u, target: '_blank', rel: 'noreferrer' })
 const go = (...p) => '#/' + p.map(encodeURIComponent).join('/')
 const STATE = { done: ['剪好了', 'check'], uploaded: ['已上传', 'circle-check'], upload: ['待上传', 'upload'], editing: ['剪辑中', 'bot'], recorded: ['待剪', 'hourglass'], empty: ['待录', 'mic'] }
-const part = name => { const m = /^(\d+)[-_. ]\s*(.+)$/.exec(name); return m ? { no: m[1], name: m[2] } : { no: '', name } }
+const whole = name => name === '完整版' ? zh('完整版') : name // 文件夹还叫这个，只是写给人看的时候跟着语言走
+const part = name => { const m = /^(\d+)[-_. ]\s*(.+)$/.exec(name); return { no: m?.[1] || '', name: whole(m ? m[2] : name) } }
 const isFull = c => c.name.includes('完整版')
 const cut = c => ['done', 'upload', 'uploaded'].includes(c.state)
 const day = v => { const m = /(\d+)-(\d+)/.exec(v.date || ''); return m ? +m[1] * 100 + +m[2] : 0 }
@@ -1313,12 +1322,12 @@ function rememberDesk(hash = location.hash) {
 }
 const diskText = h('span.num')
 const disk = h('button.disk-pill', { type: 'button', hidden: true, 'data-disk-warn': true, onclick: () => openSettings() }, ic('triangle-alert'), diskText)
-const settingsBtn = h('button.icon', { type: 'button', 'data-app-settings': true, 'aria-label': '设置', title: '设置', onclick: () => openSettings() }, ic('settings'))
+const settingsBtn = h('button.icon', { type: 'button', 'data-app-settings': true, 'aria-label': zh('设置'), title: zh('设置'), onclick: () => openSettings() }, ic('settings'))
 // 每页都用这一个图，换页时不会空一下。这台电脑给不出访达图标，就换成线条的
 let finderIcon = h('img', { alt: '', draggable: 'false', onerror: () => { const line = ic('folder-open'); finderIcon.replaceWith(line); finderIcon = line } })
 finderIcon.src = '/logo/finder.png'
-const folderBtn = (open, attrs) => h('button.icon', { type: 'button', title: '打开文件夹', 'aria-label': '打开文件夹', ...attrs, onclick: attempt(open) }, finderIcon)
-const titleMenu = h('nav.menu', { id: 'menu', popover: 'auto', 'aria-label': '换视频' })
+const folderBtn = (open, attrs) => h('button.icon', { type: 'button', title: zh('打开文件夹'), 'aria-label': zh('打开文件夹'), ...attrs, onclick: attempt(open) }, finderIcon)
+const titleMenu = h('nav.menu', { id: 'menu', popover: 'auto', 'aria-label': zh('换视频') })
 document.body.append(titleMenu)
 titleMenu.addEventListener('toggle', e => {
   const btn = $('.ws-title .name')
@@ -1336,12 +1345,12 @@ function fillTitleMenu(d) {
     ...others.map(v => h('a', { href: v.mode === 'single' || v.id === d.id ? go(v.id) : libraryURL(v),
       'aria-current': v.id === d.id ? 'page' : null, onclick: () => { rememberVideo(v.id); titleMenu.hidePopover() } },
       shot(v),
-      h('span.grow', { style: 'min-width:0' }, h('b', null, v.title), h('small.num', null, v.finished ? '已完成' : v.mode === 'single' ? STATE[v.chapters[0].state][0] : v.full ? '完整版已出' : `剪好 ${v.done} / ${v.total} 章`)),
+      h('span.grow', { style: 'min-width:0' }, h('b', { translate: 'no' }, v.title), h('small.num', null, v.finished ? zh('已完成') : v.mode === 'single' ? zh(STATE[v.chapters[0].state][0]) : v.full ? zh('完整版已出') : zh`剪好 ${v.done} / ${v.total} 章`)),
       v.id === d.id && h('span.check-ic', null, ic('check')))),
     h('hr'),
-    h('a.all', { href: '#/lib/all', onclick: () => { rememberDesk(); titleMenu.hidePopover() } }, ic('layout-grid'), '去视频库看全部'))
+    h('a.all', { href: '#/lib/all', onclick: () => { rememberDesk(); titleMenu.hidePopover() } }, ic('layout-grid'), zh('去视频库看全部')))
 }
-const homeMark = () => [h('img', { src: '/logo.png', alt: '', draggable: 'false' }), '视频库']
+const homeMark = () => [h('img', { src: '/logo.png', alt: '', draggable: 'false' }), zh('视频库')]
 const homeLink = () => h('a.home', { href: libraryURL(list?.videos.find(v => v.id === one?.id)), 'data-home': true, onclick: () => rememberDesk() }, homeMark())
 function setDisk(free) {
   if (Number.isFinite(free)) {
@@ -1349,9 +1358,9 @@ function setDisk(free) {
     const gbLeft = Math.round(free / 1e9), low = free < 30e9
     disk.hidden = !low
     diskText.textContent = `${gbLeft} GB`
-    disk.title = `硬盘只剩 ${gbLeft} GB`
+    disk.title = zh`硬盘只剩 ${gbLeft} GB`
     const sd = $('[data-app-disk]')
-    if (sd) { sd.textContent = `磁盘可用 ${gbLeft} GB`; sd.toggleAttribute('data-low', low) }
+    if (sd) { sd.textContent = zh`磁盘可用 ${gbLeft} GB`; sd.toggleAttribute('data-low', low) }
   } else {
     disk.hidden = true
   }
@@ -1377,6 +1386,18 @@ function applyTheme(pref = themePref(), save = false) {
 darkMQ.addEventListener('change', () => { if (themePref() === 'system') applyTheme('system', false) })
 addEventListener('storage', e => { if (e.key === 'theme' || e.key === null) applyTheme(themePref(), false) })
 
+const tellLang = () => call('/api/app/lang', { lang: Words.lang }).catch(() => {}) // 菜单栏跟着换
+addEventListener('words', () => { // 字已经就地换好，这里补上按数据算出来的几处
+  if (appState) tellLang()
+  for (const b of document.querySelectorAll('[data-lang-choice]')) {
+    const on = b.dataset.langChoice === Words.lang
+    b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on))
+  }
+  setDisk(lastFree)
+  if (appScreen?.dataset.appScreen === 'setup') syncSetupScreen()
+  $('.overview')?.update()
+})
+
 // ---------- 通用小块 ----------
 const hash = s => [...s].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7)
 const lazyThumb = url => h('img', { src: url, alt: '', loading: 'lazy', decoding: 'async', onerror: e => e.target.remove() })
@@ -1397,7 +1418,7 @@ function badge(a, n) { // 章节上没处理的评论条数
   const was = host.querySelector('.count')
   if (Number(was?.textContent || 0) === n) return
   was?.remove()
-  if (n) host.append(h('span.count.num', { title: `${n} 条评论没处理` }, String(n)))
+  if (n) host.append(h('span.count.num', { title: zh`${n} 条评论没处理` }, String(n)))
 }
 function counted(id, name, path, n, visible, counts) { // 播放器那边条数变了，手上的数据和章节栏跟着改，不用整页重画
   const p = one?.id === id && one.chapters.flatMap(c => c.projects).find(p => p.path === path)
@@ -1612,9 +1633,9 @@ function syncChapterThumb(pic, spec, iconName, justEntered) {
   chThumbQueue.set(pic, { spec, seq })
 }
 function track(v, sel, compact = false) {
-  const nav = h('nav.track', { 'aria-label': '章节', 'data-video': v.id + (compact ? '/chapters' : '') })
+  const nav = h('nav.track', { 'aria-label': zh('章节'), 'data-video': v.id + (compact ? '/chapters' : '') })
   const makeChapterEl = (c, iconName) => {
-    const p = c.root ? { name: '原有内容' } : part(c.name)
+    const p = c.root ? { name: zh('原有内容') } : part(c.name)
     if (compact) {
       return h('a.clip.ch', { href: go(v.id, c.name), title: c.name, 'data-chapter': c.name, draggable: 'false',
         ondragstart: e => e.preventDefault(),
@@ -1625,11 +1646,11 @@ function track(v, sel, compact = false) {
           if (cur) openChapterMenu(one, cur, e.clientX, e.clientY)
         },
         onpointerdown: e => startChapterDrag(e, e.currentTarget) },
-        h('span.ch-top', null, h('span.ch-name', null, p.name)),
+        h('span.ch-top', null, h('span.ch-name', { translate: !c.root && !isFull(c) && 'no' }, p.name)),
         h('span.ch-pic.none', { 'data-ch-pic': true }, ic(iconName)))
     }
     return h('a.clip', { href: go(v.id, c.name), title: c.name },
-      h('div.pic', null, isFull(c) ? ic('sparkles') : p.no || ic('film')), h('b', null, p.name), h('span.st'))
+      h('div.pic', null, isFull(c) ? ic('sparkles') : p.no || ic('film')), h('b', { translate: !c.root && !isFull(c) && 'no' }, p.name), h('span.st'))
   }
   const syncCard = (a, c, iconName) => {
     const f = c.final || c.projects?.find(x => x.path === c.use)?.final
@@ -1731,10 +1752,10 @@ function openCardMenu(v, x, y) {
   const m = $('#card-menu'), item = (icon, label, run, cls = '') =>
     h('button' + cls, { type: 'button', role: 'menuitem', onclick: () => { hideCardMenu(); run() } }, ic(icon), label)
   m.replaceChildren(
-    item('pencil', '改标题', () => { $('.overview')?.select(v); cardOf(v.id)?.querySelector('.retitle')?.click() }), // 标题在中间改，先选中它
-    item(v.finished ? 'undo-2' : 'check', v.finished ? '放回正在做' : '标为完成', attempt(() => finish([v], !v.finished))),
-    ...v.exists && v.folder ? [item('folder', '在访达显示', reveal(v.folder))] : [],
-    item('trash', '从视频库删除', attempt(() => remove([v])), '.bad'))
+    item('pencil', zh('改标题'), () => { $('.overview')?.select(v); cardOf(v.id)?.querySelector('.retitle')?.click() }), // 标题在中间改，先选中它
+    item(v.finished ? 'undo-2' : 'check', v.finished ? zh('放回正在做') : zh('标为完成'), attempt(() => finish([v], !v.finished))),
+    ...v.exists && v.folder ? [item('folder', zh('在访达显示'), reveal(v.folder))] : [],
+    item('trash', zh('从视频库删除'), attempt(() => remove([v])), '.bad'))
   placeMenu(m, x, y)
 }
 // 每个列表各记住自己的选中项和两列滚动位置。工作台里换了视频也跟着走。
@@ -1794,22 +1815,22 @@ async function seenChapter() {
 }
 const seenAgain = () => { seenVersion = null; seenChapter() } // 这一章刚剪完，后台这时才记下新版
 addEventListener('focus', seenChapter)
-const chapterState = c => c.state === 'empty' ? isFull(c) ? '' : '还没录' : STATE[c.state][0]
-const progressText = v => `${v.done} / ${v.total} 章`
+const chapterState = c => c.state === 'empty' ? isFull(c) ? '' : zh('还没录') : zh(STATE[c.state][0])
+const progressText = v => zh`${v.done} / ${v.total} 章`
 const notRecorded = v => v.chapters.every(c => c.state === 'empty')
 const coverIcon = v => !v.exists ? 'archive' : v.finished || !notRecorded(v) ? 'film' : 'mic'
 function status(v, running) {
-  if (!v.exists) return '素材已移走'
-  if (running) return '正在剪' + (v.mode === 'single' ? '' : ` ${running} 章`)
-  if (v.mode !== 'single') return notRecorded(v) ? '还没录' : progressText(v)
-  if (v.finished) return v.fullUploaded || v.uploaded === v.total ? '已完成 · 已上传' : '已完成'
+  if (!v.exists) return zh('素材已移走')
+  if (running) return v.mode === 'single' ? zh('正在剪') : zh`正在剪 ${running} 章`
+  if (v.mode !== 'single') return notRecorded(v) ? zh('还没录') : progressText(v)
+  if (v.finished) return v.fullUploaded || v.uploaded === v.total ? zh('已完成 · 已上传') : zh('已完成')
   return chapterState(v.chapters[0])
 }
 function unitStatus(el, c, info) {
   const live = info?.state === 'running', unseen = !live && info?.v
   const min = live && info.since ? Math.floor((Date.now() - info.since) / 60000) : 0
-  const label = live ? '正在剪' + (min > 0 ? ` · ${min} 分钟` : '') :
-    unseen ? 'V' + vnum(info.v) + ' 等你看' : chapterState(c)
+  const label = live ? min > 0 ? zh`正在剪 · ${min} 分钟` : zh('正在剪') :
+    unseen ? zh`V${vnum(info.v)} 等你看` : chapterState(c)
   const state = el.querySelector('.unit-state')
   state.classList.toggle('cutting', live)
   state.classList.toggle('unseen', !!unseen)
@@ -1823,7 +1844,7 @@ function unitStatus(el, c, info) {
   if (line.textContent !== text || line.dataset.agent !== (info?.agent || '')) {
     const icon = { claude: 'claude', codex: 'gpt' }[info?.agent]
     line.dataset.agent = info?.agent || ''
-    line.replaceChildren(icon ? h('img', { src: '/logo/models/' + icon + '.svg', alt: '' }) : ic('bot'), h('span', null, text))
+    line.replaceChildren(icon ? h('img', { src: '/logo/models/' + icon + '.svg', alt: '' }) : ic('bot'), h('span', { translate: 'no' }, text))
   }
 }
 // 只插入、挪动、删除有变化的行。图、焦点、正在编辑的标题都留在原处。
@@ -1847,23 +1868,23 @@ addEventListener('keydown', e => {
   if (homeKeys && e.target === document.body && !e.defaultPrevented && !document.querySelector('dialog[open],:popover-open:not(#toast)')) $('.libgrid')?.onkeydown(e)
 })
 function library(tab) {
-  document.title = '视频库'
+  document.title = zh('视频库')
   homeTab = tab
   const place = homePlaces[tab]
   let selected, detail, pending, asking, request = 0, late = 0, lateTimer
-  const grid = h('nav.libgrid', { 'aria-label': '视频' })
+  const grid = h('nav.libgrid', { 'aria-label': zh('视频') })
   const total = h('small.num')
   const making = tab === 'making'
   const foot = h('a.library-foot', { href: making ? '#/lib/finished' : '#/lib' }, h('span'), ic(making ? 'chevron-right' : 'chevron-left'))
-  const railName = h('h3', null, making ? '视频' : TABS[tab][0])
-  const batch = !making && h('button.library-batch', { type: 'button', onclick: () => { picking = !picking && (grid.childElementCount ? tab : 'all'); picked.clear(); update() } }, '批量整理', ic('square-check'))
+  const railName = h('h3', null, making ? zh('视频') : zh(TABS[tab][0]))
+  const batch = !making && h('button.library-batch', { type: 'button', onclick: () => { picking = !picking && (grid.childElementCount ? tab : 'all'); picked.clear(); update() } }, zh('批量整理'), ic('square-check'))
   const rail = h('section.library-rail', null,
-    h('div.heading', null, railName, total, h('span.grow'), h('button.icon', { title: '新建视频', 'aria-label': '新建视频', onclick: attempt(() => newVideo()) }, ic('plus'))),
+    h('div.heading', null, railName, total, h('span.grow'), h('button.icon', { title: zh('新建视频'), 'aria-label': zh('新建视频'), onclick: attempt(() => newVideo()) }, ic('plus'))),
     batch, grid, foot)
   const folder = folderBtn(() => call('/api/reveal', selected.mode === 'single' ? { id: selected.id, unit: '.' } : { path: selected.folder }))
   const header = h('header.bar', null, h('b.home', null, homeMark()), h('span.grow'), disk, settingsBtn, folder)
   const heading = h('div.lib-title.card-box', { oncontextmenu: e => { if (!e.target.closest('textarea')) cardMenu(e, selected) } }) // 正在改标题时留着系统的，好粘贴
-  const rows = h('nav.unit-rows', { 'aria-label': '章节' })
+  const rows = h('nav.unit-rows', { 'aria-label': zh('章节') })
   const add = h('button.btn.add-unit', { onclick: attempt(() => newVideo(selected)) }, ic('plus'), h('span'))
   const empty = h('div.no-video')
   const body = h('section.content', null, heading, rows, add, empty)
@@ -1894,7 +1915,7 @@ function library(tab) {
   function makeVideo(v) {
     const el = h('article.project', { 'data-id': v.id, oncontextmenu: e => cardMenu(e, el.video) },
       h('button.open', { onclick: e => { e.currentTarget.focus({ preventScroll: true }); select(el.video) } },
-        h('span.shot'), h('b'), h('small.num')),
+        h('span.shot'), h('b', { translate: 'no' }), h('small.num')),
       h('span.pick-box', null, ic('check')))
     return el
   }
@@ -1960,7 +1981,7 @@ function library(tab) {
     if (pane.firstChild) pane.replaceChildren()
     delete side.dataset.ck
     if (!on) { main.classList.add('no-side'); return }
-    const label = selected.mode === 'single' ? '对话' : '主对话'
+    const label = selected.mode === 'single' ? zh('对话') : zh('主对话')
     if (title.textContent !== label) title.textContent = label
     main.classList.remove('no-side')
     applySide(false)
@@ -2016,7 +2037,7 @@ function library(tab) {
       removeEventListener('pointerdown', drop, true)
       removeEventListener('keydown', drop, true)
       if (gone || !main.isConnected || selected?.id !== id || $('#dlg').open) return
-      if (!detail) return toast('没读到这一章，再点一次')
+      if (!detail) return toast(zh('没读到这一章，再点一次'))
     }
     const cur = detail.chapters.find(x => x.name === c.name), now = Chat.linked() && board.videos?.[id]
     if (cur) openChapterMenu(detail, now ? { ...cur, chat: now.chapters?.[c.name]?.state === 'running' } : cur, x, y) // 正在不正在剪，和这一行写的一致
@@ -2033,7 +2054,7 @@ function library(tab) {
     const vs = shown(), scope = picking || tab, now = vs.filter(TABS[scope][1])
     if (!vs.length) picking = false
     if (!making) {
-      if (railName.textContent !== TABS[scope][0]) railName.textContent = TABS[scope][0]
+      if (railName.textContent !== zh(TABS[scope][0])) railName.textContent = zh(TABS[scope][0])
       batch.hidden = !vs.length
       batch.setAttribute('aria-pressed', String(!!picking))
     }
@@ -2049,7 +2070,7 @@ function library(tab) {
     }
     const n = String(now.length)
     if (total.textContent !== n) total.textContent = n
-    const other = making ? 'finished' : 'making', label = TABS[other][0] + ' ' + vs.filter(TABS[other][1]).length
+    const other = making ? 'finished' : 'making', label = zh(TABS[other][0]) + ' ' + vs.filter(TABS[other][1]).length
     if (foot.firstChild.textContent !== label) foot.firstChild.textContent = label
     matchRows(grid, now, v => v.id, makeVideo, syncVideo)
     const v = selected
@@ -2057,11 +2078,11 @@ function library(tab) {
     empty.hidden = !!v?.exists
     add.hidden = folder.hidden = !v?.exists
     if (!v?.exists) {
-      const msg = v ? '素材已经移走了，只剩这条记录。' : !vs.length ? '这里还没有视频。' :
-        tab === 'finished' ? '还没有完成的视频。' : '现在没有正在做的视频。'
+      const msg = v ? zh('素材已经移走了，只剩这条记录。') : !vs.length ? zh('这里还没有视频。') :
+        tab === 'finished' ? zh('还没有完成的视频。') : zh('现在没有正在做的视频。')
       if (empty.querySelector('p')?.textContent !== msg || prev?.review !== v?.review) {
         empty.replaceChildren(ic(v ? 'archive' : 'film'), h('p', null, msg))
-        if (v?.review) empty.append(h('a.btn.outlined', out(v.review), ic('external-link'), '去 V2 Video'))
+        if (v?.review) empty.append(h('a.btn.outlined', out(v.review), ic('external-link'), zh('去 V2 Video')))
       }
     }
     if (v) {
@@ -2070,9 +2091,9 @@ function library(tab) {
         heading.dataset.title = v.title
         heading.replaceChildren(nameButton(v), h('small.num'))
       }
-      const progress = v.exists && v.mode !== 'single' ? '剪好 ' + progressText(v) : ''
+      const progress = v.exists && v.mode !== 'single' ? zh`剪好 ${v.done} / ${v.total} 章` : ''
       if (heading.lastChild.textContent !== progress) heading.lastChild.textContent = progress
-      const label = v.mode === 'single' ? '分章节' : '加一章'
+      const label = v.mode === 'single' ? zh('分章节') : zh('加一章')
       if (add.lastChild.textContent !== label) add.lastChild.textContent = label
     }
     const units = v?.exists ? [...v.chapters].sort((a, b) => isFull(a) - isFull(b)) : []
@@ -2081,7 +2102,7 @@ function library(tab) {
         h('span.grow', null, h('b'), h('span.agent-line', { hidden: true })), h('span.unit-state')),
     (el, c) => {
       el.chapter = c
-      const label = v.mode === 'single' ? v.title : c.name === '.' ? '原有内容' : part(c.name).name
+      const label = v.mode === 'single' ? v.title : c.name === '.' ? zh('原有内容') : part(c.name).name
       if (el.title !== label) { el.title = label; el.querySelector('b').textContent = label }
     })
     updateStatus()
@@ -2109,18 +2130,18 @@ function library(tab) {
 function batchDock(now, update) {
   for (const id of picked) if (!now.some(v => v.id === id)) picked.delete(id)
   const chosen = now.filter(v => picked.has(v.id)), gone = now.filter(v => !v.exists), undo = chosen.length > 0 && chosen.every(v => v.finished)
-  return h('div.dock', { role: 'toolbar', 'aria-label': '批量操作' },
-    h('nav.choice', { 'aria-label': '筛选' }, Object.entries(TABS).map(([key, [label]]) =>
+  return h('div.dock', { role: 'toolbar', 'aria-label': zh('批量操作') },
+    h('nav.choice', { 'aria-label': zh('筛选') }, Object.entries(TABS).map(([key, [label]]) =>
       h('button', { 'aria-pressed': String(picking === key), onclick: e => {
         if (picking === key) return
         picking = key; picked.clear(); update()
         if (!e.detail) $('.dock .choice [aria-pressed=true]')?.focus({ preventScroll: true })
-      } }, label))),
-    h('strong.num.small', null, chosen.length ? `已选 ${chosen.length} 支` : '点视频来选'),
-    gone.some(v => !picked.has(v.id)) && h('button.btn.outlined', { onclick: () => { gone.forEach(v => picked.add(v.id)); update() } }, `选中已移走的 ${gone.length} 支`),
-    h('button.btn.outlined', { disabled: !chosen.length, onclick: attempt(() => finish(chosen, !undo)) }, ic(undo ? 'undo-2' : 'check'), undo ? '放回正在做' : '标为完成'),
-    h('button.btn.bad.outlined', { disabled: !chosen.length, onclick: attempt(() => remove(chosen)) }, ic('trash'), '从视频库删除'),
-    h('button.btn', { onclick: () => { picking = false; picked.clear(); update() } }, '完成'))
+      } }, zh(label)))),
+    h('strong.num.small', null, chosen.length ? zh`已选 ${chosen.length} 支` : zh('点视频来选')),
+    gone.some(v => !picked.has(v.id)) && h('button.btn.outlined', { onclick: () => { gone.forEach(v => picked.add(v.id)); update() } }, zh`选中已移走的 ${gone.length} 支`),
+    h('button.btn.outlined', { disabled: !chosen.length, onclick: attempt(() => finish(chosen, !undo)) }, ic(undo ? 'undo-2' : 'check'), undo ? zh('放回正在做') : zh('标为完成')),
+    h('button.btn.bad.outlined', { disabled: !chosen.length, onclick: attempt(() => remove(chosen)) }, ic('trash'), zh('从视频库删除', '短')),
+    h('button.btn', { onclick: () => { picking = false; picked.clear(); update() } }, zh('完成')))
 }
 const pendingEdits = new Set()
 const flushEdits = () => Promise.all([...pendingEdits].map(save => save()))
@@ -2128,8 +2149,8 @@ addEventListener('pagehide', flushEdits)
 addEventListener('blur', flushEdits)
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushEdits() })
 function nameButton(v) { // 点标题就地改：回车或点别处保存，Esc 不改，清空当没改
-  const btn = h('button.retitle', { title: '点一下改标题', 'aria-label': `改标题：${v.title}`, onclick: () => {
-    const field = h('textarea.retitle-in', { rows: 1, maxlength: 100, 'aria-label': '视频标题', spellcheck: false }, v.title)
+  const btn = h('button.retitle', { title: zh('点一下改标题'), 'aria-label': zh`改标题：${v.title}`, onclick: () => {
+    const field = h('textarea.retitle-in', { rows: 1, maxlength: 100, 'aria-label': zh('视频标题'), spellcheck: false }, v.title)
     let done
     const close = focus => { pendingEdits.delete(save); field.onblur = null; field.replaceWith(btn); if (focus) btn.focus({ preventScroll: true }) }
     const save = key => done ??= (async () => {
@@ -2140,7 +2161,7 @@ function nameButton(v) { // 点标题就地改：回车或点别处保存，Esc 
         const { was } = await retitle(v.id, title)
         pendingEdits.delete(save)
         if (key === true) cardOf(v.id)?.querySelector('.retitle').focus({ preventScroll: true })
-        toast('标题改好了', 7000, { label: '撤销', run: attempt(() => retitle(v.id, was)) })
+        toast(zh('标题改好了'), 7000, { label: zh('撤销'), run: attempt(() => retitle(v.id, was)) })
       } catch (e) { close(); toast(e.message, 7000) }
     })()
     field.onkeydown = e => {
@@ -2151,7 +2172,7 @@ function nameButton(v) { // 点标题就地改：回车或点别处保存，Esc 
     field.onblur = () => save()
     pendingEdits.add(save) // 正在改的时候列表不重画；换页前先存好
     btn.replaceWith(field); field.focus({ preventScroll: true }); field.select()
-  } }, h('b', null, v.title))
+  } }, h('b', { translate: 'no' }, v.title))
   return btn
 }
 const cardOf = id => [...document.querySelectorAll('.card-box')].find(e => e.dataset.id === id)
@@ -2169,7 +2190,6 @@ async function retitle(id, title) {
   } else paint()
   return r
 }
-const count = vs => vs.length === 1 ? `《${vs[0].title}》` : `${vs.length} 支视频`
 async function reload(id) { // 改完马上拿新列表，卡片滑到新位置。id：换完选中这一支
   const d = await call('/api/videos'); seq++
   picking = false; picked.clear()
@@ -2199,20 +2219,20 @@ async function finish(all, on) {
   const vs = all.filter(v => !!v.finished !== on), set = x => call('/api/finish', { ids: vs.map(v => v.id), finished: x }) // 本来就是的不动，撤销时才不会带错
   const place = homePlaces[homeTab], was = vs.find(v => v.id === place.id)
   await set(on); await reload()
-  toast(on ? `${count(vs)}标为完成了` : `${count(vs)}放回「正在做」了`, 7000, { label: '撤销', run: attempt(async () => { await set(!on); if (was) place.id = was.id; await reload() }) })
+  toast(vs.length > 1 ? on ? zh`${vs.length} 支视频标为完成了` : zh`${vs.length} 支视频放回「正在做」了` : on ? zh`《${vs[0].title}》标为完成了` : zh`《${vs[0].title}》放回「正在做」了`, 7000, { label: zh('撤销'), run: attempt(async () => { await set(!on); if (was) place.id = was.id; await reload() }) })
 }
 async function remove(vs) {
   const ids = vs.map(v => v.id)
-  const ok = await ask(`从视频库拿掉${vs.length > 1 ? ' ' : ''}${count(vs)}？`, [ // 真的动文件的是 trash()，两边的说法和按钮颜色要分得开
-    h('p', null, '只从视频库拿掉，电脑里的文件和 V2 Video 上的视频都不动。'),
+  const ok = await ask(vs.length > 1 ? zh`从视频库拿掉 ${vs.length} 支视频？` : zh`从视频库拿掉《${vs[0].title}》？`, [ // 真的动文件的是 trash()，两边的说法和按钮颜色要分得开
+    h('p', null, zh('只从视频库拿掉，电脑里的文件和 V2 Video 上的视频都不动。')),
     vs.length > 1 && h('pre', { style: 'max-height:200px' }, vs.map(v => `${v.date || ''}  ${v.title}`).join('\n')),
-  ], '只拿掉卡片')
+  ], zh('只拿掉卡片'))
   if (!ok) return
   await call('/api/remove', { ids })
   if (ids.includes(one?.id)) one = null
   if (lastDesk && ids.includes(parseHash(lastDesk.hash).id)) clearDesk()
   await reload()
-  toast(`${count(vs)}从视频库拿掉了`, 9000, { label: '撤销', run: attempt(async () => { await call('/api/restore', { ids }); await reload() }) })
+  toast(vs.length > 1 ? zh`${vs.length} 支视频从视频库拿掉了` : zh`《${vs[0].title}》从视频库拿掉了`, 9000, { label: zh('撤销'), run: attempt(async () => { await call('/api/restore', { ids }); await reload() }) })
 }
 
 // ---------- 工作台：单支视频 ----------
@@ -2247,7 +2267,7 @@ function applySide(save, animate = false) {
   desk?.classList.toggle('folded', sideShut)
   const toggle = $('.topside .side-toggle')
   if (toggle) {
-    toggle.title = toggle.ariaLabel = sideShut ? '展开右栏' : '收起右栏'
+    toggle.title = toggle.ariaLabel = sideShut ? zh('展开右栏') : zh('收起右栏')
     toggle.setAttribute('aria-expanded', String(!sideShut))
   }
   if (willSlide) slideDesk(desk)
@@ -2270,7 +2290,7 @@ function applyVer(save, animate = false) {
   desk?.classList.toggle('narrow', verShut)
   const toggle = $('.ver-toggle')
   if (toggle) {
-    toggle.title = toggle.ariaLabel = verShut ? '展开版本' : '收起版本'
+    toggle.title = toggle.ariaLabel = verShut ? zh('展开版本') : zh('收起版本')
     toggle.setAttribute('aria-expanded', String(!verShut))
   }
   if (willSlide) slideDesk(desk)
@@ -2312,8 +2332,8 @@ const chatOn = (d, c) => Chat.has() && sideTab.get(unitKey(d, c)) === 'chat'
 const tabBtn = (tab, on, icon, ...kids) => h('button.btn' + (on ? '.active' : ''), { type: 'button', 'data-tab': tab, 'aria-pressed': String(on),
   onclick: () => { if (tab !== 'chat') return setSideTab($('.side-col'), tab); openChat(); Chat.focus() } }, ic(icon), ...kids)
 const chatDot = (d, c) => h('i.tab-dot', { 'data-chat-dot': true, hidden: !Chat.mark(d, c) })
-const chatTab = (d, c, on) => Chat.has() && tabBtn('chat', on, 'sparkles', '对话', chatDot(d, c))
-const chatStat = (d, c) => Chat.has() && h('span.side-stat', { 'data-open-tab': 'chat', title: '对话' }, ic('sparkles'), chatDot(d, c))
+const chatTab = (d, c, on) => Chat.has() && tabBtn('chat', on, 'sparkles', zh('对话'), chatDot(d, c))
+const chatStat = (d, c) => Chat.has() && h('span.side-stat', { 'data-open-tab': 'chat', title: zh('对话') }, ic('sparkles'), chatDot(d, c))
 const chatPane = (d, c, on) => Chat.has() && h('div.side-pane', { 'data-pane': 'chat', 'data-off': on ? null : '' }, Chat.mount(d, c))
 function chatDots() { // 正在剪：只换页签上的点
   const c = one && one.id === route().id && one.chapters.find(x => x.name === one.activeChapter)
@@ -2321,7 +2341,7 @@ function chatDots() { // 正在剪：只换页签上的点
   const off = !Chat.mark(one, c)
   for (const el of document.querySelectorAll('[data-chat-dot]')) if (el.hidden !== off) el.hidden = off
 }
-const handoffBtn = (d, c, raw) => c.rawInfo?.files.length > 0 && (raw || !Chat.linked()) && h('button.btn.primary', { type: 'button', 'data-handoff': true, title: '交给 Agent', onclick: attempt(() => handoff(d, c)) }, ic('sparkles'), h('span.b-txt', null, '交给 Agent'))
+const handoffBtn = (d, c, raw) => c.rawInfo?.files.length > 0 && (raw || !Chat.linked()) && h('button.btn.primary', { type: 'button', 'data-handoff': true, title: zh('交给 Agent'), onclick: attempt(() => handoff(d, c)) }, ic('sparkles'), h('span.b-txt', null, zh('交给 Agent')))
 function agentsChanged() { // 查完有哪些 Agent、登录好了：只换用得上的几处，不整页重画
   if ($('.overview')) { $('.overview').update(); readBoard(); return }
   const c = one && one.id === route().id && one.chapters.find(x => x.name === one.activeChapter)
@@ -2336,7 +2356,7 @@ function agentsChanged() { // 查完有哪些 Agent、登录好了：只换用�
   const on = chatOn(one, c), title = top.querySelector('h3')
   if (title) { // 原片页本来只有一个标题，多了「对话」才变成页签
     const num = title.nextElementSibling
-    title.replaceWith(tabBtn('raw', true, 'message-circle', '原片评论', num.matches('.count') && num))
+    title.replaceWith(tabBtn('raw', true, 'message-circle', zh('原片评论'), num.matches('.count') && num))
   }
   top.querySelector('.grow').before(chatTab(one, c, false))
   sc.querySelector('.side-mini').append(chatStat(one, c))
@@ -2356,7 +2376,7 @@ async function showVersion(project, v) { // 对话里点「V4」
     await refresh(true)
     c = one?.chapters.find(x => x.name === one.activeChapter); p = c?.projects.find(x => x.path === project)
   }
-  if (!p) throw new Error('本地找不到这一版')
+  if (!p) throw new Error(zh('本地找不到这一版'))
   if (c.use !== project) await call('/api/video', { id: one.id, pick: { chapter: c.name, project } })
   if (watching?.raw || c.use !== project) {
     watching.path = project; watching.raw = null
@@ -2374,8 +2394,8 @@ function openChapterMenu(d, c, x, y) {
   const m = $('#ch-menu')
   const noTrash = d.trashAvailable === false, held = !!c.chat // Agent 正在剪这一章，改名会让它找不到文件
   m.replaceChildren(
-    h('button', { type: 'button', role: 'menuitem', 'data-ch-action': 'rename', disabled: held, title: held ? '正在剪' : '', onclick: () => { hideChapterMenu(); renameChapter(d, c) } }, ic('pencil'), '重命名'),
-    h('button.bad', { type: 'button', role: 'menuitem', 'data-ch-action': 'delete', disabled: held || noTrash, title: held ? '正在剪' : noTrash ? '系统不支持移到废纸篓' : '', onclick: () => { hideChapterMenu(); attempt(() => deleteChapter(d, c))() } }, ic('trash'), '删除'))
+    h('button', { type: 'button', role: 'menuitem', 'data-ch-action': 'rename', disabled: held, title: held ? zh('正在剪') : '', onclick: () => { hideChapterMenu(); renameChapter(d, c) } }, ic('pencil'), zh('重命名')),
+    h('button.bad', { type: 'button', role: 'menuitem', 'data-ch-action': 'delete', disabled: held || noTrash, title: held ? zh('正在剪') : noTrash ? zh('系统不支持移到废纸篓') : '', onclick: () => { hideChapterMenu(); attempt(() => deleteChapter(d, c))() } }, ic('trash'), zh('删除')))
   placeMenu(m, x, y)
 }
 function cancelChapterDrag() { chapterDrag?.cancel() }
@@ -2497,14 +2517,14 @@ async function flushBeforeChapterEdit() {
 async function callChapterEdit(payload) {
   try { return await call('/api/chapter/edit', payload) }
   catch (e) {
-    if (e.code === 404) throw Object.assign(new Error('当前版本暂不支持编辑章节'), { code: 404 })
+    if (e.code === 404) throw Object.assign(new Error(zh('当前版本暂不支持编辑章节')), { code: 404 })
     throw e
   }
 }
 function refWarningText(refs) {
   if (!Array.isArray(refs) || !refs.length) return ''
-  const first = refs[0], more = refs.length > 1 ? ` 等 ${refs.length} 处` : ''
-  return `${first.from} 还在用 ${first.to} 的路径${more}，改后重新剪辑可能找不到素材。`
+  const first = refs[0]
+  return refs.length > 1 ? zh`${first.from} 还在用 ${first.to} 的路径，一共 ${refs.length} 处，改后重新剪辑可能找不到素材。` : zh`${first.from} 还在用 ${first.to} 的路径，改后重新剪辑可能找不到素材。`
 }
 async function finishChapterEdit(d, res, deletedUnit) {
   const renamed = Array.isArray(res?.renamed) ? res.renamed : []
@@ -2593,10 +2613,10 @@ function renameChapter(d, c) {
   if (lockedChapter(c) || chapterEditBusy) return
   const cur = part(c.name).name
   const input = h('input', { type: 'text', name: 'name', value: cur, required: true, autofocus: true, autocomplete: 'off' })
-  formDialog('重命名章节', h('label', null, '名字', input), h('button.btn.hot', { type: 'submit' }, '确定'), async dlg => {
+  formDialog(zh('重命名章节'), h('label', null, zh('名字'), input), h('button.btn.hot', { type: 'submit' }, zh('确定')), async dlg => {
     const name = input.value.trim()
-    if (!name) throw new Error('请输入章节名字')
-    if (name.includes('完整版')) throw new Error('普通章节名不能包含「完整版」')
+    if (!name) throw new Error(zh('请输入章节名字'))
+    if (name.includes('完整版')) throw new Error(zh('普通章节名不能包含「完整版」'))
     if (name === cur) return dlg.close()
     chapterEditBusy = true
     let closed = false
@@ -2608,7 +2628,7 @@ function renameChapter(d, c) {
       if (warn) {
         closed = true
         await closeDialog(dlg)
-        if (!await ask('确认重命名章节？', [h('p.tip.bad', null, warn)], '继续')) return
+        if (!await ask(zh('确认重命名章节？'), [h('p.tip.bad', null, warn)], zh('继续'))) return
         const res = await callChapterEdit({ ...base, confirm: true })
         await finishChapterEdit(d, res)
       } else {
@@ -2632,44 +2652,44 @@ async function reorderChapters(d, order) {
     const base = { id: d.id, rev: d.chapterRev, action: 'reorder', order }
     const pre = await callChapterEdit({ ...base, preview: true })
     const warn = refWarningText(pre?.references)
-    if (warn && !await ask('确认调整章节顺序？', [h('p.tip.bad', null, warn)], '继续')) return
+    if (warn && !await ask(zh('确认调整章节顺序？'), [h('p.tip.bad', null, warn)], zh('继续'))) return
     const res = await callChapterEdit({ ...base, ...(warn ? { confirm: true } : {}) })
     await finishChapterEdit(d, res)
   } finally { chapterEditBusy = false }
 }
 async function deleteChapter(d, c) {
-  if (d.trashAvailable === false) return toast('系统不支持移到废纸篓', 5000)
+  if (d.trashAvailable === false) return toast(zh('系统不支持移到废纸篓'), 5000)
   if (lockedChapter(c) || chapterEditBusy) return
   chapterEditBusy = true
   try {
     await flushBeforeChapterEdit()
     const pre = await callChapterEdit({ id: d.id, rev: d.chapterRev, action: 'delete', unit: c.name, preview: true })
     const warn = refWarningText(pre?.references), label = part(c.name).name
-    const ok = await ask(`删除章节「${label}」？`, [
+    const ok = await ask(zh`删除章节「${label}」？`, [
       warn && h('p.tip.bad', { style: 'margin-bottom:10px' }, warn),
-      h('p', null, '章节及其中的文件会移到 Mac 的废纸篓。')], '移到废纸篓', true)
+      h('p', null, zh('章节及其中的文件会移到 Mac 的废纸篓。'))], zh('移到废纸篓'), true)
     if (!ok) return
     const res = await callChapterEdit({ id: d.id, rev: d.chapterRev, action: 'delete', unit: c.name, confirm: true })
     await finishChapterEdit(d, res, c.name)
     if (res?.undoToken) {
-      toast('已移到废纸篓', 8000, { label: '撤销', run: attempt(async () => {
+      toast(zh('已移到废纸篓'), 8000, { label: zh('撤销'), run: attempt(async () => {
         if (chapterEditBusy) return
         chapterEditBusy = true
         try {
           await flushBeforeChapterEdit()
           const ures = await callChapterEdit({ id: d.id, action: 'undo', token: res.undoToken })
           await finishChapterEdit(one?.id === d.id ? one : d, ures)
-          toast('已撤销', 3000)
+          toast(zh('已撤销'), 3000)
         } finally { chapterEditBusy = false }
       }) })
-    } else toast('已移到废纸篓')
+    } else toast(zh('已移到废纸篓'))
   } finally { chapterEditBusy = false }
 }
 const deskHeader = right => h('header.bar', null, homeLink(), h('span.grow'), disk, ...right)
 function deskTitle(d) {
   fillTitleMenu(d)
-  return h('div.ws-title', null, h('button.name', { type: 'button', popovertarget: 'menu', title: d.title, 'aria-label': `正在看《${d.title}》，换一支` },
-    h('span', null, d.title), ic('chevron-down')))
+  return h('div.ws-title', null, h('button.name', { type: 'button', popovertarget: 'menu', title: d.title, 'aria-label': zh`正在看《${d.title}》，换一支` },
+    h('span', { translate: 'no' }, d.title), ic('chevron-down')))
 }
 function video(d, sel) {
   document.title = d.title
@@ -2680,11 +2700,11 @@ function video(d, sel) {
     return {
       cls: 'desk-shell no-side',
       body: [
-        deskHeader([settingsBtn, d.review && h('a.btn.outlined', out(d.review), ic('external-link'), '去 V2 Video')]),
+        deskHeader([settingsBtn, d.review && h('a.btn.outlined', out(d.review), ic('external-link'), zh('去 V2 Video'))]),
         historyCard(null),
         h('section.workspace', null, h('div.ws-head.inline', null, deskTitle(d)), h('div.blank-card', null, ic('archive'),
-          h('p', null, '素材已经移走了，只剩这条记录。' + (d.review ? '成片可以去 V2 Video 看。' : '')),
-          d.review && h('a.btn.outlined', out(d.review), ic('external-link'), '跳转到 V2 Video'))),
+          h('p', null, d.review ? zh('素材已经移走了，只剩这条记录。成片可以去 V2 Video 看。') : zh('素材已经移走了，只剩这条记录。')),
+          d.review && h('a.btn.outlined', out(d.review), ic('external-link'), zh('跳转到 V2 Video')))),
       ],
     }
   }
@@ -2694,7 +2714,7 @@ function video(d, sel) {
   cancelChapterDrag()
   hideChapterMenu()
   const right = [
-    h('a.btn', { href: go(d.id, back) }, ic('chevron-left'), '返回'),
+    h('a.btn', { href: go(d.id, back) }, ic('chevron-left'), zh('返回')),
     d.review && h('a.btn', out(d.review), ic('external-link'), 'V2 Video'),
     settingsBtn,
     d.folder && folderBtn(() => call('/api/reveal', { path: d.folder })),
@@ -2706,8 +2726,8 @@ function video(d, sel) {
       historyCard(null),
       h('section.workspace', null, h('div.ws-head.inline', null, deskTitle(d)),
         sel === '其他素材'
-          ? h('section.raw', { style: 'border-top:0' }, h('div.sec-head', null, h('h3', null, '其他素材'), h('small.num', null, String(d.loose.length))), rawList(d, d.loose))
-          : h('div.blank-card', null, ic('folder'), h('p', null, '找不到这个目录。'))),
+          ? h('section.raw', { style: 'border-top:0' }, h('div.sec-head', null, h('h3', null, zh('其他素材')), h('small.num', null, String(d.loose.length))), rawList(d, d.loose))
+          : h('div.blank-card', null, ic('folder'), h('p', null, zh('找不到这个目录。')))),
     ],
   }
 }
@@ -2737,7 +2757,7 @@ async function prepare(d, sel) {
   if (wanted && c.projects.some(x => x.path === wanted)) c.use = wanted
   const p = c.projects.find(x => x.path === c.use)
   const history = await call('/api/versions?project=' + encodeURIComponent(p.path))
-  if (history.branch !== p.branch) throw new Error('工程分支刚刚切换，请稍后再试')
+  if (history.branch !== p.branch) throw new Error(zh('工程分支刚刚切换，请稍后再试'))
   p.url = p.link || remote[p.path]?.link
   p.savedWork = history.savedWork
   p.versions = history.versions
@@ -2770,9 +2790,9 @@ function historyCard(p, back) {
       onclick: e => { if (e.detail) e.currentTarget.blur(); if (back) return back(null, x.v); Player.select(x.v); seePlayer() },
     },
       h('span.row', null,
-        h('strong.num', null, work ? '未存' : V(x.v)),
-        latest && h('span.latest', null, '最新'),
-        pending && h('span.v-up', { title: '待上传' }, ic('cloud-upload')),
+        h('strong.num', null, work ? zh('未存') : V(x.v)),
+        latest && h('span.latest', null, zh('最新')),
+        pending && h('span.v-up', { title: zh('待上传') }, ic('cloud-upload')),
         h('span.grow'),
         h('span.count.v-cnt.num', null, cnt || '')),
       h('span.shot', null, ic('film'),
@@ -2780,11 +2800,11 @@ function historyCard(p, back) {
       !work && x.at ? h('small.num', null, when(x.at)) : null))
   }))
   return h('aside.versions', null,
-    h('div.heading', null, h('h3', null, '版本'), saved.length > 0 && h('small.num', null, String(saved.length)), h('span.grow'),
-      h('button.icon.ver-toggle', { type: 'button', 'data-ver-toggle': true, 'aria-expanded': String(!verShut), title: verShut ? '展开版本' : '收起版本', 'aria-label': verShut ? '展开版本' : '收起版本', onclick: toggleVer }, ic('panel-left'))),
+    h('div.heading', null, h('h3', null, zh('版本')), saved.length > 0 && h('small.num', null, String(saved.length)), h('span.grow'),
+      h('button.icon.ver-toggle', { type: 'button', 'data-ver-toggle': true, 'aria-expanded': String(!verShut), title: verShut ? zh('展开版本') : zh('收起版本'), 'aria-label': verShut ? zh('展开版本') : zh('收起版本'), onclick: toggleVer }, ic('panel-left'))),
     versions.length ? list : toolMissing('v2')
-      ? h('div.app-v2-miss', { 'data-app-missing': 'v2' }, h('p', null, '找不到 v2'), h('button.btn.outlined.sm', { type: 'button', 'data-app-recheck-v2': true, onclick: setupSupported ? openSettings : attempt(() => recheckTools()) }, setupSupported ? '去设置' : '再检查'))
-      : h('p.empty-ver', null, '还没有版本'))
+      ? h('div.app-v2-miss', { 'data-app-missing': 'v2' }, h('p', null, zh('找不到 v2')), h('button.btn.outlined.sm', { type: 'button', 'data-app-recheck-v2': true, onclick: setupSupported ? openSettings : attempt(() => recheckTools()) }, setupSupported ? zh('去设置') : zh('再检查')))
+      : h('p.empty-ver', null, zh('还没有版本')))
 }
 
 const jobMb = mb => mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : Math.max(1, Math.round(mb)) + ' MB'
@@ -2795,20 +2815,20 @@ const jobElapsed = ms => {
 }
 function uploadText(job) {
   const st = job?.step
-  if (!st || typeof st !== 'object') return '正在上传…'
-  if (st.phase === 'prep') return Number.isFinite(st.n) && st.n >= 2 ? `正在压缩第 ${Math.floor(st.n)} 个…` : '正在压缩…'
+  if (!st || typeof st !== 'object') return zh('正在上传…')
+  if (st.phase === 'prep') return Number.isFinite(st.n) && st.n >= 2 ? zh`正在压缩第 ${Math.floor(st.n)} 个…` : zh('正在压缩…')
   if (st.phase === 'send') {
-    const batch = Number.isFinite(st.batch) && st.batch >= 2 ? `第 ${Math.floor(st.batch)} 批 ` : ''
-    if (Number.isFinite(st.pct)) return `正在上传${batch}${batch ? '' : ' '}${Math.max(0, Math.min(99, Math.round(st.pct)))}%`
-    if (Number.isFinite(st.mb) && st.mb > 0) return `正在上传${batch}${batch ? '' : ' '}${jobMb(st.mb)}…`
-    return batch ? `正在上传${batch.trim()}…` : '正在上传…'
+    const batch = Number.isFinite(st.batch) && st.batch >= 2 && Math.floor(st.batch)
+    const far = Number.isFinite(st.pct) ? Math.max(0, Math.min(99, Math.round(st.pct))) + '%' : Number.isFinite(st.mb) && st.mb > 0 ? jobMb(st.mb) + '…' : ''
+    if (far) return batch ? zh`正在上传第 ${batch} 批 ${far}` : zh`正在上传 ${far}`
+    return batch ? zh`正在上传第 ${batch} 批…` : zh('正在上传…')
   }
-  return '正在上传…'
+  return zh('正在上传…')
 }
 function uploadTitle(job) {
   const parts = [], st = job?.step
-  if (Number.isFinite(st?.mb) && st.mb > 0) parts.push('共 ' + jobMb(st.mb))
-  if (Number.isFinite(job?.at) && job.at > 0) parts.push('已用 ' + jobElapsed(job.at))
+  if (Number.isFinite(st?.mb) && st.mb > 0) parts.push(zh`共 ${jobMb(st.mb)}`)
+  if (Number.isFinite(job?.at) && job.at > 0) parts.push(zh`已用 ${jobElapsed(job.at)}`)
   return parts.join(' · ')
 }
 const actSig = (d, p) => {
@@ -2830,25 +2850,25 @@ function operations(d, p, pick) {
   const job = d.jobs?.[p.path], running = job?.state === 'running'
   const need = !p.uploaded && p.version && (!p.online || p.pushed || p.branch !== 'main')
   const info = !p.uploaded && job?.state === 'failed'
-    ? h('button.warn', { type: 'button', onclick: () => ask('上传失败', [h('pre', null, job.text || '没有输出')], '知道了') }, '上传失败 · 查看详情')
+    ? h('button.warn', { type: 'button', onclick: () => ask(zh('上传失败'), [h('pre', null, Words.said(job.text) || zh('没有输出'))], zh('知道了')) }, zh('上传失败 · 查看详情'))
     : running ? uploadText(job)
-    : p.unsaved ? h('span.warn', null, '有成片未存版本')
-    : p.uploaded ? h('span.ok-tag', null, ic('check'), vnum(p.pushed) + Number(p.pushed.endsWith('+')) > vnum(p.version) ? '线上有更新的版本' : '已上传')
-    : p.online && p.pushed ? '线上 ' + V(p.pushed)
-    : p.checkFailed ? '没连上 V2 Video'
-    : toolMissing('v2') ? (setupSupported ? h('button.link', { type: 'button', 'data-app-missing': 'v2-act', onclick: openSettings }, '未找到 v2 · 去设置') : h('span.mute', { 'data-app-missing': 'v2-act' }, '未找到 v2')) : ''
+    : p.unsaved ? h('span.warn', null, zh('有成片未存版本'))
+    : p.uploaded ? h('span.ok-tag', null, ic('check'), vnum(p.pushed) + Number(p.pushed.endsWith('+')) > vnum(p.version) ? zh('线上有更新的版本') : zh('已上传'))
+    : p.online && p.pushed ? zh`线上 ${V(p.pushed)}`
+    : p.checkFailed ? zh('没连上 V2 Video')
+    : toolMissing('v2') ? (setupSupported ? h('button.link', { type: 'button', 'data-app-missing': 'v2-act', onclick: openSettings }, zh('未找到 v2 · 去设置')) : h('span.mute', { 'data-app-missing': 'v2-act' }, zh('未找到 v2'))) : ''
   const tag = info ? h('span.v2-tag.num', running ? { title: uploadTitle(job) || null } : null, info) : h('span.v2-tag.num', { hidden: true })
   return h('span.p-ops', { 'data-job': p.path, 'data-act-key': actSig(d, p) },
     pick, tag,
-    p.url && h('a.v2-ic', { ...out(p.url), title: '去 V2 Video', 'aria-label': '去 V2 Video' }, ic('external-link')),
-    h('button.v2-ic', { type: 'button', title: '在访达显示', 'aria-label': '在访达显示', onclick: reveal(p.final?.path || p.path) }, ic('folder')),
-    need && h('button.btn', { type: 'button', disabled: running || toolMissing('v2'), title: '上传 ' + V(p.version) + ' 到 V2 Video', onclick: attempt(() => confirmPush(p)) },
-      ic('upload'), h('span.b-txt', null, '上传 ' + V(p.version))),
+    p.url && h('a.v2-ic', { ...out(p.url), title: zh('去 V2 Video'), 'aria-label': zh('去 V2 Video') }, ic('external-link')),
+    h('button.v2-ic', { type: 'button', title: zh('在访达显示'), 'aria-label': zh('在访达显示'), onclick: reveal(p.final?.path || p.path) }, ic('folder')),
+    need && h('button.btn', { type: 'button', disabled: running || toolMissing('v2'), title: zh`上传 ${V(p.version)} 到 V2 Video`, onclick: attempt(() => confirmPush(p)) },
+      ic('upload'), h('span.b-txt', null, zh`上传 ${V(p.version)}`)),
     h('i.vr'))
 }
 
 function chapterHead(d, c) {
-  const single = d.mode === 'single', label = single ? '分章节' : '添加章节'
+  const single = d.mode === 'single', label = single ? zh('分章节') : zh('添加章节')
   const add = h('button' + (single ? '.btn.outlined' : '.icon.plus'), { type: 'button', 'data-add-unit': true, onclick: attempt(() => newVideo(d)),
     title: label, 'aria-label': label }, ic('plus'), single && label)
   return h('div.ws-head' + (single ? '.inline' : ''), null, deskTitle(d), h('div.chapters' + (single ? '.single-mode' : ''), null,
@@ -2887,11 +2907,11 @@ function chapterPage(d, c) {
     seePlayer()
   }
   const openBtn = folderBtn(() => call('/api/reveal', { id: d.id, unit: c.name }), { 'data-open-raw': true })
-  const looseLink = d.loose.length > 0 && h('a.rail-link', { href: go(d.id, '其他素材') }, '其他素材 ' + d.loose.length)
+  const looseLink = d.loose.length > 0 && h('a.rail-link', { href: go(d.id, '其他素材') }, zh`其他素材 ${d.loose.length}`)
   const header = deskHeader([looseLink, settingsBtn, openBtn, handoffBtn(d, c, raw)])
   if (p?.online && !p.link && !remote[p.path]) askRemote(p.path)
   if (p) p.url = p.link || remote[p.path]?.link
-  const pick = c.projects.length > 1 && h('select', { 'aria-label': '选择剪辑工程', onchange: attempt(async e => {
+  const pick = c.projects.length > 1 && h('select', { 'aria-label': zh('选择剪辑工程'), onchange: attempt(async e => {
     const project = e.target.value
     await call('/api/video', { id: d.id, pick: { chapter: c.name, project } })
     if (watching?.key !== d.id + '/' + c.name || !e.target.isConnected) return
@@ -2899,7 +2919,7 @@ function chapterPage(d, c) {
     watching.raw = null
     history.replaceState(null, '', unitURL(d, c))
     await refresh(true, true)
-  }) }, c.projects.map(x => h('option', { value: x.path, selected: x === p }, `${x.name}（${V(x.version) || '没存版本'}）`)))
+  }) }, c.projects.map(x => h('option', { value: x.path, selected: x === p }, x.version ? zh`${x.name}（${V(x.version)}）` : zh`${x.name}（没存版本）`)))
   const group = (title, list, warn, source) => list.length > 0 && [
     h('div.sec-head', null, h('h3', null, title), h('small.num', null, String(list.length))),
     rawList(d, list, warn, source),
@@ -2909,14 +2929,14 @@ function chapterPage(d, c) {
   const viewer = deck[0]
     ? h('div.viewer', null, raw && !final && pick && h('div.row', { style: 'margin-bottom:8px' }, pick), deck[0])
     : h('div.blank-card', null, p && pick, ic(p ? 'clock' : 'film'),
-        h('p', null, p ? 'Agent 正在剪，还没渲出成片。' : '把视频放进「原片」文件夹，这里会自动出现。'),
-        !single && h('button.btn.outlined', { type: 'button', onclick: attempt(() => call('/api/reveal', { id: d.id, unit: c.name })) }, ic('folder-open'), '打开文件夹'))
+        h('p', null, p ? zh('Agent 正在剪，还没渲出成片。') : zh('把视频放进「原片」文件夹，这里会自动出现。')),
+        !single && h('button.btn.outlined', { type: 'button', onclick: attempt(() => call('/api/reveal', { id: d.id, unit: c.name })) }, ic('folder-open'), zh('打开文件夹')))
   const below = [
     c.rawError && h('p.tip.bad', null, c.rawError),
     !raw && info?.notes.some(n => n.missing) && Raw.missing(d, c),
-    group('原片', c.raws, p && '剪辑工程直接读原片，删除后会影响改剪和重新渲染。', { info, raw, choose }),
-    group('素材', c.mats, p && '剪辑工程要是直接用着它，重新渲染时会缺。'),
-    group('还没分类', c.loose, p && '剪辑工程要是直接用着它，重新渲染时会缺。'),
+    group(zh('原片'), c.raws, p && zh('剪辑工程直接读原片，删除后会影响改剪和重新渲染。'), { info, raw, choose }),
+    group(zh('素材'), c.mats, p && zh('剪辑工程要是直接用着它，重新渲染时会缺。')),
+    group(zh('还没分类'), c.loose, p && zh('剪辑工程要是直接用着它，重新渲染时会缺。')),
   ].flat().filter(Boolean)
   const workspace = h('section.workspace', null, chapterHead(d, c), viewer, below.length > 0 && h('section.raw', null, below))
   const vers = historyCard(p, raw && choose)
@@ -2929,27 +2949,27 @@ function chapterPage(d, c) {
   const curVer = Player.version(p.path) || p.versions?.[0]?.v || ''
   const openCount = Player.count(p.path, curVer) ?? p.versions?.find(x => x.v === curVer)?.notes ?? 0
   const chatting = chatOn(d, c), activeTab = chatting ? 'chat' : sideTab.get(ck) || (openCount > 0 ? 'notes' : 'changes')
-  const chapLabel = single ? d.title : (c.root ? '原有内容' : part(c.name).name)
+  const chapLabel = single ? d.title : (c.root ? zh('原有内容') : part(c.name).name)
   const topside = h('div.topside.row', null,
-    tabBtn('notes', activeTab === 'notes', 'message-circle', '评论', h('span.count.num', null, openCount || '')),
-    tabBtn('changes', activeTab === 'changes', 'edits', '改变了什么'),
+    tabBtn('notes', activeTab === 'notes', 'message-circle', zh('评论'), h('span.count.num', null, openCount || '')),
+    tabBtn('changes', activeTab === 'changes', 'edits', zh('改变了什么')),
     chatTab(d, c, chatting),
     h('span.grow'),
     h('button.icon.side-toggle', { type: 'button', 'data-keep': 'side-toggle', onclick: toggleSide }, ic('panel-right')))
   const crumb = h('div.row.crumb', null,
     h('span.muted', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, chapLabel),
     ic('chevron-right'),
-    h('span.vnum.num', { 'data-crumb-ver': true }, curVer === 'unsaved' ? '未存' : V(curVer)),
+    h('span.vnum.num', { 'data-crumb-ver': true }, curVer === 'unsaved' ? zh('未存') : V(curVer)),
     h('span.grow'),
-    h('button.icon', { type: 'button', title: '上一条', 'aria-label': '上一条', onclick: () => Player.step(-1, $('.side-col')?.dataset.tab) }, ic('chevron-up')),
-    h('button.icon', { type: 'button', title: '下一条', 'aria-label': '下一条', onclick: () => Player.step(1, $('.side-col')?.dataset.tab) }, ic('chevron-down')))
+    h('button.icon', { type: 'button', title: zh('上一条'), 'aria-label': zh('上一条'), onclick: () => Player.step(-1, $('.side-col')?.dataset.tab) }, ic('chevron-up')),
+    h('button.icon', { type: 'button', title: zh('下一条'), 'aria-label': zh('下一条'), onclick: () => Player.step(1, $('.side-col')?.dataset.tab) }, ic('chevron-down')))
   const sideCol = h('aside.inspector.side-col', { 'data-ck': ck, 'data-unit': unitKey(d, c), 'data-path': p.path, 'data-tab': activeTab },
-    h('div.side-mini', { 'aria-label': '侧栏状态' },
-      h('span.side-stat', { 'data-open-tab': 'notes', title: '评论', 'aria-describedby': 'side-count' }, ic('message-circle'), h('span.count.num', { id: 'side-count' }, openCount || '')),
-      h('span.side-stat', { 'data-open-tab': 'changes', title: '改变了什么' }, ic('edits')), chatStat(d, c)),
+    h('div.side-mini', { 'aria-label': zh('侧栏状态') },
+      h('span.side-stat', { 'data-open-tab': 'notes', title: zh('评论'), 'aria-describedby': 'side-count' }, ic('message-circle'), h('span.count.num', { id: 'side-count' }, openCount || '')),
+      h('span.side-stat', { 'data-open-tab': 'changes', title: zh('改变了什么') }, ic('edits')), chatStat(d, c)),
     crumb,
     h('div.side-body', null,
-      h('div.side-pane', { 'data-pane': 'notes', 'data-off': activeTab !== 'notes' ? '' : null }, h('p.side-empty', null, '还没有评论'), deck[1]),
+      h('div.side-pane', { 'data-pane': 'notes', 'data-off': activeTab !== 'notes' ? '' : null }, h('p.side-empty', null, zh('还没有评论')), deck[1]),
       h('div.side-pane', { 'data-pane': 'changes', 'data-off': activeTab !== 'changes' ? '' : null }, deck[2]),
       chatPane(d, c, chatting)))
   const isOld = !!Player.earlier?.()
@@ -2962,13 +2982,13 @@ function seePlayer() { // 画面滑出去了，点原片、版本、评论或改
   if (r && (r.top < 44 || r.bottom > innerHeight + 1)) el.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' })
 }
 async function trash(d, f, warn, slot) {
-  if (d.trashAvailable === false) return toast('系统不支持移到废纸篓', 5000)
-  if (!await ask('删掉这个素材？', [h('p', null, h('strong', null, f.name), ' ', h('span.mute.num', null, gb(f.size))), warn && h('p.tip.bad', { style: 'margin:10px 0' }, warn),
-    h('p', { style: 'margin-top:8px;color:var(--sub)' }, '会移到 Mac 的废纸篓，后悔了可以从里面拿回来。清空废纸篓后才会腾出硬盘空间。')], '移到废纸篓', true)) return
+  if (d.trashAvailable === false) return toast(zh('系统不支持移到废纸篓'), 5000)
+  if (!await ask(zh('删掉这个素材？'), [h('p', null, h('strong', { translate: 'no' }, f.name), ' ', h('span.mute.num', null, gb(f.size))), warn && h('p.tip.bad', { style: 'margin:10px 0' }, warn),
+    h('p', { style: 'margin-top:8px;color:var(--sub)' }, zh('会移到 Mac 的废纸篓，后悔了可以从里面拿回来。清空废纸篓后才会腾出硬盘空间。'))], zh('移到废纸篓'), true)) return
   await call('/api/trash', { id: d.id, path: f.path, size: f.size, mtime: f.mtime })
   slot.replaceChildren()
   await refresh(true)
-  toast(`${f.name} 移到废纸篓了`)
+  toast(zh`${f.name} 移到废纸篓了`)
 }
 function rawList(d, list, warn, source) {
   return h('div.files', null, list.map(f => {
@@ -2982,8 +3002,8 @@ function rawList(d, list, warn, source) {
       if (slot.firstChild) return slot.replaceChildren()
       if (f.kind === 'image') return slot.append(h('img', { src: src(f.path), alt: f.name }))
       const m = f.kind === 'video' ? h('video', { controls: true, autoplay: true, src: src(f.path) }) : h('audio', { controls: true, autoplay: true, src: src(f.path) })
-      m.onerror = () => slot.replaceChildren(h('p.tip.bad', null, '这个文件在浏览器里放不了，点右边的文件夹图标，用别的软件打开。'))
-      const wait = /\.(aifc?|aiff)$/i.test(f.name) && h('p.mute.small', { style: 'margin:4px 8px' }, '第一次听要先转一下，长录音要等几秒…')
+      m.onerror = () => slot.replaceChildren(h('p.tip.bad', null, zh('这个文件在浏览器里放不了，点右边的文件夹图标，用别的软件打开。')))
+      const wait = /\.(aifc?|aiff)$/i.test(f.name) && h('p.mute.small', { style: 'margin:4px 8px' }, zh('第一次听要先转一下，长录音要等几秒…'))
       m.oncanplay = () => wait && wait.remove()
       slot.append(...[wait, m].filter(Boolean))
     }
@@ -2994,18 +3014,18 @@ function rawList(d, list, warn, source) {
     return h('div.file-item', null,
       h('div.file' + (active ? '.active' : ''), null,
         h('button.file-main', { type: 'button', title: f.name, onclick: toggle, 'data-raw': playable && f.name, 'aria-current': active && 'true' },
-          thumbEl, h('span.fname', null, f.name)),
+          thumbEl, h('span.fname', { translate: 'no' }, f.name)),
         !!count && h('span.count.blue.num', null, String(count)),
-        h('span.f-end', null, h('small.num', null, f.kind === 'folder' ? '文件夹' : gb(f.size)),
-          f.kind !== 'folder' && h('button.icon.del', { type: 'button', disabled: d.trashAvailable === false, title: d.trashAvailable === false ? '系统不支持移到废纸篓' : '删除', 'aria-label': `删除 ${f.name}`, onclick: attempt(() => trash(d, f, warn, slot)) }, ic('trash'))),
-        h('button.icon', { type: 'button', title: '在访达显示', 'aria-label': `在访达显示 ${f.name}`, onclick: reveal(f.path) }, ic('folder'))),
+        h('span.f-end', null, h('small.num', null, f.kind === 'folder' ? zh('文件夹') : gb(f.size)),
+          f.kind !== 'folder' && h('button.icon.del', { type: 'button', disabled: d.trashAvailable === false, title: d.trashAvailable === false ? zh('系统不支持移到废纸篓') : zh('删除'), 'aria-label': zh`删除 ${f.name}`, onclick: attempt(() => trash(d, f, warn, slot)) }, ic('trash'))),
+        h('button.icon', { type: 'button', title: zh('在访达显示'), 'aria-label': zh`在访达显示 ${f.name}`, onclick: reveal(f.path) }, ic('folder'))),
       slot)
   }))
 }
 // 新建、登记和交接共用一个小弹窗。剪贴板写入必须直接由提交触发。
 function formDialog(title, fields, submit, action, cls = '') {
   const dlg = $('#dlg'), error = h('small.bad.hint', { hidden: true, role: 'alert' })
-  const cancel = h('button.btn.outlined', { type: 'button', onclick: () => dlg.close() }, '取消')
+  const cancel = h('button.btn.outlined', { type: 'button', onclick: () => dlg.close() }, zh('取消'))
   const form = h('form.entry' + cls, { onsubmit: async e => {
     e.preventDefault()
     if (submit.disabled) return
@@ -3023,12 +3043,12 @@ function formDialog(title, fields, submit, action, cls = '') {
 async function newVideo(d) {
   const initial = d ? '' : (await call('/api/folder')).folder
   const input = h('input', { type: 'text', name: 'name', value: initial, required: true, autofocus: true, autocomplete: 'off' })
-  const hint = h('small.hint', { hidden: true }, '这个文件夹已经有了')
-  const submit = h('button.btn.primary', { type: 'submit' }, '新建')
+  const hint = h('small.hint', { hidden: true }, zh('这个文件夹已经有了'))
+  const submit = h('button.btn.primary', { type: 'submit' }, zh('新建'))
   function exists(on) {
     hint.hidden = !on
     submit.toggleAttribute('data-register', on)
-    submit.textContent = on ? '用它' : '新建'
+    submit.textContent = on ? zh('用它') : zh('新建')
   }
   async function check() {
     const name = input.value
@@ -3037,12 +3057,12 @@ async function newVideo(d) {
     const r = await call('/api/folder?name=' + encodeURIComponent(name)).catch(() => null)
     if (input.value === name && r) exists(r.exists)
   }
-  formDialog(d ? '新建章节' : '新建视频', h('label', null, '名字', input, hint), submit, async dlg => {
+  formDialog(d ? zh('新建章节') : zh('新建视频'), h('label', null, zh('名字'), input, hint), submit, async dlg => {
     const name = input.value
     let saved
     try { saved = await (d ? call('/api/chapter', { id: d.id, name }) : call('/api/new', { folder: name, mode: hint.hidden ? 'create' : 'register' })) }
     catch (e) {
-      if (d || e.message !== hint.textContent) throw e
+      if (d || e.data?.error !== '这个文件夹已经有了') throw e
       if (name === input.value) exists(true)
       return
     }
@@ -3118,18 +3138,18 @@ async function handoff(d,c) {
   for (const [job,path] of rawWrites) if (path===c.path) await job
   const info = await readRaw(d,c,c.use)
   if (watching?.key !== d.id+'/'+c.name || watching.path!==c.use || $('#dlg').open) return
-  if (!info.files.length) return toast('原片未找到')
+  if (!info.files.length) return toast(zh('原片未找到'))
   const notes = rawNotes(info), direct = Chat.linked()
-  const box = h('textarea', {'data-brief':true, rows:3, autofocus:true, maxlength:10000, placeholder:'讲什么？哪条必须用、哪条不用？留空就让 AI 自己挑'}, info.brief)
+  const box = h('textarea', {'data-brief':true, rows:3, autofocus:true, maxlength:10000, placeholder:zh('讲什么？哪条必须用、哪条不用？留空就让 AI 自己挑')}, info.brief)
   const items = [['原片', info.files], ['评论', notes], ['md', info.md]].filter(([, xs]) => xs.length)
-  const counts = items.flatMap(([k, xs], i) => [i > 0 && h('i.vr'), h('span.num', null, k + ' ' + xs.length)]).filter(Boolean)
-  const submitBtn = h('button.btn.primary', { type: 'submit' }, direct ? [ic('send'), '发送'] : [copyIcon(), '复制'])
-  formDialog('交给 Agent', [h('label', null, '说明（选填）', box), counts.length && h('div.totals', null, counts)], submitBtn, async dlg => {
+  const counts = items.flatMap(([k, xs], i) => [i > 0 && h('i.vr'), h('span.num', null, zh(k) + ' ' + xs.length)]).filter(Boolean)
+  const submitBtn = h('button.btn.primary', { type: 'submit' }, direct ? [ic('send'), zh('发送')] : [copyIcon(), zh('复制')])
+  formDialog(zh('交给 Agent'), [h('label', null, zh('说明（选填）'), box), counts.length && h('div.totals', null, counts)], submitBtn, async dlg => {
     const brief = box.value.trim()
     if (direct) {
       if (brief !== info.brief) await writeRaw(d, c, 'brief', { before: info.brief, brief })
       dlg.close()
-      Chat.send(d, c, { text: brief || (info.branch && notes.length ? `改这 ${notes.length} 条` : '剪这一章'), notes: notes.map(n => ({ at: n.at, text: n.text, file: n.file })) },
+      Chat.send(d, c, { text: brief || (info.branch && notes.length ? `改这 ${notes.length} 条` : '剪这一章'), ...(!brief && !notes.length && { lang: Words.lang }), notes: notes.map(n => ({ at: n.at, text: n.text, file: n.file })) },
         async (known, past, at) => { // 发之前章节可能改了名，路径以那时候的为准
           const info = await readRaw(at.d, at.c, at.c.use)
           if (!known) return [handoffText(info, brief, notes, at.d), past].filter(Boolean).join('\n\n')
@@ -3139,7 +3159,7 @@ async function handoff(d,c) {
     }
     await copy(handoffText(info, brief, notes, d), submitBtn)
     const saving = brief !== info.brief
-      ? writeRaw(d, c, 'brief', { before: info.brief, brief }).catch(e => toast('已复制，说明没存上。' + e.message))
+      ? writeRaw(d, c, 'brief', { before: info.brief, brief }).catch(e => toast(zh`已复制，说明没存上。${e.message}`))
       : null
     await new Promise(r => setTimeout(r, 480))
     if (dlg.open) dlg.close()
@@ -3155,28 +3175,28 @@ function askRemote(path) {
 // ---------- 上传、新建 ----------
 async function confirmPush(p) {
   const { files } = await call('/api/imported?project=' + encodeURIComponent(p.path))
-  const ok = await ask('上传到 V2 Video？', [
-    h('p', null, `会上传「${p.name}」存过的所有版本，包括工程里的原始素材。`, p.online ? '如果你公开过这个工程，新版本也会跟着公开。' : '第一次上传默认是私密的，只有你能看。'),
-    files.length > 0 && [h('p', null, `会带上这 ${files.length} 个导入的文件，确认里面没有露出密钥或隐私：`), h('pre', { style: 'max-height:180px' }, files.join('\n'))],
-  ], '上传')
+  const ok = await ask(zh('上传到 V2 Video？'), [
+    h('p', null, zh`会上传「${p.name}」存过的所有版本，包括工程里的原始素材。`, ' ', p.online ? zh('如果你公开过这个工程，新版本也会跟着公开。') : zh('第一次上传默认是私密的，只有你能看。')),
+    files.length > 0 && [h('p', null, zh`会带上这 ${files.length} 个导入的文件，确认里面没有露出密钥或隐私：`), h('pre', { style: 'max-height:180px' }, files.join('\n'))],
+  ], zh('上传'))
   if (!ok) return
   await call('/api/push', { project:p.path, branch:p.branch, version:p.version })
   delete remote[p.path]
-  toast('开始上传，可以先去忙别的')
+  toast(zh('开始上传，可以先去忙别的'))
   refresh(true)
 }
 function ask(title, kids, yes, danger) { // danger：默认停在「取消」，免得手快按了回车
   return new Promise(res => {
     const d = $('#dlg')
     d.replaceChildren(h('form', { method: 'dialog' }, h('h2', null, title), h('div.dlg-body', null, kids),
-      h('div.actions', null, h('button.btn.outlined', { value: '', autofocus: danger }, '取消'), h('button.btn.primary' + (danger ? '.danger' : ''), { value: 'yes' }, yes))))
+      h('div.actions', null, h('button.btn.outlined', { value: '', autofocus: danger }, zh('取消')), h('button.btn.primary' + (danger ? '.danger' : ''), { value: 'yes' }, yes))))
     d.returnValue = ''; d.onclose = () => res(d.returnValue === 'yes'); d.showModal()
   })
 }
 async function copy(text, btn) {
   await navigator.clipboard.writeText(text)
   if (btn) flashCopied(btn)
-  toast('复制好了，粘贴给 Agent 就行')
+  toast(zh('复制好了，粘贴给 Agent 就行'))
 }
 
 // ---------- 换页和刷新 ----------
@@ -3326,7 +3346,7 @@ async function refresh(force, pickedProject = false) {
   try {
     const { d, put } = await load()
     if (my !== seq) return
-    if ($('#toast').textContent === OFFLINE) toast('')
+    if ($('#toast').textContent === zh(OFFLINE)) toast('')
     put()
     const s = sign(d)
     if (force || s !== sig || late) { sig = s; paint(pickedProject) }
@@ -3337,7 +3357,7 @@ async function refresh(force, pickedProject = false) {
   } catch (e) {
     if (my !== seq) return
     if (e.code === 503 && appState) return
-    if (e.code !== 404) return toast(e.message, e.message === OFFLINE ? 0 : 7000)
+    if (e.code !== 404) return toast(e.message, e.message === zh(OFFLINE) ? 0 : 7000)
     if (busy()) return // 在别处删了，这边还在看或在写：等停下来再换
     route().page === 'desk' ? leave() : failed(e)
   }
@@ -3347,15 +3367,15 @@ function failed(e) {
   setDisk(null)
   const header = h('header.bar', null, h('b', null, 'CuTable'), h('span.grow'), disk, settingsBtn)
   show([header, h('section.content', null, h('div.no-video', null, ic('triangle-alert'),
-    h('p', null, e.code === 404 && route().page === 'desk' ? '没有这支视频，可能已经从视频库拿掉了。' : e.message),
-    h('div.row', { style: 'gap:8px;margin-top:6px' }, h('button.btn.outlined', { type: 'button', onclick: visit }, '再试一次'),
-      route().page !== 'lib' && h('a.btn.primary', { href: '#/lib' }, '去视频库看看'))))], 'lib')
+    h('p', null, e.code === 404 && route().page === 'desk' ? zh('没有这支视频，可能已经从视频库拿掉了。') : e.message),
+    h('div.row', { style: 'gap:8px;margin-top:6px' }, h('button.btn.outlined', { type: 'button', onclick: visit }, zh('再试一次')),
+      route().page !== 'lib' && h('a.btn.primary', { href: '#/lib' }, zh('去视频库看看')))))], 'lib')
 }
 function leave() {
   clearDesk()
   one = list = null
   history.replaceState(null, '', '#/lib')
-  toast('这支视频不在视频库里了')
+  toast(zh('这支视频不在视频库里了'))
   return visit()
 }
 async function visit() {
@@ -3446,14 +3466,14 @@ function setupToolInfo(id) {
   const missing = list.find(x => x.status === 'missing' || x.status === 'checking')
   let st = 'ready', pct = null, phase = '', code = '', message = '', detail = ''
   if (active) {
-    st = 'installing'; phase = PHASE_LABEL[active.status] || '安装中'
+    st = 'installing'; phase = PHASE_LABEL[active.status] ? zh(PHASE_LABEL[active.status]) : zh('安装中')
     const known = list.filter(x => x.total > 0)
     if (known.length === list.length && known.length > 0) {
       const b = known.reduce((s, x) => s + (x.bytes || 0), 0), tot = known.reduce((s, x) => s + x.total, 0)
       pct = Math.max(0, Math.min(100, Math.round(b / tot * 100)))
     } else if (active.total > 0) pct = Math.max(0, Math.min(100, Math.round((active.bytes || 0) / active.total * 100)))
   } else if (failed) {
-    st = 'failed'; code = failed.code || ''; message = failed.message || '安装失败'; detail = failed.detail || ''
+    st = 'failed'; code = failed.code || ''; message = Words.said(failed.message) || zh('安装失败'); detail = Words.said(failed.detail) || ''
   } else if (manual) {
     st = 'manual'
   } else if (missing) {
@@ -3536,11 +3556,11 @@ async function runSetupAction(payload) {
 function bindApp() {
   if (appBound) return
   appBound = true
-  settingsBtn.title = '设置 (⌘,)'
+  settingsBtn.title = zh('设置 (⌘,)')
   dropRing = h('div.app-drop-ring', { hidden: true, 'data-app-drop-ring': true })
   dropPill = h('div.app-drop-pill', { hidden: true, 'data-app-drop-pill': true }, h('i'), h('span'))
   copyCard = h('div.app-copy', { hidden: true, 'data-app-copy': true },
-    h('div.app-copy-top', null, h('strong.num', { 'data-app-copy-text': true }), h('button', { type: 'button', 'data-app-copy-cancel': true, onclick: attempt(cancelImport) }, '取消')),
+    h('div.app-copy-top', null, h('strong.num', { 'data-app-copy-text': true }), h('button', { type: 'button', 'data-app-copy-cancel': true, onclick: attempt(cancelImport) }, zh('取消'))),
     h('div.app-copy-track', null, h('i', { 'data-app-copy-bar': true })))
   document.body.append(dropRing, dropPill, copyCard)
   document.addEventListener('mousedown', e => {
@@ -3561,7 +3581,7 @@ function noteMissingTools(tools) {
   for (const k of ['v2', 'ffmpeg']) {
     if (tools[k] === false && !seenMissing.has(k)) {
       seenMissing.add(k)
-      if (!$('#toast').matches(':popover-open')) toast(`找不到 ${k}`, 4000, { label: '设置', run: openSettings })
+      if (!$('#toast').matches(':popover-open')) toast(zh`找不到 ${k}`, 4000, { label: zh('设置'), run: openSettings })
     }
   }
 }
@@ -3605,11 +3625,11 @@ function syncSetupCard(card, info) {
     stitch.setAttribute('hidden', ''); stitch.style.display = 'none'; stitch.classList.remove('indet')
   }
   const stEl = card.querySelector('.t-status')
-  if (info.st === 'missing' || info.st === 'manual') { stEl.className = 't-status'; stEl.textContent = '待安装' }
+  if (info.st === 'missing' || info.st === 'manual') { stEl.className = 't-status'; stEl.textContent = zh('待安装') }
   else if (info.st === 'installing') { stEl.className = 't-status blue num'; stEl.textContent = info.pct != null ? `${info.pct}%` : info.phase }
-  else if (info.st === 'done') { stEl.className = 't-status green'; stEl.textContent = '装好了' }
-  else if (info.st === 'ready') { stEl.className = 't-status'; stEl.textContent = '已有' }
-  else { stEl.className = 't-status bad'; stEl.textContent = info.message || '安装失败' }
+  else if (info.st === 'done') { stEl.className = 't-status green'; stEl.textContent = zh('装好了') }
+  else if (info.st === 'ready') { stEl.className = 't-status'; stEl.textContent = zh('已有') }
+  else { stEl.className = 't-status bad'; stEl.textContent = info.message || zh('安装失败') }
   const running = setupState?.state === 'running'
   const needRecheck = info.code === 'CONFLICT' || info.code === 'UNUSABLE'
   const foot = card.querySelector('.t-foot')
@@ -3617,15 +3637,15 @@ function syncSetupCard(card, info) {
   if (foot.dataset.fk !== footKey) {
     foot.dataset.fk = footKey
     if (info.st === 'manual' && info.id === 'git') {
-      foot.replaceChildren(h('button.btn.sm', { type: 'button', 'data-setup-git': true, disabled: setupBusy, onclick: attempt(() => runSetupAction({ action: 'git' })) }, '安装 Git ↗'))
+      foot.replaceChildren(h('button.btn.sm', { type: 'button', 'data-setup-git': true, disabled: setupBusy, onclick: attempt(() => runSetupAction({ action: 'git' })) }, zh('安装 Git ↗')))
     } else if (info.st === 'installing') {
-      foot.replaceChildren(h('button.link', { type: 'button', 'data-setup-cancel': true, disabled: setupBusy, onclick: attempt(() => runSetupAction({ action: 'cancel', task: setupState?.task })) }, '取消'))
+      foot.replaceChildren(h('button.link', { type: 'button', 'data-setup-cancel': true, disabled: setupBusy, onclick: attempt(() => runSetupAction({ action: 'cancel', task: setupState?.task })) }, zh('取消')))
     } else if (info.st === 'failed') {
       foot.replaceChildren(
-        info.detail && h('button.link', { type: 'button', 'data-setup-detail': info.id, onclick: () => { setupDetailOpen.has(info.id) ? setupDetailOpen.delete(info.id) : (setupDetailOpen.clear(), setupDetailOpen.add(info.id)); syncSetupScreen() } }, setupDetailOpen.has(info.id) ? '收起' : '详情'),
+        info.detail && h('button.link', { type: 'button', 'data-setup-detail': info.id, onclick: () => { setupDetailOpen.has(info.id) ? setupDetailOpen.delete(info.id) : (setupDetailOpen.clear(), setupDetailOpen.add(info.id)); syncSetupScreen() } }, setupDetailOpen.has(info.id) ? zh('收起') : zh('详情')),
         needRecheck
-          ? h('button.btn.sm', { type: 'button', 'data-setup-recheck': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'check' })) }, '重新检测')
-          : h('button.btn.sm', { type: 'button', 'data-setup-retry': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction(setupState?.task ? { action: 'retry', task: setupState.task } : { action: 'install', tools: [info.id] })) }, '重试'))
+          ? h('button.btn.sm', { type: 'button', 'data-setup-recheck': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'check' })) }, zh('重新检测'))
+          : h('button.btn.sm', { type: 'button', 'data-setup-retry': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction(setupState?.task ? { action: 'retry', task: setupState.task } : { action: 'install', tools: [info.id] })) }, zh('重试')))
     } else foot.replaceChildren()
   }
 }
@@ -3650,20 +3670,20 @@ function syncSetupScreen() {
   const primary = appScreen.querySelector('[data-setup-primary]')
   const skip = appScreen.querySelector('[data-setup-skip]')
   if (!running && missingAuto.length > 0) {
-    primary.textContent = missingAuto.length === 1 ? `安装 ${missingAuto[0].name}` : '全部安装'
+    primary.textContent = missingAuto.length === 1 ? zh`安装 ${missingAuto[0].name}` : zh('全部安装')
     primary.disabled = setupBusy
     primary.onclick = attempt(() => runSetupAction({ action: 'install', tools: missingAuto.map(x => x.id) }))
-    skip.hidden = false; skip.disabled = setupBusy; skip.textContent = '以后再说'
+    skip.hidden = false; skip.disabled = setupBusy; skip.textContent = zh('以后再说')
     skip.onclick = attempt(async () => { await runSetupAction({ action: 'skip' }); setupStep2 = true; renderAppScreen() })
   } else {
-    primary.textContent = appState?.state === 'pick' ? '下一步' : '进入工作台'
+    primary.textContent = appState?.state === 'pick' ? zh('下一步') : zh('进入工作台')
     primary.disabled = false
     primary.onclick = () => { setupStep2 = true; renderAppScreen() }
     if (!running && failedAuto.length > 1) {
-      skip.hidden = false; skip.disabled = setupBusy; skip.textContent = '重试失败项'
+      skip.hidden = false; skip.disabled = setupBusy; skip.textContent = zh('重试失败项')
       skip.onclick = attempt(() => runSetupAction(setupState?.task ? { action: 'retry', task: setupState.task } : { action: 'install', tools: failedAuto.map(x => x.id) }))
     } else if (!running && gitInfo.st === 'manual') {
-      skip.hidden = false; skip.disabled = setupBusy; skip.textContent = '重新检测'
+      skip.hidden = false; skip.disabled = setupBusy; skip.textContent = zh('重新检测')
       skip.onclick = attempt(() => runSetupAction({ action: 'check' }))
     } else skip.hidden = true
   }
@@ -3702,34 +3722,34 @@ function renderAppScreen() {
     appScreen = h('div.app-screen', { 'data-app-screen': 'setup' },
       h('header.bar', { style: 'border-bottom:0;grid-column:1/-1' }),
       h('section.welcome', null,
-        showSteps && h('div.steps', { 'data-setup-steps': true, 'aria-label': '第 1 步，共 2 步' }, h('i.cur'), h('i')),
-        h('h2', null, '先把工具装好'),
+        showSteps && h('div.steps', { 'data-setup-steps': true, 'aria-label': zh('第 1 步，共 2 步') }, h('i.cur'), h('i')),
+        h('h2', null, zh('先把工具装好')),
         h('div.ob-cards'),
         h('pre.ob-card-detail', { hidden: true }),
         h('div.ob-cta', null,
-          h('button.btn.primary', { type: 'button', 'data-setup-primary': true }, '全部安装'),
-          h('button.link', { type: 'button', 'data-setup-skip': true }, '以后再说'))))
+          h('button.btn.primary', { type: 'button', 'data-setup-primary': true }, zh('全部安装')),
+          h('button.link', { type: 'button', 'data-setup-skip': true }, zh('以后再说')))))
     document.body.append(appScreen, appDragTop)
     syncSetupScreen()
     return
   }
   if (mode === 'pick') {
     const err = h('div.app-err', { 'data-app-pick-error': true, role: 'alert' })
-    const btn = h('button.btn.primary', { type: 'button', 'data-app-pick-btn': true, onclick: () => runPick({}, btn, err) }, ic('folder-open'), '选文件夹')
+    const btn = h('button.btn.primary', { type: 'button', 'data-app-pick-btn': true, onclick: () => runPick({}, btn, err) }, ic('folder-open'), zh('选文件夹'))
     appScreen = h('div.app-screen', { 'data-app-screen': 'pick' },
       h('header.bar', { style: 'border-bottom:0;grid-column:1/-1' }),
       h('section.welcome', { 'data-app-pick-card': true },
-        setupFlow && h('div.steps', { 'data-setup-steps': true, 'aria-label': '第 2 步，共 2 步' }, h('i.done'), h('i.cur')),
+        setupFlow && h('div.steps', { 'data-setup-steps': true, 'aria-label': zh('第 2 步，共 2 步') }, h('i.done'), h('i.cur')),
         h('img.mark', { src: '/logo.png', alt: 'CuTable' }),
-        h('h2', null, '选「视频素材」文件夹'), btn, err))
+        h('h2', null, zh('选「视频素材」文件夹')), btn, err))
   } else {
-    const btn = h('button.btn.primary', { type: 'button', 'data-app-recheck': true, onclick: async () => { btn.disabled = true; try { await syncApp() } finally { btn.disabled = false } } }, '再检查')
-    const quit = h('button.btn.outlined', { type: 'button', 'data-app-quit': true, onclick: () => fetch('/api/app/quit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => window.close()) }, '退出')
+    const btn = h('button.btn.primary', { type: 'button', 'data-app-recheck': true, onclick: async () => { btn.disabled = true; try { await syncApp() } finally { btn.disabled = false } } }, zh('再检查'))
+    const quit = h('button.btn.outlined', { type: 'button', 'data-app-quit': true, onclick: () => fetch('/api/app/quit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => window.close()) }, zh('退出'))
     appScreen = h('div.app-screen', { 'data-app-screen': 'web' },
       h('header.bar', { style: 'border-bottom:0;grid-column:1/-1' }),
       h('section.welcome', { 'data-app-web-card': true },
         h('img.mark', { src: '/logo.png', alt: 'CuTable' }),
-        h('h2', null, '网页版正开着'),
+        h('h2', null, zh('网页版正开着')),
         h('div.app-acts', null, btn, quit)))
   }
   document.body.append(appScreen, appDragTop)
@@ -3772,7 +3792,7 @@ async function probeApp(left = 2) {
     const j = await r.json().catch(() => null)
     if (j?.app) {
       if (j.state !== 'web') await fetchInitialSetup()
-      applyApp(j)
+      applyApp(j); tellLang()
       if (setupSupported && setupState) applySetup(setupState)
     }
     try {
@@ -3812,10 +3832,10 @@ async function runPick(payload, btn, err, onSuccess) {
   } catch (e) {
     if (e.code === 409 && e.data?.confirm) {
       err.replaceChildren(
-        h('span', null, e.message || '这里不像视频素材文件夹'),
-        h('button.link', { type: 'button', 'data-app-pick-confirm': true, onclick: () => runPick({ ...(payload.ticket ? { ticket: payload.ticket } : {}), ...(e.data.ticket ? { ticket: e.data.ticket } : {}), confirm: true }, btn, err, onSuccess) }, '仍要使用'))
+        h('span', null, e.message || zh('这里不像视频素材文件夹')),
+        h('button.link', { type: 'button', 'data-app-pick-confirm': true, onclick: () => runPick({ ...(payload.ticket ? { ticket: payload.ticket } : {}), ...(e.data.ticket ? { ticket: e.data.ticket } : {}), confirm: true }, btn, err, onSuccess) }, zh('仍要使用')))
     } else {
-      err.textContent = e.message || '打不开这个文件夹'
+      err.textContent = e.message || zh('打不开这个文件夹')
     }
   } finally { if (btn) btn.disabled = false }
 }
@@ -3853,10 +3873,10 @@ function syncSettingsToolRow(row, info) {
   if (st.dataset.state !== anim) st.dataset.state = anim
   const mid = row.querySelector('.s-tmid'), msg = row.querySelector('.s-tmsg')
   if (info.st === 'installing') { mid.className = 's-tmid blue'; msg.textContent = info.pct != null ? `${info.pct}%` : info.phase }
-  else if (info.st === 'done') { mid.className = 's-tmid green'; msg.textContent = '已安装' }
-  else if (info.st === 'ready') { mid.className = 's-tmid'; msg.textContent = '可用' }
-  else if (info.st === 'failed') { mid.className = 's-tmid bad'; msg.textContent = info.message || '安装失败' }
-  else { mid.className = 's-tmid orange'; msg.textContent = '未找到' }
+  else if (info.st === 'done') { mid.className = 's-tmid green'; msg.textContent = zh('已安装') }
+  else if (info.st === 'ready') { mid.className = 's-tmid'; msg.textContent = zh('可用') }
+  else if (info.st === 'failed') { mid.className = 's-tmid bad'; msg.textContent = info.message || zh('安装失败') }
+  else { mid.className = 's-tmid orange'; msg.textContent = zh('未找到') }
   const bar = row.querySelector('.ob-bar'), fill = bar.firstChild
   if (info.st === 'installing') {
     bar.hidden = false
@@ -3870,14 +3890,14 @@ function syncSettingsToolRow(row, info) {
   if (act.dataset.ak !== actKey) {
     act.dataset.ak = actKey
     if (!setupSupported) act.replaceChildren()
-    else if (info.st === 'missing') act.replaceChildren(h('button.btn.sm', { type: 'button', 'data-tool-install': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'install', tools: [info.id] })) }, '安装'))
-    else if (info.st === 'manual' && info.id === 'git') act.replaceChildren(h('button.btn.sm', { type: 'button', 'data-tool-git': true, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'git' })) }, '安装 Git'))
-    else if (info.st === 'installing') act.replaceChildren(h('button.link', { type: 'button', 'data-tool-cancel': info.id, disabled: setupBusy, onclick: attempt(() => runSetupAction({ action: 'cancel', task: setupState?.task })) }, '取消'))
+    else if (info.st === 'missing') act.replaceChildren(h('button.btn.sm', { type: 'button', 'data-tool-install': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'install', tools: [info.id] })) }, zh('安装')))
+    else if (info.st === 'manual' && info.id === 'git') act.replaceChildren(h('button.btn.sm', { type: 'button', 'data-tool-git': true, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'git' })) }, zh('安装 Git')))
+    else if (info.st === 'installing') act.replaceChildren(h('button.link', { type: 'button', 'data-tool-cancel': info.id, disabled: setupBusy, onclick: attempt(() => runSetupAction({ action: 'cancel', task: setupState?.task })) }, zh('取消')))
     else if (info.st === 'failed') act.replaceChildren(
-      info.detail && h('button.link', { type: 'button', 'data-tool-detail': info.id, onclick: () => { setupDetailOpen.has(info.id) ? setupDetailOpen.delete(info.id) : setupDetailOpen.add(info.id); syncSettingsTools() } }, setupDetailOpen.has(info.id) ? '收起' : '详情'),
+      info.detail && h('button.link', { type: 'button', 'data-tool-detail': info.id, onclick: () => { setupDetailOpen.has(info.id) ? setupDetailOpen.delete(info.id) : setupDetailOpen.add(info.id); syncSettingsTools() } }, setupDetailOpen.has(info.id) ? zh('收起') : zh('详情')),
       needRecheck
-        ? h('button.btn.sm', { type: 'button', 'data-tool-recheck': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'check' })) }, '重新检测')
-        : h('button.btn.sm', { type: 'button', 'data-tool-retry': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction(setupState?.task ? { action: 'retry', task: setupState.task } : { action: 'install', tools: [info.id] })) }, '重试'))
+        ? h('button.btn.sm', { type: 'button', 'data-tool-recheck': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction({ action: 'check' })) }, zh('重新检测'))
+        : h('button.btn.sm', { type: 'button', 'data-tool-retry': info.id, disabled: running || setupBusy, onclick: attempt(() => runSetupAction(setupState?.task ? { action: 'retry', task: setupState.task } : { action: 'install', tools: [info.id] })) }, zh('重试')))
     else act.replaceChildren()
   }
   const det = row.querySelector('.ob-detail')
@@ -3901,34 +3921,38 @@ function openSettings() {
   const dlg = $('#dlg')
   if (dlg.open) return
   const isApp = appState?.state === 'ready', pref = themePref()
-  const picker = h('div.choice', { 'data-theme-picker': true, role: 'group', 'aria-label': '外观' },
+  const picker = h('div.choice', { 'data-theme-picker': true, role: 'group', 'aria-label': zh('外观') },
     [['light', 'sun', '浅色'], ['dark', 'moon', '深色'], ['system', 'monitor', '跟随系统']].map(([val, icon, label]) =>
       h('button' + (pref === val ? '.active' : ''), { type: 'button', 'data-theme-choice': val, 'aria-pressed': pref === val ? 'true' : 'false',
-        onclick: () => applyTheme(val, true) }, ic(icon), label)))
-  const sections = [h('section.pref.row', null, h('h3', null, '外观'), h('span.grow'), picker), Chat.picker()]
+        onclick: () => applyTheme(val, true) }, ic(icon), zh(label))))
+  const tongues = h('div.choice', { 'data-lang-picker': true, role: 'group', 'aria-label': zh('语言') },
+    [['zh', '中文'], ['en', 'English']].map(([val, label]) => // 语言用它自己的字写，切到哪边都认得
+      h('button' + (Words.lang === val ? '.active' : ''), { type: 'button', translate: 'no', 'data-lang-choice': val, 'aria-pressed': String(Words.lang === val),
+        onclick: () => Words.set(val) }, label)))
+  const sections = [h('section.pref.row', null, h('h3', null, zh('外观')), h('span.grow'), picker), h('section.pref.row', null, h('h3', null, zh('语言')), h('span.grow'), tongues), Chat.picker()]
   if (isApp) {
     const err = h('div.app-err', { 'data-app-settings-error': true, role: 'alert' })
     const changeBtn = h('button.btn.outlined', { type: 'button', 'data-app-change-root': true, disabled: !!activeTask,
       onclick: () => runPick({}, changeBtn, err, r => {
         dlg.close()
-        reloadLibrary(`已换到「${r.rootName}」`)
-      }) }, '更换…')
+        reloadLibrary(zh`已换到「${r.rootName}」`)
+      }) }, zh('更换…'))
     const diskLine = Number.isFinite(lastFree)
-      ? h('small.num', { 'data-app-disk': true, 'data-low': lastFree < 30e9 || null }, `磁盘可用 ${Math.round(lastFree / 1e9)} GB`)
+      ? h('small.num', { 'data-app-disk': true, 'data-low': lastFree < 30e9 || null }, zh`磁盘可用 ${Math.round(lastFree / 1e9)} GB`)
       : null
-    const recheckBtn = h('button.btn', { type: 'button', 'data-app-recheck-tools': true, style: 'color:var(--sub);margin-right:-6px', onclick: attempt(() => recheckTools()) }, ic('rotate-cw'), '重新检测')
+    const recheckBtn = h('button.btn', { type: 'button', 'data-app-recheck-tools': true, style: 'color:var(--sub);margin-right:-6px', onclick: attempt(() => recheckTools()) }, ic('rotate-cw'), zh('重新检测'))
     const toolList = h('div.app-tools', { 'data-app-tools': true })
     sections.push(
-      h('section.pref', null, h('h3', null, '视频素材文件夹'),
+      h('section.pref', null, h('h3', null, zh('视频素材文件夹')),
         h('div.row.folderline', null, ic('folder'),
           h('div.grow', { style: 'min-width:0' }, h('div.fname', { 'data-app-root': true, title: appState.root || '' }, appState.rootName || appState.root || ''), diskLine),
           changeBtn),
         err),
-      h('section.pref', null, h('div.row', null, h('h3', null, '本地工具'), h('span.grow'), recheckBtn), toolList))
+      h('section.pref', null, h('div.row', null, h('h3', null, zh('本地工具')), h('span.grow'), recheckBtn), toolList))
   }
   const form = h('form.sheet-settings', { 'data-settings-dialog': true, 'data-app-settings-dialog': true, onsubmit: e => { e.preventDefault(); dlg.close() } },
-    h('h2', null, '设置'), h('div.dlg-body', null, ...sections),
-    h('div.actions', null, h('button.btn.primary', { type: 'submit', 'data-app-settings-done': true }, '完成')))
+    h('h2', null, zh('设置')), h('div.dlg-body', null, ...sections),
+    h('div.actions', null, h('button.btn.primary', { type: 'submit', 'data-app-settings-done': true }, zh('完成'))))
   dlg.onclose = null
   dlg.replaceChildren(form)
   if (isApp) {
@@ -3950,7 +3974,7 @@ function dropTarget() {
   if (r.page !== 'desk' || !one || !one.activeChapter || r.sel === '其他素材' || r.id && one.id !== r.id || loading > 0) return null
   const c = one.chapters.find(x => x.name === one.activeChapter)
   if (!c) return null
-  const label = one.mode === 'single' ? one.title : c.name === '.' ? '原有内容' : part(c.name).name
+  const label = one.mode === 'single' ? one.title : c.name === '.' ? zh('原有内容') : part(c.name).name
   return { id: one.id, unit: c.name, label }
 }
 
@@ -3961,7 +3985,7 @@ function handleAppDrag({ phase, ticket, move, items = [] }) {
   if (appState.state === 'pick') {
     const card = $('[data-app-pick-card]'), err = $('[data-app-pick-error]'), btn = $('[data-app-pick-btn]')
     const ok = items.length === 1 && items[0]?.ok
-    const badMsg = items.length > 1 ? '一次只能选一个文件夹' : '这不是文件夹'
+    const badMsg = items.length > 1 ? zh('一次只能选一个文件夹') : zh('这不是文件夹')
     if (phase === 'enter' || phase === 'over') {
       if (card) card.dataset.dragOver = ok ? 'ok' : 'no'
       if (!ok) {
@@ -3985,8 +4009,8 @@ function handleAppDrag({ phase, ticket, move, items = [] }) {
     dropRing.hidden = false; dropRing.toggleAttribute('data-reject', reject)
     dropPill.hidden = false; dropPill.toggleAttribute('data-reject', reject)
     const hasMove = okItems.some(i => i.move === true), hasCopy = okItems.some(i => i.move === false)
-    const verb = hasMove && hasCopy ? '导入到' : (move || hasMove && !hasCopy) ? '移到' : '复制到'
-    dropPill.lastChild.textContent = activeTask ? '正在导入，请稍等' : !target ? '先打开一个视频' : !hasOk ? '只收视频和音频' : `${verb}「${target.label}」的原片`
+    const put = hasMove && hasCopy ? zh`导入到「${target?.label}」的原片` : (move || hasMove && !hasCopy) ? zh`移到「${target?.label}」的原片` : zh`复制到「${target?.label}」的原片`
+    dropPill.lastChild.textContent = activeTask ? zh('正在导入，请稍等') : !target ? zh('先打开一个视频') : !hasOk ? zh('只收视频和音频') : put
     return
   }
   if (phase === 'drop') {
@@ -4012,7 +4036,7 @@ function finishImport(taskId, data) {
   clearTimeout(activeTask.timer)
   activeTask = null
   setCopyCard(false)
-  if (data.state === 'error') return toast(data.error || '导入失败', 7000)
+  if (data.state === 'error') return toast(Words.said(data.error) || zh('导入失败'), 7000)
   refresh(true)
   const rs = Array.isArray(data.results) ? data.results : []
   const moved = rs.filter(r => r.result === 'moved').length
@@ -4020,13 +4044,13 @@ function finishImport(taskId, data) {
   const same = rs.filter(r => r.result === 'same-name').length
   const skip = rs.filter(r => r.result === 'skipped').length
   const added = moved + copied
-  const showDone = msg => data.undo ? toast(msg, 8000, { label: '撤销', run: attempt(() => undoImport(taskId)) }) : toast(msg, 4000)
-  if (data.state === 'cancelled') return showDone(added ? `已取消，已导入 ${added} 个` : '已取消')
-  if (!added) return toast(same && !skip ? '同名文件已在原片里' : '只收视频和音频', 4000)
-  const head = moved && !copied ? (moved === 1 && !same && !skip ? '已移到原片' : `已移入 ${moved} 个原片`)
-    : copied && !moved ? `已复制 ${copied} 个原片` : `已导入 ${added} 个原片`
-  const tail = [same && `${same} 个同名已跳过`, skip && `${skip} 个不是音视频已跳过`].filter(Boolean)
-  showDone([head, ...tail].join('，'))
+  const showDone = msg => data.undo ? toast(msg, 8000, { label: zh('撤销'), run: attempt(() => undoImport(taskId)) }) : toast(msg, 4000)
+  if (data.state === 'cancelled') return showDone(added ? zh`已取消，已导入 ${added} 个` : zh('已取消'))
+  if (!added) return toast(same && !skip ? zh('同名文件已在原片里') : zh('只收视频和音频'), 4000)
+  const head = moved && !copied ? (moved === 1 && !same && !skip ? zh('已移到原片') : zh`已移入 ${moved} 个原片`)
+    : copied && !moved ? zh`已复制 ${copied} 个原片` : zh`已导入 ${added} 个原片`
+  const tail = [same && zh`${same} 个同名已跳过`, skip && zh`${skip} 个不是音视频已跳过`].filter(Boolean)
+  showDone([head, ...tail].join(zh('，')))
 }
 
 async function pollImport(taskId) {
@@ -4036,7 +4060,7 @@ async function pollImport(taskId) {
     if (!activeTask || activeTask.id !== taskId) return
     if (data.state === 'copying') {
       const pct = data.bytesTotal > 0 ? Math.round(data.bytes / data.bytesTotal * 100) : 0
-      const label = activeTask.count > 1 ? `正在复制 ${activeTask.count} 个 · ${pct}%` : `正在复制 · ${pct}%`
+      const label = activeTask.count > 1 ? zh`正在复制 ${activeTask.count} 个 · ${pct}%` : zh`正在复制 · ${pct}%`
       setCopyCard(true, label, pct)
       activeTask.timer = setTimeout(() => pollImport(taskId), 250)
     } else if (data.state === 'done' || data.state === 'cancelled' || data.state === 'error') {
@@ -4052,18 +4076,18 @@ async function pollImport(taskId) {
 }
 
 async function startImport(ticket, id, unit, count) {
-  if (activeTask) return toast('正在导入，请稍等')
+  if (activeTask) return toast(zh('正在导入，请稍等'))
   activeTask = { id: null, count: Math.max(1, count), timer: null, starting: true }
   setCopyCard(false)
   try {
     const { task } = await call('/api/app/import', { ticket, id, unit })
-    if (!task) throw new Error('导入失败')
+    if (!task) throw new Error(zh('导入失败'))
     activeTask = { id: task, count: Math.max(1, count), timer: null, starting: false }
     pollImport(task)
   } catch (e) {
     activeTask = null
     setCopyCard(false)
-    toast(e.message || '导入失败', 7000)
+    toast(e.message || zh('导入失败'), 7000)
   }
 }
 
@@ -4084,17 +4108,17 @@ async function cancelImport() {
 async function undoImport(taskId) {
   const data = await call('/api/app/import', { task: taskId, action: 'undo' })
   refresh(true)
-  if (!Array.isArray(data?.results)) return toast(data?.error || '撤销失败', 6000)
+  if (!Array.isArray(data?.results)) return toast(Words.said(data?.error) || zh('撤销失败'), 6000)
   const rs = data.results
   const ok = rs.filter(r => ['moved', 'removed', 'deleted', 'undone'].includes(r.result)).length
   const same = rs.filter(r => r.result === 'same-name').length
   const fail = rs.length - ok - same
-  const why = rs.find(r => !['moved', 'removed', 'deleted', 'undone'].includes(r.result) && r.why)?.why
-  const msg = !rs.length ? '没有可撤销的文件'
-    : !ok ? (why || (same ? '原位置已有同名文件，未撤销' : '未能撤销'))
-    : !same && !fail ? '已撤销'
-    : [`已撤销 ${ok} 个`, same && `${same} 个同名未覆盖`, fail && `${fail} 个未撤销`, why].filter(Boolean).join('，')
-  if (data.undo) toast(msg, 8000, { label: '撤销', run: attempt(() => undoImport(taskId)) })
+  const why = rs.find(r => !['moved', 'removed', 'deleted', 'undone'].includes(r.result) && r.why)?.why, whyText = Words.said(why)
+  const msg = !rs.length ? zh('没有可撤销的文件')
+    : !ok ? (whyText || (same ? zh('原位置已有同名文件，未撤销') : zh('未能撤销')))
+    : !same && !fail ? zh('已撤销')
+    : [zh`已撤销 ${ok} 个`, same && zh`${same} 个同名未覆盖`, fail && zh`${fail} 个未撤销`, whyText].filter(Boolean).join(zh('，'))
+  if (data.undo) toast(msg, 8000, { label: zh('撤销'), run: attempt(() => undoImport(taskId)) })
   else toast(msg, ok && !same && !fail ? 3000 : 6000)
 }
 

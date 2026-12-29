@@ -577,6 +577,18 @@ pub(super) fn stop(d: &Arc<Desk>, p: &Place) -> Res<V> {
 mod tests {
     use super::*;
 
+    // 首页那行小字只有 Agent 自己的话，页面照原样显示、不翻。步骤是 CuTable 写的，不能混进来。
+    #[test]
+    fn line_is_only_what_the_agent_said() {
+        let step = json!({"kind":"step", "icon":"look", "text":"看了 稿.md"});
+        let mut c = json!({"id":"a", "state":"running", "steps":[step], "msgs":[
+            {"kind":"me", "show":{"text":"剪短"}}, step, {"kind":"version", "v":"v1"}
+        ]});
+        assert_eq!(status(&V::Null, &c)["line"], "");
+        c["msgs"][0] = json!({"kind":"agent", "text":"Trimmed\nthe intro."});
+        assert_eq!(status(&V::Null, &c)["line"], "Trimmed the intro.");
+    }
+
     #[test]
     fn unaccepted_instruction_cannot_finish_dispatch() {
         let home = Path::new("/private/tmp").join(format!("cutable-status-{}", Uuid::new_v4()));

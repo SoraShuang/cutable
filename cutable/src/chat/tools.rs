@@ -107,14 +107,14 @@ fn schema(main: bool) -> V {
     let mut props = json!({"agent":{"type":"string","enum":["claude","codex"]},"model":{"type":"string","description":"例如 opus 或 gpt-6.3-astra"},"effort":{"type":"string","description":"用户没说强度就别填。只有用户最近一次发言点名 Persistent 才可以填 persistent。"}});
     let mut helper = props.clone();
     helper["name"] = json!({"type":"string","description":"帮手的简短名字"});
-    helper["task"] = json!({"type":"string"});
+    helper["task"] = json!({"type":"string","description":"任务，用你回用户的那种语言写"});
     let mut list = vec![
         json!({"name":"call_agent","description":description,"inputSchema":{"type":"object","properties":helper,"required":["name","task"]}}),
     ];
     if main {
         props["chapter"] =
             json!({"type":["string","integer"],"description":"chapters 返回的章节名或章号"});
-        props["words"] = json!({"type":"string","description":"原样交给这一章的要求"});
+        props["words"] = json!({"type":"string","description":"原样交给这一章的要求，用你回用户的那种语言写"});
         list.push(json!({"name":"cut_chapter","description":"派给某一章。正在剪时当插话，跟着当前 Agent。只有用户明说才传 effort=persistent。做完会发消息给你，不用等。","inputSchema":{"type":"object","properties":props,"required":["chapter","words"]}}));
         list.push(json!({"name":"chapters","description":"查这支视频当前的章节、进度、版本、成片和剪辑回报路径。","inputSchema":{"type":"object","properties":{}}}));
     }

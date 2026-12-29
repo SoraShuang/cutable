@@ -38,6 +38,24 @@ fn desktop_worker() {
     fs::create_dir_all(&old).unwrap();
     fs::create_dir_all(&other).unwrap();
     assert!(library::initial().unwrap().is_none());
+    // 没选过语言就是中文，页面照例说一遍也不写文件。选过的下次打开还在。
+    let lang = library::support().join("lang.json");
+    words::load();
+    assert_eq!(words::say("选择"), "选择");
+    assert!(!words::set(&json!("zh")).unwrap() && !lang.exists());
+    assert!(words::set(&json!("en")).unwrap() && !words::set(&json!("en")).unwrap());
+    assert_eq!(words::say("设置…"), "Settings…");
+    for bad in [V::Null, json!("fr"), json!(1)] {
+        assert_eq!(words::set(&bad).unwrap_err().status, 400);
+    }
+    words::load();
+    assert!(words::english());
+    assert!(words::set(&json!("zh")).unwrap());
+    words::load();
+    assert!(!words::english());
+    fs::write(&lang, "{").unwrap();
+    words::load();
+    assert!(!words::english());
     assert!(library::check_folder(Path::new("/")).is_err());
     fs::write(other.join("notes.txt"), "1").unwrap();
     assert!(library::check_folder(&other).unwrap().1);

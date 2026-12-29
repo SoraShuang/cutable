@@ -78,13 +78,13 @@ function changePanel(id, jump) {
     const whole = [], timed = [], { prompts, changes, at, model } = x
     let request
     if (prompts.length) {
-      const dateStr = at ? new Date(at).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }) : ''
+      const dateStr = at ? Words.date(at, { month: 'numeric', day: 'numeric' }) : ''
       const toggle = h('button.wc-label', { type: 'button', 'aria-expanded': 'false' },
-        h('b', null, '当时提的要求'), h('span.grow'),
-        prompts.length > 1 && h('small', null, '共 ' + prompts.length + ' 条'),
+        h('b', null, zh('当时提的要求')), h('span.grow'),
+        prompts.length > 1 && h('small', null, zh`共 ${prompts.length} 条`),
         dateStr && h('small.num', null, dateStr),
         ic('chevron-down'))
-      const words = h('div.wc-prompt', null, prompts.at(-1))
+      const words = h('div.wc-prompt', { translate: 'no' }, prompts.at(-1))
       request = h('div.wc-card', null, toggle, words)
       words.onclick = () => { if (getSelection().isCollapsed) toggle.click() }
       toggle.onclick = () => {
@@ -95,17 +95,17 @@ function changePanel(id, jump) {
       }
     }
     const meta = (model || at) && h('div.wc-meta', null, ...(modelBadge(model) || []), h('span.grow'), at ? h('small.num', null, when(at)) : null)
-    const title = x.text && h('div.wc-ver', null, h('h2', null, x.text))
+    const title = x.text && h('div.wc-ver', null, h('h2', { translate: 'no' }, x.text))
     for (const change of changes) {
       const { from, to = from, text, removed, kind } = change
       if (!Number.isFinite(from) || from < 0 || !Number.isFinite(to) || to < from || duration && to - from > duration * .8) {
-        whole.push(h('div.wc-whole-item', null, h('small', null, '全片'), h('p', null, text)))
+        whole.push(h('div.wc-whole-item', null, h('small', null, zh('全片')), h('p', { translate: 'no' }, text)))
       } else {
         const a = clock(from), b = clock(to)
         const time = h('button.wc-pill.change-time.num', { type: 'button', 'data-at': from, disabled: !playable,
           onclick: e => { e.stopPropagation(); e.currentTarget.blur(); jump(from) } }, b !== a ? a + ' – ' + b : a)
         const node = h('div.wc-node', { onclick: () => { if (playable && getSelection().isCollapsed) jump(from) } },
-          time, h('p', null, kind === 'cut' && removed ? '剪掉 ' + removed + ' 秒 · ' : '', text))
+          time, h('p', null, kind === 'cut' && removed ? zh`剪掉 ${removed} 秒 · ` : '', text))
         timed.push({ node, from, span: to - from, end: to > from ? to : from + .5 })
       }
     }
@@ -113,7 +113,7 @@ function changePanel(id, jump) {
     items = playable ? timed : []
     root.replaceChildren(...[request, meta, title, whole.length && h('div.wc-whole', null, whole),
       timed.length && h('div.wc-tl', null, timed.map(x => x.node)),
-      !changes.length && h('p.mute.small', { style: 'margin-top:14px' }, '这一版没有记录具体改动')].filter(Boolean))
+      !changes.length && h('p.mute.small', { style: 'margin-top:14px' }, zh('这一版没有记录具体改动'))].filter(Boolean))
   }
   function step(dir) {
     if (!items.length) return
@@ -151,7 +151,7 @@ function make(d, c, p) {
   let selected, draft, generation = 0, loading = true, unavailable = false, revealed = false, sent
   const id = ++serial, off = new AbortController()
   const post = (action, more) => call('/api/comments', { project: p.path, action, ...more })
-  const root = h('section.player', { 'aria-label': '成片', 'data-keep': `player-${id}` })
+  const root = h('section.player', { 'aria-label': zh('成片'), 'data-keep': `player-${id}` })
   // 离开以后，留在整页上的监听自己撤掉（还没挂进页面时不提前撤）
   let mounted = false
   const on = (el, types, fn) => types.split(' ').forEach(t => el.addEventListener(t, e => {
@@ -206,7 +206,7 @@ function make(d, c, p) {
     v.pause()
     for (let i = 0; i < 100 && (v.seeking || want !== null || v.readyState < 2); i++) await sleep(50)
     for (let i = 0; i < 10 && seen !== cur; i++) await sleep(20) // 本来就停在这一帧时，浏览器不一定再报一次，不多等
-    if (v.seeking || v.readyState < 2) throw new Error('画面还没读出来，再试一次')
+    if (v.seeking || v.readyState < 2) throw new Error(zh('画面还没读出来，再试一次'))
   }
   on(v, 'seeked', () => { jump(); buffered() })
   on(v, 'pause', () => { if (loading || unavailable) return; if (want === null && !dragging) seek(v.seeking ? cur : seen ?? cur); wake(); update() })
@@ -245,27 +245,27 @@ function make(d, c, p) {
     const cv = h('canvas', { width: w, height: hh }), g = cv.getContext('2d')
     g.drawImage(v, 0, 0, w, hh); ink(g, draft.strokes, w, hh)
     const blob = await new Promise(r => cv.toBlob(r, 'image/png'))
-    if (!blob) throw new Error('这一帧没截下来，再试一次')
+    if (!blob) throw new Error(zh('这一帧没截下来，再试一次'))
     return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = () => rej(r.error); r.readAsDataURL(blob) })
   }
 
   // ---------- 写评论：平时是画面上的小胶囊，点一下变成画面浮层输入框 ----------
   const button = (icon, label, run, cls = '') => h('button.p-btn' + cls, { type: 'button', title: label, 'aria-label': label, onclick: run }, ic(icon))
   const sbtn = (icon, label, run, cls = '') => h('button.s-btn' + cls, { type: 'button', title: label, 'aria-label': label, onclick: run }, typeof icon === 'string' ? ic(icon) : icon)
-  const capTime = h('span.num'), capLead = document.createTextNode('在 '), cap = h('button.p-cap', { type: 'button', onclick: e => { e.stopPropagation(); open() } }, ic('message-circle'), h('span', null, capLead, capTime, ' 评论'))
-  const penBtn = sbtn('pencil', '在画面上画', () => setPen(!pen), '.s-pen'), undoBtn = sbtn('undo-2', '退一笔', undo, '.s-undo'), clearBtn = sbtn('trash', '画的全清掉', clear, '.s-clear')
-  const chip = h('span.n-at.num'), box = h('textarea', { rows: 1, maxlength: 4000, placeholder: '写评论…（Enter 发送，Shift+Enter 换行）', 'aria-label': '写评论' })
-  const dockBtn = sbtn(dockIcon(), '移到画面上方 / 放回底部', () => {
+  const capTime = h('span.num'), capLead = document.createTextNode(zh('在 ')), cap = h('button.p-cap', { type: 'button', onclick: e => { e.stopPropagation(); open() } }, ic('message-circle'), h('span', null, capLead, capTime, zh(' 评论')))
+  const penBtn = sbtn('pencil', zh('在画面上画'), () => setPen(!pen), '.s-pen'), undoBtn = sbtn('undo-2', zh('退一笔'), undo, '.s-undo'), clearBtn = sbtn('trash', zh('画的全清掉'), clear, '.s-clear')
+  const chip = h('span.n-at.num'), box = h('textarea', { rows: 1, maxlength: 4000, placeholder: zh('写评论…（Enter 发送，Shift+Enter 换行）'), 'aria-label': zh('写评论') })
+  const dockBtn = sbtn(dockIcon(), zh('移到画面上方 / 放回底部'), () => {
     morph.finish()
     const top = say.classList.toggle('dock-top')
-    dockBtn.title = dockBtn.ariaLabel = top ? '放回画面下方' : '移到画面上方'
+    dockBtn.title = dockBtn.ariaLabel = top ? zh('放回画面下方') : zh('移到画面上方')
   }, '.s-dock')
-  const sendBtn = h('button.s-go', { type: 'button', title: '发送 (Enter)', 'aria-label': '发送', onclick: () => send() }, sendIcon())
-  const closeBtn = sbtn('x', '收起 (Esc)', () => close(), '.s-close')
+  const sendBtn = h('button.s-go', { type: 'button', title: zh('发送 (Enter)'), 'aria-label': zh('发送'), onclick: () => send() }, sendIcon())
+  const closeBtn = sbtn('x', zh('收起 (Esc)'), () => close(), '.s-close')
   const body = h('div.s-in', null,
     h('div.s-top', null, box),
     h('div.s-bot', null,
-      h('span.s-time-grp.num', null, ic('message-circle'), sbtn('chevron-left', '上一帧', () => step(-1), '.by'), chip, sbtn('chevron-right', '下一帧', () => step(1), '.by')),
+      h('span.s-time-grp.num', null, ic('message-circle'), sbtn('chevron-left', zh('上一帧'), () => step(-1), '.by'), chip, sbtn('chevron-right', zh('下一帧'), () => step(1), '.by')),
       h('i.vr'), penBtn, undoBtn, clearBtn, dockBtn, h('span.grow'), closeBtn, sendBtn))
   const say = h('div.p-say', { hidden: true, onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation() }, body)
   let openedAt = 0
@@ -326,7 +326,7 @@ function make(d, c, p) {
         again = false
         opened = draft.open = true; draft.at = stamp(cur)
       }
-      if (root.isConnected) toast(saved ? '评论已保存，暂时读不到列表' : e.message, 7000)
+      if (root.isConnected) toast(saved ? zh('评论已保存，暂时读不到列表') : e.message, 7000)
     } finally {
       if (saved) { draft.strokes = []; if (root.isConnected) redraw() }
       sending = false; finish(); update()
@@ -335,7 +335,7 @@ function make(d, c, p) {
   }
 
   // ---------- 控制条 ----------
-  const range = h('input', { type: 'range', min: 0, max: 0, step: 1, value: 0, 'aria-label': '进度' }), marks = h('div.p-marks'), loaded = h('i'), tip = h('div.p-tip', { 'aria-hidden': 'true' })
+  const range = h('input', { type: 'range', min: 0, max: 0, step: 1, value: 0, 'aria-label': zh('进度') }), marks = h('div.p-marks'), loaded = h('i'), tip = h('div.p-tip', { 'aria-hidden': 'true' })
   const line = h('div.p-line', null, h('div.p-track', null, loaded, h('i.p-done')), h('i.p-knob'), marks, range, tip)
   fit.observe(line) // 竖屏视频可能一直等高等宽，进度条仍会跟着右栏收放。
   let groups = [], prevGroups = [], down = null
@@ -354,10 +354,10 @@ function make(d, c, p) {
     tip.classList.toggle('was', !!g?.prev)
     if (g?.prev) {
       const n = g.ns[g.idx % g.ns.length], many = g.ns.length > 1
-      tip.replaceChildren(h('b.num', null, `${V(g.ver)} · ${clock(n.at, 0)}`), many ? `${g.ns.length} 条 · ${n.text}` : n.text)
+      tip.replaceChildren(h('b.num', null, `${V(g.ver)} · ${clock(n.at, 0)}`), many ? zh`${g.ns.length} 条 · ${n.text}` : n.text)
     } else if (g) {
       const i = g.ns.findIndex(n => n.key === chosen), n = g.ns[Math.max(0, i)], many = g.ns.length > 1
-      tip.replaceChildren(h('b.num', null, clock(n.at, 2)), many ? i < 0 ? `${g.ns.length} 条评论` : `第 ${i + 1}/${g.ns.length} 条　${n.text}` : n.text)
+      tip.replaceChildren(h('b.num', null, clock(n.at, 2)), many ? i < 0 ? zh`${g.ns.length} 条评论` : zh`第 ${i + 1}/${g.ns.length} 条　${n.text}` : n.text)
     } else tip.replaceChildren(h('span.num', null, clock(stamp(Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (total() - 1))), 2)))
     const half = tip.offsetWidth / 2 - 8
     tip.style.left = Math.max(half, Math.min(r.width - half, g ? g.x : e.clientX - r.left)) + 'px'
@@ -378,22 +378,22 @@ function make(d, c, p) {
     for (let i = 0; i < v.buffered.length; i++) { const a = v.buffered.start(i) / d * 100, b = v.buffered.end(i) / d * 100; at.push(`transparent ${a}%,color-mix(in srgb,var(--ink) 14%,transparent) ${a}%,color-mix(in srgb,var(--ink) 14%,transparent) ${b}%,transparent ${b}%`) }
     loaded.style.background = at.length ? `linear-gradient(90deg,${at})` : ''
   }
-  const play = button('play', '播放', toggle), now = h('b'), all = document.createTextNode(''), time = h('span.p-time.num', null, now, all)
-  const loud = h('input', { type: 'range', min: 0, max: 1, step: .05, 'aria-label': '音量' }), mute = button('volume-2', '静音', () => { muted = v.muted = !v.muted; if (!muted && !v.volume) v.volume = volume = .5 })
+  const play = button('play', zh('播放'), toggle), now = h('b'), all = document.createTextNode(''), time = h('span.p-time.num', null, now, all)
+  const loud = h('input', { type: 'range', min: 0, max: 1, step: .05, 'aria-label': zh('音量') }), mute = button('volume-2', zh('静音'), () => { muted = v.muted = !v.muted; if (!muted && !v.volume) v.volume = volume = .5 })
   on(loud, 'input', () => { v.volume = volume = +loud.value; muted = v.muted = !volume; localStorage.volume = volume })
   on(v, 'volumechange', () => noise())
   function noise() {
     const quiet = v.muted || !v.volume
     loud.value = quiet ? 0 : v.volume; loud.style.setProperty('--p', (quiet ? 0 : v.volume * 100) + '%')
-    face(mute, quiet ? 'volume-x' : 'volume-2', quiet ? '打开声音' : '静音')
+    face(mute, quiet ? 'volume-x' : 'volume-2', quiet ? zh('打开声音') : zh('静音'))
   }
   function face(b, icon, label) { if (b.title === label) return; b.replaceChildren(ic(icon)); b.title = label; b.setAttribute('aria-label', label) }
-  const SPEEDS = [1, 1.25, 1.5, 2, .5], speed = h('button.p-speed.num', { type: 'button', title: '倍速', 'aria-label': '倍速', onclick: () => { v.defaultPlaybackRate = v.playbackRate = rate = SPEEDS[(SPEEDS.indexOf(rate) + 1) % SPEEDS.length]; speed.textContent = rate + '×' } }, rate + '×') // 点一下换一档
-  const full = button('maximize', '全屏', () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen().then(() => navigator.keyboard?.lock?.(['Escape'])).catch(() => {})) // 全屏里按 Esc 先收输入框，再按才退出
-  on(document, 'fullscreenchange', () => { const x = document.fullscreenElement === root; face(full, x ? 'minimize' : 'maximize', x ? '退出全屏' : '全屏'); wake() })
+  const SPEEDS = [1, 1.25, 1.5, 2, .5], speed = h('button.p-speed.num', { type: 'button', title: zh('倍速'), 'aria-label': zh('倍速'), onclick: () => { v.defaultPlaybackRate = v.playbackRate = rate = SPEEDS[(SPEEDS.indexOf(rate) + 1) % SPEEDS.length]; speed.textContent = rate + '×' } }, rate + '×') // 点一下换一档
+  const full = button('maximize', zh('全屏'), () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen().then(() => navigator.keyboard?.lock?.(['Escape'])).catch(() => {})) // 全屏里按 Esc 先收输入框，再按才退出
+  on(document, 'fullscreenchange', () => { const x = document.fullscreenElement === root; face(full, x ? 'minimize' : 'maximize', x ? zh('退出全屏') : zh('全屏')); wake() })
   const old = h('button.old-pill', { type: 'button', hidden: true, onclick: () => select(latest().v) })
   const opsSlot = h('span.p-ops-host', { style: 'display:contents' })
-  const bar = h('div.p-bar', null, line, h('div.p-row', null, play, button('back-10', '退 10 秒', () => skip(-10), '.skip'), button('ahead-10', '进 10 秒', () => skip(10), '.skip'), h('span.p-vol', null, mute, loud), time, old, h('div.p-mid'), h('span.p-end', null, opsSlot, speed, full)))
+  const bar = h('div.p-bar', null, line, h('div.p-row', null, play, button('back-10', zh('退 10 秒'), () => skip(-10), '.skip'), button('ahead-10', zh('进 10 秒'), () => skip(10), '.skip'), h('span.p-vol', null, mute, loud), time, old, h('div.p-mid'), h('span.p-end', null, opsSlot, speed, full)))
   // 点这些按钮不把光标从输入框带走；鼠标点过的按钮也不留焦点，接着按空格就是播放
   on(root, 'mousedown', e => { if (e.target.closest('button')) e.preventDefault() })
   // 全屏播放时，鼠标不动就收起控制条。
@@ -451,12 +451,12 @@ function make(d, c, p) {
           await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
           if (has && root.isConnected) {
             flashCopied(copyBtn)
-            toast('复制好了，粘贴给 Agent 就行')
+            toast(zh('复制好了，粘贴给 Agent 就行'))
           }
         } catch (e) {
           if (fail) throw fail
           if (done && !has) return
-          throw e instanceof Error ? e : new Error(String(e || '复制失败'))
+          throw e instanceof Error ? e : new Error(String(e || zh('复制失败')))
         }
       } else {
         const t = await load()
@@ -467,7 +467,7 @@ function make(d, c, p) {
       delete copyBtn.dataset.copying
       copying = false
     }
-  }) }, copyIcon(), '复制给 Agent', copyCount)
+  }) }, copyIcon(), zh('复制给 Agent'), copyCount)
   // 接上 Agent 以后，底下换成直接发。正在剪时只算还没发过的
   const handCount = h('span.count.num'), waiting = () => notes.filter(n => !Chat.sent(d, c, n))
   let handing = false
@@ -487,7 +487,7 @@ function make(d, c, p) {
         })
       openChat()
     } finally { handing = false; hand() }
-  }) }, ic('sparkles'), '发给 Agent', handCount)
+  }) }, ic('sparkles'), zh('发给 Agent'), handCount)
   function hand() {
     const direct = Chat.linked(), n = direct ? waiting().length : notes.length
     foot.hidden = !n
@@ -560,14 +560,14 @@ function make(d, c, p) {
     const { token } = await post('delete', identity(n))
     if (chosen === n.key) chosen = null
     await pull()
-    toast('评论删掉了', 7000, { label: '撤销', run: attempt(async () => { await post('undo', { token }); await pull() }) })
+    toast(zh('评论删掉了'), 7000, { label: zh('撤销'), run: attempt(async () => { await post('undo', { token }); await pull() }) })
   })
   function card(n) {
-    const here = !unavailable, tool = (icon, label, run, cls = '') => h('button' + cls, { type: 'button', title: label, 'aria-label': `${label}：${n.text}`, onclick: e => { e.stopPropagation(); run() } }, ic(icon))
-    const text = h('p', null, n.text)
-    const doneVer = n.resolved && n.done_in && /^v\d+$/i.test(n.done_in) ? V(n.done_in) + ' 已改' : null
-    const verLabel = n.version === 'unsaved' ? '未存' : V(n.version)
-    const tools = !n.resolved && h('div.n-tools', null, tool('pencil', '改文字', () => edit(n, text)), tool('trash', '删除', removeNote(n), '.bad'))
+    const here = !unavailable, tool = (icon, label, run, cls = '') => h('button' + cls, { type: 'button', title: label, 'aria-label': zh`${label}：${n.text}`, onclick: e => { e.stopPropagation(); run() } }, ic(icon))
+    const text = h('p', { translate: 'no' }, n.text)
+    const doneVer = n.resolved && n.done_in && /^v\d+$/i.test(n.done_in) ? zh`${V(n.done_in)} 已改` : null
+    const verLabel = n.version === 'unsaved' ? zh('未存') : V(n.version)
+    const tools = !n.resolved && h('div.n-tools', null, tool('pencil', zh('改文字'), () => edit(n, text)), tool('trash', zh('删除'), removeNote(n), '.bad'))
     const sketchImg = () => h('img', { src: picUrl(n, true), alt: '', style: `aspect-ratio:${v.videoWidth / v.videoHeight || 16 / 9}`, onerror: e => {
       const img = e.currentTarget
       if (!img.dataset.fb) { img.dataset.fb = '1'; img.src = picUrl(n, false); return }
@@ -580,12 +580,12 @@ function make(d, c, p) {
         h('span.grow'),
         doneVer && h('span.n-done', null, ic('check'), doneVer),
         tools),
-      text, n.hasDrawing && (here ? h('button.n-sketch', { type: 'button', 'aria-label': '跳到这一帧', onclick: e => { e.stopPropagation(); choose(n) } }, sketchImg())
-        : h('a.n-sketch', { href: picUrl(n), target: '_blank', 'aria-label': '看大图' }, sketchImg())))
+      text, n.hasDrawing && (here ? h('button.n-sketch', { type: 'button', 'aria-label': zh('跳到这一帧'), onclick: e => { e.stopPropagation(); choose(n) } }, sketchImg())
+        : h('a.n-sketch', { href: picUrl(n), target: '_blank', 'aria-label': zh('看大图') }, sketchImg())))
   }
   async function edit(n, text) { // 就地改：回车或点别处保存，Esc 不改
     await editing?.()
-    const field = h('textarea', { rows: 1, maxlength: 4000, 'aria-label': '改评论', onclick: e => e.stopPropagation() }, n.text)
+    const field = h('textarea', { rows: 1, maxlength: 4000, 'aria-label': zh('改评论'), onclick: e => e.stopPropagation() }, n.text)
     let done
     const close = () => { editing = null; field.onblur = null; field.replaceWith(text) }
     const save = () => done ??= (async () => {
@@ -647,8 +647,8 @@ function make(d, c, p) {
         prevGroups = rawPrev.filter(pg => !groups.some(wg => Math.abs(wg.x - pg.x) < 8))
       }
     }
-    for (const g of prevGroups) g.el = h('button.prev' + (g.ns.length > 1 ? '.many' : ''), { type: 'button', style: `--x:${g.x / (wide || 1)}`, 'aria-label': `${V(g.ver)} · ${clock(g.ns[0].at, 0)} 的评论` })
-    for (const g of groups) g.el = h('button' + (g.ns.every(n => n.resolved) ? '.done' : '') + (g.ns.length > 1 ? '.many' : ''), { type: 'button', style: `--x:${g.x / (wide || 1)}`, 'aria-label': `跳到 ${clock(g.ns[0].at, 2)} 的评论`, onclick: () => pick(g) })
+    for (const g of prevGroups) g.el = h('button.prev' + (g.ns.length > 1 ? '.many' : ''), { type: 'button', style: `--x:${g.x / (wide || 1)}`, 'aria-label': zh`${V(g.ver)} · ${clock(g.ns[0].at, 0)} 的评论` })
+    for (const g of groups) g.el = h('button' + (g.ns.every(n => n.resolved) ? '.done' : '') + (g.ns.length > 1 ? '.many' : ''), { type: 'button', style: `--x:${g.x / (wide || 1)}`, 'aria-label': zh`跳到 ${clock(g.ns[0].at, 2)} 的评论`, onclick: () => pick(g) })
     marks.replaceChildren(...prevGroups.map(g => g.el), ...groups.map(g => g.el))
   }
   function pick(g) {
@@ -679,7 +679,7 @@ function make(d, c, p) {
   }
   async function pull() {
     const my = ++asked, now = await call('/api/comments?project=' + encodeURIComponent(p.path))
-    if (now.branch !== p.branch) throw new Error('工程已经切换分支')
+    if (now.branch !== p.branch) throw new Error(zh('工程已经切换分支'))
     if (now.historyPending && !historySyncing && performance.now() >= historySyncAt) {
       historySyncing = true
       post('sync', { branch: p.branch }).then(
@@ -738,8 +738,8 @@ function make(d, c, p) {
     if (+range.value !== cur) range.value = cur
     line.style.setProperty('--at', x); range.setAttribute('aria-valuetext', clock(t, 2))
     now.textContent = clock(t, fine ? 2 : 0); all.data = ` / ${clock(v.duration || 0)}`; chip.textContent = (earlier() ? V(selected.v) + ' · ' : '') + clock(t, 2)
-    capTime.textContent = clock(empty() ? t : draft.at); cap.classList.toggle('kept', !empty() && !sending); capLead.data = (!empty() && !sending ? '继续在 ' : '在 ') + (earlier() ? V(selected.v) + ' ' : '')
-    v.paused ? face(play, 'play', '播放') : face(play, 'pause', '暂停')
+    capTime.textContent = clock(empty() ? t : draft.at); cap.classList.toggle('kept', !empty() && !sending); capLead.data = !empty() && !sending ? earlier() ? zh`继续在 ${V(selected.v)} ` : zh('继续在 ') : earlier() ? zh`在 ${V(selected.v)} ` : zh('在 ')
+    v.paused ? face(play, 'play', zh('播放')) : face(play, 'pause', zh('暂停'))
     root.classList.toggle('writing', opened); root.classList.toggle('pen', pen)
     morph.to(opened ? 'say' : 'cap'); penBtn.setAttribute('aria-pressed', pen)
     undoBtn.hidden = clearBtn.hidden = !draft.strokes.length
@@ -796,23 +796,23 @@ function make(d, c, p) {
   }
   function labelVersion() {
     old.hidden = !earlier()
-    if (!old.hidden) old.replaceChildren(V(selected.v) + ' 旧版 · ', h('strong', null, '回 ' + V(latest().v)))
+    if (!old.hidden) old.replaceChildren(zh`${V(selected.v)} 旧版 · `, h('strong', null, zh`回 ${V(latest().v)}`))
     root.dataset.version = selected.v
     const cv = document.querySelector('[data-crumb-ver]')
-    if (cv) cv.textContent = selected.v === 'unsaved' ? '未存' : V(selected.v)
+    if (cv) cv.textContent = selected.v === 'unsaved' ? zh('未存') : V(selected.v)
     document.querySelector('main.desk-shell')?.classList.toggle('oldview', earlier())
     reveal()
   }
   function showMissing() {
     morph.finish(); unavailable = true; still.remove()
     const back = latest()
-    missing.replaceChildren(h('p',null,'本地找不到 ' + (selected.oid ? V(selected.v) + ' ' : '') + '成片'),
-      h('div.row', null, back && back.v !== selected.v && h('button.btn', {onclick:() => select(back.v)},'回到最新 ' + V(back.v)),
-        p.url && selected.uploaded && h('a.btn',out(p.url),'去 V2 Video 看')))
+    missing.replaceChildren(h('p',null,selected.oid ? zh`本地找不到 ${V(selected.v)} 成片` : zh('本地找不到成片')),
+      h('div.row', null, back && back.v !== selected.v && h('button.btn', {onclick:() => select(back.v)},zh`回到最新 ${V(back.v)}`),
+        p.url && selected.uploaded && h('a.btn',out(p.url),zh('去 V2 Video 看'))))
     missing.hidden = false
     box0.hidden = bar.hidden = true
     root.classList.remove('idle')
-    if (document.fullscreenElement === root) missing.append(button('minimize','退出全屏',() => document.exitFullscreen()))
+    if (document.fullscreenElement === root) missing.append(button('minimize',zh('退出全屏'),() => document.exitFullscreen()))
   }
   // 同一播放器原地切源，全屏根节点不动。连续选择时旧请求和旧帧回调都不再更新界面。
   async function loadMedia(x, query, t, my) {
@@ -890,7 +890,7 @@ function make(d, c, p) {
     changes.load(query, x.video === 'ok', media, displayedAt)
     if (manual && document.fullscreenElement === root) {
       clearTimeout(cueTimer)
-      notice.textContent = x.oid ? V(x.v) : '未存'
+      notice.textContent = x.oid ? V(x.v) : zh('未存')
       notice.hidden = false
       cueTimer = setTimeout(() => notice.hidden = true, 1100)
     }
@@ -951,7 +951,7 @@ function make(d, c, p) {
     busy:() => dragging || !!stroke || pen || sending || !!editing || opened || document.fullscreenElement === root || document.activeElement === box,
     async flush() {
       if (editing) await editing()
-      if (sending) throw new Error('正在发送评论，请稍后再试')
+      if (sending) throw new Error(zh('正在发送评论，请稍后再试'))
     },
   }
   noise(); sync(p); look()

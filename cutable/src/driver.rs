@@ -14,6 +14,7 @@ extern "C" {
     fn driver_chrome(view: *mut c_void, bounds: *mut f64, rgb: *mut i32);
     fn driver_front(view: *mut c_void);
     fn driver_key(key: *const c_char, shift: bool) -> bool;
+    fn driver_menu() -> *mut c_char;
     fn driver_is_expression(code: *const c_char) -> bool;
     fn driver_eval(view: *mut c_void, js: *const c_char, ctx: *mut c_void, cb: Reply);
     fn driver_snapshot(view: *mut c_void, frame: bool, ctx: *mut c_void, cb: Reply);
@@ -366,6 +367,23 @@ pub fn run(app: &App, b: &V) -> Res<V> {
     if b["menu"] == "settings" {
         window::settings(w);
         return Ok(json!({"ok":true}));
+    }
+    if b["menu"] == "list" {
+        let (tx, rx) = mpsc::channel();
+        w.run_on_main_thread(move || {
+            let list = unsafe {
+                let ptr = driver_menu();
+                let list = serde_json::from_slice::<V>(CStr::from_ptr(ptr).to_bytes());
+                libc::free(ptr.cast());
+                list
+            };
+            let _ = tx.send(list);
+        })
+        .map_err(|e| bad(500, e.to_string()))?;
+        let list = rx
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|_| bad(504, "等待窗口响应超时"))?;
+        return Ok(json!({"items":list?}));
     }
     if let Some(key) = b["key"].as_str() {
         // 只问本应用的菜单认不认这个快捷键，不往系统里发按键。

@@ -108,7 +108,7 @@ export async function tree({desk,until,alive,KEY,OPUS,GPT}) {
     assert.deepEqual(Buffer.from(await (await t.raw(imageAt(addr,data.id))).arrayBuffer()),png)
     return data
   }
-  const showPic = (addr,text,pic,who={},status=200)=>t.api('/api/chat/send',{...addr,...who,requestId:randomUUID(),show:{text,images:[pic.id]}},status)
+  const showPic = (addr,text,pic,who={},status=200,lang)=>t.api('/api/chat/send',{...addr,...who,requestId:randomUUID(),show:{text,images:[pic.id],lang}},status)
   const image = (dir,name)=>{fs.mkdirSync(dir+'/素材',{recursive:true});fs.writeFileSync(dir+'/素材/'+name,png)}
   try {
     await t.up()
@@ -124,7 +124,9 @@ export async function tree({desk,until,alive,KEY,OPUS,GPT}) {
     assert.deepEqual(await t.api('/api/chat/board?rev='+encodeURIComponent(old.rev)),{rev:old.rev,same:true})
     const ref = await paste(main)
     assert.ok(ref.path.endsWith('-main/'+ref.id))
-    const lead = await after(()=>showPic(main,'先查章节',ref,OPUS))
+    await showPic(main,'先查章节',ref,OPUS,400,'fr')
+    const lead = await after(()=>showPic(main,'先查章节',ref,OPUS,200,'en')) // 只点按钮时带界面语言，叫醒时也照它
+    assert.equal((await look(main)).messages[0].show.lang,'en')
     assert.equal(lead.text.split(ref.path).length,2)
     assert.deepEqual((await look(main)).messages[0].show.images,[ref])
     await when(main,'running')
@@ -189,6 +191,8 @@ export async function tree({desk,until,alive,KEY,OPUS,GPT}) {
     image(t.root+'/分章','新桌子.png')
     const wake = await after(()=>artist.finish('桌子画好了。'))
     assert.equal(wake.session,lead.session)
+    for (const x of [lead,wake]) assert.ok(x.text.includes('用英文回，命令的说明也用英文。') && !x.text.includes('我最近写的话'))
+    assert.ok(artist.text.includes('用中文回，命令的说明也用中文。') && !artist.text.includes('最近一句要求'))
     assert.ok(lead.text.includes('收到后先用一句话应一声。'))
     assert.ok(wake.text.includes('不用先应一声，直接说结果。'))
     assert.ok(!wake.text.includes('收到后先用一句话应一声。'))
@@ -212,6 +216,7 @@ export async function tree({desk,until,alive,KEY,OPUS,GPT}) {
     // 三章都开着。正在剪的章沿用原模型，重新派活只收到一句插话。
     const example = await paste(main)
     const chief = await after(()=>showPic(main,'三章一起剪',example,GPT))
+    assert.ok(chief.text.includes('用中文回，命令的说明也用中文。'))
     assert.ok(chief.text.includes('  贴的图「'+ref.path+'」'))
     assert.equal(chief.text.split(example.path).length,2)
     await checkTools(chief,['call_agent','chapters','cut_chapter'])

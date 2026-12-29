@@ -34,6 +34,13 @@ const app=async()=> (await (await fetch(b+'/api/app')).json()).state
 assert.equal(await app(),'web')
 assert.equal((await fetch(b+'/api/videos')).status,503)
 assert.equal((await fetch(b+'/')).status,200)
+// 界面语言不用等素材库，网页版正开着也能记。
+const speak=async(lang,status=200,origin=b)=>assert.equal((await fetch(b+'/api/app/lang',{method:'POST',headers:{origin},body:JSON.stringify({lang})})).status,status)
+const spoken=async()=>JSON.parse(await fs.readFile(tmp+'/Library/Application Support/cutable/lang.json','utf8')).lang
+await speak('en'); assert.equal(await spoken(),'en')
+await speak('fr',400); await speak('zh',403,'http://example.com'); assert.equal(await spoken(),'en')
+await speak('zh'); assert.equal(await spoken(),'zh')
+console.log('PASS language')
 const enc=encodeURIComponent
 const setup=root+'/分章/2-展示/原片/'
 for(const name of ['样片2','样片10','中','爱','测试','测量','café'])await fs.writeFile(setup+name+'.mp4','x')
@@ -58,7 +65,7 @@ const urls=['videos',...['raw','cut','chapters','mixed','empty','missing'].map(n
 urls.push('raw?id=chapters&unit=2-展示','folder?name=cafe\u0301','frames?path=vfr.mp4')
 const read=async(base,p)=>{let r=await fetch(base+'/api/'+p);const json=await r.json();if('free' in json){assert.equal(typeof json.free,'number');json.free=0}return [r.status,json]}
 for(const p of urls){const n=await read(a,p),r=await read(b,p);assert.deepEqual(n,r,p);console.log('json',p.split('?')[0],n[0])}
-const paths=['/','/player.js','/raw.js','/chat.js','/icons.svg']
+const paths=['/','/player.js','/raw.js','/chat.js','/words.js','/en.json','/icons.svg']
 for (const p of paths){
  const get=async base=>{let r=await fetch(base+p);return [r.status,r.headers.get('content-type'),r.headers.get('content-security-policy'),Buffer.from(await r.arrayBuffer())]}
  assert.deepEqual(await get(a),await get(b));console.log('static',p)

@@ -32,9 +32,9 @@
   - 左下角的按钮在「已完成」和「正在做」之间来回切。在「已完成」里右键可以放回正在做，或点列表上面的「批量整理」一次选好几支，再点一次就退出。批量整理时可以切换到正在做、已完成或全部。改标题、标为完成、放回和删除都能撤销。
   - 从视频库删除只拿掉记录，电脑里的文件和 V2 Video 上的视频都不动。要找回来，点左上角的「＋」，填同一个文件夹名，点「用它」。文件夹移走以后再建同名的，会当成新的一支。
 
-顶栏高 44px，桌面端自动避开红绿灯并随缩放同步调整（200% 缩放不重叠），中间留空便于拖窗。工作台的顶栏左边直达「视频库」，和红绿灯隔开至少 40 点。顶栏的访达图标是「打开文件夹」，设置齿轮在它左边。点设置齿轮打开设置，外观支持「浅色 / 深色 / 跟随系统」三选一（仅存 `localStorage.theme`，旧的 `light`/`dark` 原样保留，无值默认跟随系统，切换瞬间生效、多标签同步）；有能用的 Agent 时多一节「对话里的模型」（只记藏起来的，存在 `localStorage.chatModelsOff`）；桌面端设置另含视频素材文件夹（含磁盘可用空间，低于 30 GB 标橙）和本地工具状态，网页版只显示外观且不拦截浏览器快捷键。硬盘剩不到 30 GB 时，每页顶栏右侧按钮左边都会显示紧凑提醒，点击可直接打开设置。
+顶栏高 44px，桌面端自动避开红绿灯并随缩放同步调整（200% 缩放不重叠），中间留空便于拖窗。工作台的顶栏左边直达「视频库」，和红绿灯隔开至少 40 点。顶栏的访达图标是「打开文件夹」，设置齿轮在它左边。点设置齿轮打开设置，外观支持「浅色 / 深色 / 跟随系统」三选一（仅存 `localStorage.theme`，旧的 `light`/`dark` 原样保留，无值默认跟随系统，切换瞬间生效、多标签同步）；下面一行选「中文 / English」，存在 `localStorage.lang`，没选过就是中文，不看系统语言，切换不重载，正在播的视频和没发的字都不动；有能用的 Agent 时多一节「对话里的模型」（只记藏起来的，存在 `localStorage.chatModelsOff`）；桌面端设置另含视频素材文件夹（含磁盘可用空间，低于 30 GB 标橙）和本地工具状态，网页版只显示外观和语言，且不拦截浏览器快捷键。硬盘剩不到 30 GB 时，每页顶栏右侧按钮左边都会显示紧凑提醒，点击可直接打开设置。
 
-桌面端按 ⌘+ 放大界面，⌘- 缩小，⌘0 回到原样，菜单栏「View」里也有。档位和浏览器一样，67% 到 200%，关掉再打开还是上次的大小。网页版用浏览器自己的缩放。
+桌面端按 ⌘+ 放大界面，⌘- 缩小，⌘0 回到原样，菜单栏「显示」里也有。档位和浏览器一样，67% 到 200%，关掉再打开还是上次的大小。网页版用浏览器自己的缩放。
 
 ## 怎么用
 
@@ -55,11 +55,14 @@
 ## 文件
 
 - `server.mjs` 提供本地服务。`/api/versions` 读取当前分支的版本清单，`/api/version` 取单版详情。按版本从 Git 只读查找 `.v2/commit.json` 和 `.v2/assets.json`，用该版的成片路径和哈希找到本地对象。`/version/media` 支持分段读取，`/version/frames` 提供对应的帧表。切换版本无需恢复工程或下载文件。
-- `index.html`：网页，与桌面端 CuTable 共用。采用单色平底与 1px 细线的三栏壳布局、44px 顶栏和顶栏左边的「视频库」入口，外观三选一（浅色 / 深色 / 跟随系统）存于 `localStorage.theme` 并在首屏 `<head>` 同步解析。启动时探测 `GET /api/app`，网页版返回 404 不启用桌面端专属界面（设置弹窗仅显示外观）；桌面端启用 Overlay 顶栏留位与空白处拖窗、首次引导安装工具（`GET/POST /api/app/setup`）与选目录、网页版冲突遮罩、设置弹窗（目录与磁盘可用空间、本地工具行内安装与状态 / `cutable:settings`）、缺 `v2` / `ffmpeg` 提示及拖入原片（`cutable:drag`）。颜色、字体、动效都在最上面的样式里，改完刷新就生效。
+- `index.html`：网页，与桌面端 CuTable 共用。采用单色平底与 1px 细线的三栏壳布局、44px 顶栏和顶栏左边的「视频库」入口，外观三选一（浅色 / 深色 / 跟随系统）存于 `localStorage.theme` 并在首屏 `<head>` 同步解析。启动时探测 `GET /api/app`，网页版返回 404 不启用桌面端专属界面（设置弹窗仅显示外观和语言）；桌面端启用 Overlay 顶栏留位与空白处拖窗、首次引导安装工具（`GET/POST /api/app/setup`）与选目录、网页版冲突遮罩、设置弹窗（目录与磁盘可用空间、本地工具行内安装与状态 / `cutable:settings`）、缺 `v2` / `ffmpeg` 提示及拖入原片（`cutable:drag`）。颜色、字体、动效都在最上面的样式里，改完刷新就生效。
 - `raw.js` 负责原片播放和整秒文字评论。原片预览用 `/media` 的分段读取，不取帧表。浏览器无法解码时可在访达显示源文件。
 - `.raw-comments.json` 按需保存在 `原片/` 旁，只有工作台写。`schema` 为 1，`brief` 是选填说明，`notes` 记录相对文件名、文件标识、大小、修改时间、秒数、文字和编号。能凭文件标识、大小和修改时间唯一认出的同盘改名会接回评论。文件被替换、移走或归属不清时，原评论列在「原片未找到」，可以删除，不会带进交接文字。原片意见不走 `v2 comments` 或 `--resolves`。
 - `player.js` 负责按版本播放、改动定位和评论。评论保存在剪辑工程的 `.v2/comments/`，Agent 用 `v2 comments` 就能看到，存版本时加 `--resolves c1` 标记改好。为防止同一份成片连续保存后评论跟错版本，工作台只给新写的未存评论在 `~/Library/Caches/视频工作台/未存评论/` 缓存成片哈希和当时的最新版本号，按此认出第一次存下该成片的版本。只看片时不会回写评论文件。
 - `chat.js` 让主对话、章节和帮手共用右栏，按消息编号更新。首页用 `/api/chat/board` 取进度，进章节后用 `/api/chat/seen` 记下已看。章节的交接由页面拼，主对话和帮手的由后台拼。对话接口只在 CuTable 中可用，每次启动换一个口令（`window.__cutableKey`）。
+- `words.js`：中英切换。页面里的中文都写成 `zh('…')`，带数字和名字的写成 `` zh`第 ${n} 章` ``，要整句写，不要拆开拼。后端的话用 `Words.said(…)` 翻，日期用 `Words.date(…)`。名字、评论和 Agent 说的话不翻，所在的格子加 `translate="no"`。
+- `en.json`：中英对照，左边中文，右边英文，`{}` 是要填进去的数字或名字。同一句中文在窄的地方要用短的英文，就写成 `zh('从视频库删除','短')`，在这里多加一条「从视频库删除（短）」。选了 English 才读它。CuTable 的菜单栏和系统弹窗也用这一本。
+- `test-words.mjs`：查有没有漏翻，见下面的检查。
 - `icons.svg`：1.7px 统一描边的极简矢量线性图标（`24×24`）。
 - `logo/`：logo 原稿。`t3-icon-b.png` 是美术组定的木头工作台，T3 Code 的项目图标也用它；`mark.png` 是把它抠掉底板的小图，用于顶栏「视频库」入口和网页标签页图标，CuTable 内使用 `logo/cutable-icon/mark.png`。`icon.svg`、`icon-1024.png` 是上一版的托盘图标。`logo/models/{gpt,claude,gemini}.svg` 为浅深通用的模型图标。
 - `test-server.mjs`：改完 `server.mjs` 跑一遍 `node test-server.mjs`，只用临时文件夹和假数据，不碰真素材。
@@ -107,7 +110,7 @@ launchctl bootout gui/$(id -u)/com.eric.videodesk        # 停掉
 
 ## CuTable 桌面版
 
-`cutable/` 是 macOS 上的 Tauri 2 应用（**M 芯片、macOS 15 及以上完整可用**）。窗口用系统 WKWebView，接口、媒体与导入由同一进程里的 Rust 提供。构建只嵌入工作台根目录的页面、三个脚本、图标、三个模型 SVG 和 `logo/cutable-icon/mark.png`。应用包使用同目录的 `icon.icns`。素材、个人档案、Node、ffmpeg 和 v2 均不随包分发。
+`cutable/` 是 macOS 上的 Tauri 2 应用（**M 芯片、macOS 15 及以上完整可用**）。窗口用系统 WKWebView，接口、媒体与导入由同一进程里的 Rust 提供。构建只嵌入工作台根目录的页面、四个脚本、`en.json`、图标、三个模型 SVG 和 `logo/cutable-icon/mark.png`。应用包使用同目录的 `icon.icns`。素材、个人档案、Node、ffmpeg 和 v2 均不随包分发。
 
 ### 首次使用与试用版打开方式
 
@@ -121,6 +124,7 @@ launchctl bootout gui/$(id -u)/com.eric.videodesk        # 停掉
 在仓库根目录运行。需要 Xcode、Rust stable，测试还需要 Node、git、ffmpeg 和 ffprobe。脚本只为当前进程补充 PATH。
 
 ```sh
+node test-words.mjs
 ./cutable/build-app.sh
 "$HOME/.cargo/bin/cargo" test --manifest-path cutable/Cargo.toml --locked --release
 DESK_TEST_COMMAND="./cutable/target/release/cutable --headless" node test-server.mjs
@@ -129,6 +133,8 @@ node cutable/tests/extra.mjs
 ./cutable/tests/volume.sh
 node cutable/tests/chat.mjs
 ```
+
+`test-words.mjs` 只读代码，不到一秒。它查页面、`server.mjs` 和 CuTable 里给人看的中文：有没有忘了包 `zh`、`en.json` 里缺哪句、哪句没人用了、`{}` 是不是一样多。报出来的每条都带文件和行号，照着补进 `en.json` 再跑一次。改过界面或报错的字就跑它。
 
 `test-server.mjs` 不指定命令就测网页版。路径含空格时，可用 `DESK_TEST_COMMAND='["./cutable/target/release/cutable","--headless"]'`。`compare.mjs` 对照修改前后的响应和三份记录。`extra.mjs` 对照媒体、静态文件及视频数据，另测大文件、变帧率、坏档与端口互斥。`volume.sh` 会在临时目录挂载并卸载独立的测试磁盘映像。`chat.mjs` 用假的 `claude`、`codex` 测「对话」，不开窗口，后面写上组名就只跑那几组。
 
