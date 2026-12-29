@@ -15,11 +15,13 @@ const Chat = (() => {
   const agentOf = id => link?.agents?.find(a => a.id === id)
   const names = new Map() // 见过的模型叫什么。退出登录以后就问不到了
 
-  async function api(url, data) {
+  async function api(url, data, image = false) {
     let r
-    const headers = { 'x-cutable-key': secret, ...(data && { 'Content-Type': 'application/json' }) }
-    try { r = await fetch(url, data ? { method: 'POST', headers, body: JSON.stringify(data) } : { headers, signal: AbortSignal.timeout(15000) }) }
+    const blob = data instanceof Blob
+    const headers = { 'x-cutable-key': secret, ...(data && { 'Content-Type': blob ? data.type : 'application/json' }) }
+    try { r = await fetch(url, data ? { method: 'POST', headers, body: blob ? data : JSON.stringify(data), signal: blob ? AbortSignal.timeout(60000) : undefined } : { headers, signal: AbortSignal.timeout(15000) }) }
     catch { throw new Error(OFFLINE) }
+    if (image && r.ok) return r.blob()
     const j = await r.json().catch(() => ({}))
     if (!r.ok) throw Object.assign(new Error(j.error || '出错了'), { code: r.status })
     return j
@@ -278,10 +280,12 @@ const Chat = (() => {
   document.addEventListener('visibilitychange', finishAll)
   matchMedia('(prefers-reduced-motion:reduce)').addEventListener('change', finishAll)
 
+  const limit = 4 << 20, recent = new Map(), reading = new Map()
+
   // ---------- 一章的对话 ----------
   function make(id, unit) {
     const nid = ++serial
-    let rev = null, loaded = false, bound = false, state = 'idle', since = null, error = null
+    let logFile, rev = null, loaded = false, bound = false, state = 'idle', since = null, error = null
     let server = [], mine = null, was = null, pulling = null, stopping = false, lastAt = 0, chain = Promise.resolve()
     let quick = null, myQuick = null // 快速模式：这一章上次用的；刚点的，发出去就算数
     let stuck = true, top = 0, order = [], composing = false, tried = false, moves = 0, stale = false, ended = ''
@@ -295,7 +299,9 @@ const Chat = (() => {
     zap.classList.add('ch-zap')
     const halt = h('button.ch-stop', { type: 'button', title: '停止', 'aria-label': '停止', hidden: true, onclick: () => stop() })
     const go = h('button.ch-go', { type: 'button', title: '发送', 'aria-label': '发送', onclick: () => submit() }, ic('send'))
-    const comp = h('div.ch-box', { onclick: e => { if (e.target === comp) box.focus({ preventScroll: true }) } }, box, h('div.row', null, mdl, h('span.grow'), halt, go))
+    const tray = h('div.ch-tray')
+    let pics = [], queued = null, draftTop = 0, trayLeft = 0
+    const comp = h('div.ch-box', { onclick: e => { if (e.target === comp) box.focus({ preventScroll: true }) } }, tray, box, h('div.row', null, mdl, h('span.grow'), halt, go))
     const list = h('div.ch-rows'), log = h('div.ch-log', { 'data-scroll': true, 'aria-live': 'polite' }, list)
     const down = h('button.ch-down', { type: 'button', hidden: true, title: '到最新', 'aria-label': '到最新', onclick: () => { stuck = true; follow() } }, ic('chevron-down'))
     const main = h('div.ch-main', null, log, down), gate = h('div.lk', { hidden: true })
@@ -328,18 +334,22 @@ const Chat = (() => {
     const pinned = x => x && { ...x, fast: fast(x) } // 发出去的那一刻是什么就是什么
 
     // ---------- 滚动：在最底下才跟着走 ----------
+    const photos = () => list.querySelectorAll('.ch-pics')
     const atEnd = () => log.scrollHeight - log.clientHeight - log.scrollTop < 24
     function follow() {
       if (!log.clientHeight) return
       if (stuck) log.scrollTop = log.scrollHeight
       down.hidden = stuck || atEnd()
     }
-    function settle() { // 面板被搬动、藏起来再出现之后，滚动位置放回原处
+    function settle(moved = false) { // 面板被搬动、藏起来再出现之后，滚动位置放回原处
       if (!log.clientHeight) return
+      if (moved || !seenH) { box.scrollTop = draftTop; tray.scrollLeft = trayLeft }
       if (stuck) log.scrollTop = log.scrollHeight
       else if (Math.abs(log.scrollTop - top) > 1) log.scrollTop = top
       down.hidden = stuck || atEnd()
     }
+    box.addEventListener('scroll', () => { if (box.clientHeight) draftTop = box.scrollTop })
+    tray.addEventListener('scroll', () => { if (tray.clientWidth) trayLeft = tray.scrollLeft })
     log.addEventListener('scroll', () => {
       if (!log.clientHeight || !log.isConnected) return
       top = log.scrollTop; stuck = atEnd()
@@ -356,7 +366,13 @@ const Chat = (() => {
       reveal()
       seenH = hNow
     }).observe(log)
-    const eye = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { eye.unobserve(e.target); e.target._see?.() } }, { root: log })
+    const eye = new IntersectionObserver(es => {
+      for (const { target, isIntersecting } of es) {
+        if (target._photo) {
+          if (isIntersecting || log.clientHeight) target._photo(isIntersecting) // 换页时留着，回来不闪
+        } else if (isIntersecting) { eye.unobserve(target); target._see?.() }
+      }
+    }, { root: log, rootMargin: '160px 0px' })
 
     // ---------- 对话动效 ----------
     const stage = h('div.ch-stage', { inert: true, 'aria-hidden': 'true' })
@@ -473,11 +489,14 @@ const Chat = (() => {
       return near
     }
     function motion(keys, key, draft, back) {
+      // 图比输入框高，跟着前一行一起滑，在气泡里淡入。
+      const pictures = draft && pics.length || back?.some(m => m.show.images?.length)
+      if (pictures) finish()
       if (!stuck || !allowed()) return
       if (draft) follow()
       const old = nearby(order), before = draft && rect(comp), view = rect(log)
-      const src = draft && { r: rect(box), text: box.value, scroll: box.scrollTop }
-      const dots = old.has('end') && list.contains(waitDots) && { r: rect(waitDots), el: waitDots.cloneNode(true), opacity: getComputedStyle(waitDots).opacity }
+      const src = draft && !pictures && { r: rect(box), text: box.value, scroll: box.scrollTop }
+      const dots = !pictures && old.has('end') && list.contains(waitDots) && { r: rect(waitDots), el: waitDots.cloneNode(true), opacity: getComputedStyle(waitDots).opacity }
       const last = list.lastElementChild, logo = last?.matches('.ai') && rect(last.firstChild)
       return () => {
         for (const a of shifts.values()) a.cancel()
@@ -490,6 +509,12 @@ const Chat = (() => {
           const edge = rim = h('div.ch-rim', { 'aria-hidden': 'true' })
           comp.prepend(edge)
           play(edge, { top: [before.top - rect(comp).top - 1 + 'px', '-1px'] }, 225, W, 0, () => edge.remove())
+        }
+        if (back && pictures) { // 退回大图会露出上面好几行，让它们一起下来
+          const kept = [...now.keys()].find(k => k !== 'end' && old.has(k))
+          if (kept) play(list, { transform: [xy(old.get(kept).r.y - now.get(kept).r.y), xy(0)] }, 190, W)
+          rise(tray)
+          return
         }
         if (back) retreat(back, old, view)
         for (const el of flights.keys()) if (!list.contains(el)) land(el)
@@ -513,7 +538,10 @@ const Chat = (() => {
           const b = el.querySelector('.bb'), wait = b === waitDots, card = b?.matches('.vid')
           const grow = fresh && dots && !reply && el.matches('.ai') && b?.querySelector('.tx')
           let dy = fresh ? 0 : start.r.y - r.y
-          if (k === key && src) {
+          if (pictures && draft && (k === key || wait)) {
+            dy = Math.max(0, prev)
+            enter(el)
+          } else if (k === key && src) {
             launch(el, src, r)
             dy = src.r.y - 8 - r.y
           } else if (grow) {
@@ -555,6 +583,154 @@ const Chat = (() => {
       }
     }
 
+    // ---------- 贴图、看图 ----------
+    const dataURL = file => new Promise((resolve, reject) => {
+      const r = new FileReader()
+      r.onload = () => resolve(r.result)
+      r.onerror = reject
+      r.readAsDataURL(file)
+    })
+    function keep(id, src) { // 只留最近用的，连同找不到的也记住
+      recent.delete(id); recent.set(id, src)
+      let size = 0
+      for (const url of recent.values()) size += url.length
+      while (size > (32 << 20) || recent.size > 80) {
+        const first = recent.keys().next().value
+        size -= recent.get(first).length
+        recent.delete(first)
+      }
+      return src
+    }
+    async function turned(file) { // 照片写了旋转或镜像，按浏览器转正后的样子存
+      const d = new DataView(await file.arrayBuffer()), jpeg = file.type === 'image/jpeg'
+      for (let i = jpeg ? 2 : 8; i + 12 < d.byteLength;) {
+        if (jpeg && d.getUint16(i) === 0xffda) break
+        if (jpeg ? d.getUint16(i) === 0xffe1 && d.getUint32(i + 4) === 0x45786966 : d.getUint32(i + 4) === 0x65584966) {
+          const t = i + (jpeg ? 10 : 8), le = d.getUint16(t) === 0x4949
+          const u = n => d.getUint16(n, le), dir = t + d.getUint32(t + 4, le)
+          for (let j = 0, k = dir + 2; j < u(dir); j++, k += 12) if (u(k) === 274) return u(k + 8) > 1
+        }
+        i += jpeg ? 2 + d.getUint16(i + 2) : 12 + d.getUint32(i)
+      }
+      return false
+    }
+    async function open(p, file) {
+      const img = new Image()
+      img.src = await dataURL(file)
+      await img.decode()
+      if (!img.naturalWidth || !img.naturalHeight) throw new Error()
+      const side = Math.max(img.naturalWidth, img.naturalHeight), scale = Math.min(1, 2000 / side)
+      p.w = Math.max(1, Math.round(img.naturalWidth * scale))
+      p.h = Math.max(1, Math.round(img.naturalHeight * scale))
+      p.src = img.src; p.preview()
+      return img
+    }
+    async function prepare(p, file) {
+      const img = await p.open
+      if (Math.max(img.naturalWidth, img.naturalHeight) <= 2000 && file.size <= limit && /^image\/(png|jpeg)$/.test(file.type) && !await turned(file).catch(() => true)) return file
+      const c = h('canvas', { width: p.w, height: p.h }), ctx = c.getContext('2d')
+      const encode = (type, q) => new Promise(resolve => c.toBlob(resolve, type, q))
+      ctx.drawImage(img, 0, 0, p.w, p.h)
+      let body = await encode('image/png')
+      if (body.size > limit) {
+        ctx.globalCompositeOperation = 'destination-over'
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, p.w, p.h)
+        for (const q of [.94, .84, .7, .5]) {
+          body = await encode('image/jpeg', q)
+          if (body.size <= limit) break
+        }
+      }
+      c.width = 0
+      if (body.size > limit) throw new Error('这张图太大，换一张')
+      p.src = await dataURL(body); p.preview()
+      return body
+    }
+    function enlarge(src) {
+      const from = document.activeElement
+      const d = h('dialog.ch-full', { 'aria-label': '参考图', onclick: () => d.close(), onkeydown: e => e.stopPropagation(), onclose: () => {
+        d.remove()
+        if (from.isConnected) from.focus({ preventScroll: true })
+        else if (here()?.r?.visible()) Chat.focus()
+      } }, h('img', { src, alt: '' }))
+      document.body.append(d); d.showModal()
+    }
+
+    const imageURL = image => '/api/chat/image?' + new URLSearchParams({ ...where(), ...(image && { image }) })
+    function read(id) {
+      if (recent.has(id)) return keep(id, recent.get(id))
+      if (!reading.has(id)) reading.set(id, api(imageURL(id), null, true).then(dataURL)
+        .then(src => keep(id, src), e => e.code === 404 ? keep(id, '') : '')
+        .finally(() => reading.delete(id)))
+      return reading.get(id)
+    }
+    function sizePhoto(el, p) {
+      const ratio = Math.max(.5, Math.min(2.5, p.w / p.h || 1))
+      el.style.aspectRatio = ratio
+      el.closest('.me').style.width = Math.min(200, 220 * ratio) + 8 + 'px'
+    }
+    function photo(p, small = false) {
+      const el = h('button.ch-photo', { type: 'button', 'aria-label': '看大图', disabled: true, onclick: () => enlarge(img.src) })
+      const lost = () => { el.disabled = true; el.replaceChildren(ic('image')) }
+      const img = h('img', { alt: '', draggable: 'false', onerror: lost })
+      const paint = async visible => {
+        if (!visible) { img.removeAttribute('src'); img.remove(); el.disabled = true; return }
+        const src = p.src || (p.id && await read(p.id))
+        if (!small && !el._visible) return
+        if (src === '') return lost()
+        if (src && img.src !== src) { img.src = src; el.replaceChildren(img); el.disabled = false }
+      }
+      if (small) {
+        paint(true)
+        if (!p.id) { el.classList.add('pending'); p.job.then(() => el.classList.toggle('pending', !p.id)) }
+      } else {
+        el._photo = on => { el._visible = on; paint(on) }
+        if (p.job) el._photo(true)
+      }
+      if (!p.id) p.preview = () => paint(small || el._visible)
+      return el
+    }
+    function thumb(p) {
+      const item = h('div', null, photo(p, true), h('button.ch-remove', { type: 'button', 'aria-label': '去掉图片', onclick: () => {
+        const next = item.contains(document.activeElement) && item.nextElementSibling?.querySelector('.ch-remove')
+        pics.splice(pics.indexOf(p), 1); item.remove(); compose()
+        if (next) next.focus()
+        else box.focus({ preventScroll: true })
+      } }, ic('x')))
+      return item
+    }
+    async function upload(p) {
+      const got = await api(imageURL(), p.file)
+      if (!got.path) throw new Error(OFFLINE) // 回答断在半路，图先留着
+      keep(got.id, p.src)
+      Object.assign(p, got)
+      delete p.file; delete p.src; delete p.preview
+    }
+    box.addEventListener('paste', e => {
+      const data = e.clipboardData, text = data?.getData('text/plain')
+      const files = [...(data?.files || [])].filter(f => f.type.startsWith('image/'))
+      if (!files.length || text && text !== files.map(f => f.name).join('\n')) return
+      e.preventDefault(); closeMenu()
+      for (const file of files) {
+        if (pics.length >= 4) { toast('一次最多贴 4 张'); break }
+        const p = {}
+        pics.push(p)
+        p.open = open(p, file)
+        p.job = prepare(p, file).then(body => {
+          p.file = body
+          return upload(p).catch(e => e)
+        }, e => {
+          const reason = e.message === '这张图太大，换一张' ? e.message : '这张图打不开，换一张'
+          p.bad = true
+          const i = pics.indexOf(p)
+          if (i >= 0) { pics.splice(i, 1); tray.children[i].remove(); compose() }
+          toast(reason)
+          return new Error(reason)
+        })
+        tray.append(thumb(p))
+      }
+      compose()
+    })
+
     // ---------- 气泡 ----------
     const moreBtn = (label, toggle) => h('button.tx-more', { type: 'button', onclick: toggle }, label && h('span', null, label), ic('chevron-down'))
     function textBox(key, text) { // 太长只露前几行
@@ -580,9 +756,18 @@ const Chat = (() => {
     function meRow(m) {
       const notes = m.show.notes || [], open = wide.has(m.key), cut = notes.length > 7 && !open
       const item = n => h('li', { title: (n.file ? n.file + '\n' : '') + n.text }, h('b.num' + (n.file ? '.blue' : ''), null, rawTime(n.at)), h('span', null, n.text))
-      const bubble = h('div.bb.me', null, textBox(m.key + '#', m.show.text),
+      const images = m.show.images || [], single = images.length === 1
+      const bubble = h('div.bb.me', null,
+        images.length > 0 && h('div.ch-pics', null, images.map(p => photo(p))),
+        (!images.length || m.show.text) && textBox(m.key + '#', m.show.text),
         notes.length > 0 && h('ol', null, notes.slice(0, cut ? 6 : undefined).map(item)),
         cut && moreBtn(`还有 ${notes.length - 6} 条`, () => { wide.add(m.key); rows.get(m.key).sig = ''; stuck = false; render() }))
+      if (images.length) {
+        const grid = bubble.firstChild
+        if (single) sizePhoto(grid.firstChild, images[0])
+        grid._photo = on => { grid._on = on; for (const b of grid.children) b._photo(on) }
+        eye.observe(grid)
+      }
       const lost = m.status === 'failed' && !(state === 'failed' && error)
       return h('div.ch-me', null, bubble, lost && h('button.ch-lost', { type: 'button', onclick: () => resend(m.key) }, '没发出去 · 重试'))
     }
@@ -671,7 +856,7 @@ const Chat = (() => {
         prev = m.at
         if (m.kind === 'me') {
           const status = out.get(m.key)?.m.status || m.status
-          want.push([m.key, JSON.stringify([m.show, status === 'failed' && !(state === 'failed' && error)]), () => meRow({ ...m, status })])
+          want.push([m.key, JSON.stringify([m.show.text, m.show.notes, m.show.images?.length, status === 'failed' && !(state === 'failed' && error)]), () => meRow({ ...m, status })])
         } else if (m.kind === 'version') {
           m = { ...m, agent: m.agent || by || was?.agent }
           const { p, x } = versionOf(m)
@@ -691,14 +876,16 @@ const Chat = (() => {
       const nextOrder = [...keys]
       const animate = !history && (changed || back?.length) && motion(nextOrder, key, draft, back)
       wait()
-      if (draft) box.value = ''
+      if (draft) { box.value = ''; pics = []; tray.replaceChildren(); draftTop = trayLeft = 0 }
       if (back) putBack(back)
-      for (const [k, r] of rows) if (!keys.has(k)) { r.el.remove(); rows.delete(k) }
+      const unwatch = el => { const grid = el.querySelector('.ch-pics'); if (grid) eye.unobserve(grid) }
+      for (const [k, r] of rows) if (!keys.has(k)) { unwatch(r.el); r.el.remove(); rows.delete(k) }
       want.forEach(([k, sig, build], i) => { // 没变的原样留着，也不挪动
         let r = rows.get(k)
         if (!r || r.sig !== sig) {
           const el = build()
           if (r) {
+            unwatch(r.el)
             if (flights.has(r.el)) land(r.el)
             if (running.size && k !== 'end') {
               // 小图和正文到了，剩下的动画接着播。
@@ -728,7 +915,7 @@ const Chat = (() => {
     // ---------- 输入框 ----------
     function compose() {
       const sel = choice()
-      go.disabled = !box.value.trim() || !sel
+      go.disabled = !sel || pics.length > 4 || !pics.length && !box.value.trim()
       halt.hidden = !live() && !stopping; halt.disabled = !!stopping
       const hint = !loaded && !out.size ? '' : live() ? '接着说…' : server.length || out.size ? '还想改哪里？' : '想怎么剪？'
       if (box.placeholder !== hint) box.placeholder = hint
@@ -753,12 +940,13 @@ const Chat = (() => {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.blur() }
     })
-    root.addEventListener('mousedown', e => { if (e.target.closest('.ch-go,.ch-stop,.mdl,.ch-down,.ch-copy')) e.preventDefault() }) // 点按钮不把光标从输入框带走
+    root.addEventListener('mousedown', e => { if (e.target.closest('.ch-go,.ch-stop,.mdl,.ch-down,.ch-copy,.ch-photo,.ch-remove')) e.preventDefault() }) // 点按钮不把光标从输入框带走
 
     // ---------- 动作 ----------
     const where = () => ({ id, unit: self.unit })
     const newId = () => crypto.randomUUID?.() || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('')
-    const plain = show => [show.text, ...(show.notes || []).map(n => '  ' + (n.file ? n.file + '  ' : '') + rawTime(n.at) + '  ' + n.text.replaceAll('\n', '\n    '))].join('\n')
+    const plain = ({ text, notes, images }) => [text, ...(notes || []).map(n => '  ' + (n.file ? n.file + '  ' : '') + rawTime(n.at) + '  ' + n.text.replaceAll('\n', '\n    ')),
+      ...(images || []).map(p => '  贴的图「' + p.path + '」')].join('\n')
     const nameOf = a => agentOf(a)?.name || { claude: 'Claude', codex: 'Codex' }[a] || 'Agent'
     const talked = key => server.filter(m => m.key !== key && m.status !== 'failed')
     function quote(title, all) { // title(名字)：开头那句。后面照原样写谁说了什么、存了哪一版、最后一轮做没做完
@@ -769,7 +957,8 @@ const Chat = (() => {
       return [title([...new Set(said.length ? said : [was?.agent])].map(nameOf).join('、')),
         ...list.map(m => m.kind === 'me' ? '我：' + plain(m.show) : m.kind === 'version' ? `（存了 ${V(m.v)}）` : nameOf(m.agent) + '：' + m.text),
         broke && (ended === 'stopped' ? '（这一轮被我停下了，没做完）' : '（这一轮出错断了，没做完）'),
-        list.some(m => m.show?.notes?.length) && NOTE_RULE].filter(Boolean).join('\n')
+        list.some(m => m.show?.notes?.length) && NOTE_RULE,
+        all.length > 20 && logFile && '更早的在 ' + logFile].filter(Boolean).join('\n')
     }
     const past = key => quote(who => `这一章前面是 ${who} 剪的，下面是当时的对话，做完的已经在工程里：`, talked(key)) // 换了一个 Agent 接手：把最近聊的带给它
     function missed(agent, key) { // 换走又换回来：它上次说完以后，小双和别的 Agent 聊的那几句
@@ -798,6 +987,18 @@ const Chat = (() => {
       for (;;) {
         const seen = moves
         try {
+          let show = o.m.show
+          const images = show.images
+          if (images?.length) {
+            const failed = (await Promise.race([Promise.all(images.map(p => p.job)), new Promise(done => o.drop = () => done([]))])).find(Boolean)
+            if (gone()) return
+            if (images.some(p => p.bad)) {
+              show.images = images.filter(p => !p.bad)
+              if (!show.images.length && !show.text) { out.delete(key); render(); return }
+            }
+            if (failed) throw failed
+            show = { ...show, images: images.map(p => p.id) }
+          }
           while (!loaded) { await pull(true); if (gone()) return }
           const cutting = live(), sel = o.sel = pinned(cutting && was || o.sel || choice()) // 前一条已经开剪，这一条就是插话
           if (!sel) throw new Error('没有能用的 Agent')
@@ -810,7 +1011,7 @@ const Chat = (() => {
             o.for = sel.agent
           }
           const asked = rev
-          await (o.flying = api('/api/chat/send', { ...where(), requestId: key, ...(o.prompt && { prompt: o.prompt }), show: o.m.show, agent: sel.agent, model: sel.model, ...(sel.effort && { effort: sel.effort }), ...(modelOf(sel)?.fast && { fast: sel.fast }) }))
+          await (o.flying = api('/api/chat/send', { ...where(), requestId: key, ...(o.prompt && { prompt: o.prompt }), show, agent: sel.agent, model: sel.model, ...(sel.effort && { effort: sel.effort }), ...(modelOf(sel)?.fast && { fast: sel.fast }) }))
           o.flying = null
           if (gone()) return
           o.m.status = 'sent'; bound = true
@@ -837,8 +1038,9 @@ const Chat = (() => {
     function resend(key) { // 同一条用原来的编号重发，后端只收一次
       const m = server.find(x => x.key === key) || out.get(key)?.m
       if (!m) return
-      const o = out.get(key) || { m: { ...m }, for: moves ? null : was?.agent, words: whole(plain(m.show)) } // 后端有存底，换了 Agent、改过名才要重拼
+      const o = out.get(key) || { m: { ...m }, for: moves ? null : was?.agent, words: whole(plain({ ...m.show, images: [] })) } // 后端有存底，换了 Agent、改过名才要重拼
       if (error) { error = null; state = 'idle' }
+      for (const p of o.m.show.images || []) if (!p.id && p.file) p.job = upload(p).catch(e => e)
       o.sel = pinned(settled()); o.m.status = 'sending'; out.set(key, o)
       stuck = true; render(); push(key)
     }
@@ -850,12 +1052,19 @@ const Chat = (() => {
     }
     async function submit() {
       const text = box.value.trim()
-      if (!text || go.disabled || composing) return
-      await send({ text }, whole(text), true)
+      if (go.disabled || composing) return
+      const opening = pics.filter(p => p.open && !p.w), my = queued = {}
+      if (opening.length) { // 先知道图多大，气泡出来就不跳
+        const all = await Promise.allSettled(opening.map(p => p.open))
+        return queued === my && all.every(x => x.value) && submit()
+      }
+      await send({ text, ...(pics.length && { images: pics }) }, whole(text), true)
     }
     const owed = []
     function putBack(messages = []) { // 没说成的话放回输入框。带评论的不放，评论还在评论页
-      owed.push(...messages.map(m => m.show.text))
+      const returned = messages.flatMap(m => m.show.images || []).filter(p => !p.bad)
+      if (returned.length) { pics.unshift(...returned); tray.prepend(...returned.map(thumb)); compose() }
+      owed.push(...messages.map(m => m.show.text).filter(Boolean))
       if (composing || !owed.length) return // 不打断正在打的拼音，打完再放
       const add = owed.splice(0).join('\n') + (box.value && '\n'), at = [box.selectionStart + add.length, box.selectionEnd + add.length, box.selectionDirection]
       box.value = add + box.value
@@ -865,10 +1074,11 @@ const Chat = (() => {
     function stop() {
       if (stopping) return
       const messages = merged()
+      queued = null
       stopping = { messages, keys: new Set(messages.map(m => m.key)), end: tail() }
       const flying = [...out.values()].find(o => o.flying)?.flying, held = [], back = []
       for (const [key, o] of out) if (o.m.status === 'sending' && !o.flying) { // 还没发出去的，全部作废
-        out.delete(key)
+        out.delete(key); o.drop?.()
         if (!server.some(m => m.key === key)) back.push(o.m)
       }
       compose(); Player.hand()
@@ -908,7 +1118,7 @@ const Chat = (() => {
     }
     function take(now) {
       const busyBefore = !!RUN[state], versions = server.filter(m => m.kind === 'version').length, first = !loaded
-      rev = now.rev; loaded = true
+      rev = now.rev; loaded = true; logFile = now.log
       bound = !!now.bound; state = now.state || 'idle'; since = now.since || null; error = now.error || null
       ended = ['stopped', 'failed'].includes(state) ? state : ''
       if (now.agent) {
@@ -945,7 +1155,12 @@ const Chat = (() => {
 
     const self = {
       unit, root, d: null, c: null, face, render, pull, send, choice, finish, fast,
-      settle() { settle(); reveal() },
+      settle() {
+        settle(true); reveal()
+        const view = rect(log)
+        for (const g of photos()) if (!g._on && rect(g).bottom > view.top && rect(g).top < view.bottom) g._photo(true)
+      },
+      rest() { for (const g of photos()) g._photo(false) },
       pick(next) { mine = next; ahead = null; render() },
       quicken(on) { myQuick = on; compose() },
       peek(effort) { ahead = effort; compose() },
@@ -956,7 +1171,7 @@ const Chat = (() => {
       },
       focus() { if (!comp.hidden) box.focus({ preventScroll: true }) },
       visible: () => root.isConnected && root.clientHeight > 0,
-      busy: () => composing || document.activeElement === box && !!box.value,
+      busy: () => composing || document.activeElement === box && (!!box.value || !!pics.length),
       get agent() { return was?.agent },
       get state() { return RUN[state] ? 'running' : null },
       get active() { return !!RUN[state] || !!going() },
@@ -1009,7 +1224,9 @@ const Chat = (() => {
     has, linked: ready, wake, picker,
     init: () => askLink(),
     mount(d, c) {
-      const r = room(d, c)
+      const r = room(d, c), k = keyOf(d.id, c.name)
+      rooms.delete(k); rooms.set(k, r)
+      for (const x of [...rooms.values()].slice(0, -3)) x.rest() // 只有最近看的三章留着图，别的回来再取
       if (r.root.isConnected) r.finish()
       r.face(); wake()
       if (r.root.isConnected) return h('div', { 'data-keep': r.root.dataset.keep, 'data-same': true })

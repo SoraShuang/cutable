@@ -521,6 +521,29 @@ li.done .n-at::before{background:#fff;box-shadow:0 0 0 1px #0005}
 .bb .tx-more[aria-expanded=true] .ic{rotate:180deg}
 .ch-me{display:flex;flex-direction:column;align-items:flex-end}
 .me{background:var(--button);color:var(--on);border-bottom-right-radius:5px}
+.ch-tray{display:flex;gap:6px;overflow-x:auto;margin:-4px -3px 5px -4px;padding:4px 3px 3px}
+.ch-tray:empty{display:none}
+.ch-tray>div{position:relative;flex:none}
+.ch-photo,.ch-photo:hover:enabled{position:relative;display:grid;place-items:center;overflow:hidden;background:var(--sel);color:var(--quiet);cursor:zoom-in}
+.ch-photo:active:enabled{opacity:1}
+.ch-photo:disabled{opacity:1;cursor:default}
+.ch-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ch-tray .ch-photo{width:56px;height:56px;border-radius:8px}
+.ch-photo.pending img{opacity:.62}
+.ch-remove,.ch-remove:hover:enabled{position:absolute;top:-3px;right:-3px;width:18px;height:18px;border-radius:50%;background:#161616dc;color:white;box-shadow:0 0 0 1px #fff8}
+.ch-remove .ic{width:14px;height:14px;stroke-width:2}
+.ch-tray>div:not(:hover,:focus-within) .ch-remove{opacity:0;pointer-events:none}
+.me:has(.ch-pics){width:208px;padding:4px}
+.ch-pics{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;overflow:hidden;border-radius:13px 13px 6px 13px}
+.ch-pics:last-child{border-bottom-right-radius:3px}
+.ch-pics .ch-photo{aspect-ratio:1;border-radius:4px;width:100%;min-width:0;outline-offset:-3px}
+.ch-pics .ch-photo:nth-child(3):last-child{grid-column:1/-1;aspect-ratio:200/98}
+.ch-pics .ch-photo:only-child{grid-column:1/-1;max-height:220px}
+.ch-pics~.tx,.ch-pics~ol{margin:6px 9px 4px}
+.ch-pics~.tx-more{width:100%;margin:0}
+.ch-full{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:20px;margin:0;background:#000c;cursor:zoom-out}
+.ch-full::backdrop{background:none}
+.ch-full img{width:100%;height:100%;object-fit:contain}
 .me ::selection{background:#7fb4f066}
 .me ol{list-style:none;margin:5px 0 1px;padding:0;display:grid;gap:2px}
 .me li{display:flex;gap:8px;font-size:13px;min-width:0}
