@@ -452,12 +452,16 @@ try {
     await wait(`[...document.querySelectorAll(".wc-logo")].some(i=>i.naturalWidth>0 && i.src.endsWith("/${model}.svg"))`)
   }
   await shot('12-模型和版本')
+  const menu = async name => {
+    await js('const a=document.querySelector(".clip.ch[data-chapter=\\"'+name+'\\"]"), r=a.getBoundingClientRect(); a.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,button:2,clientX:r.left+20,clientY:r.top+20}))')
+    await wait('document.querySelector("#ch-menu").matches(":popover-open")')
+  }
   const action = async (name, act) => {
-    await click('[data-chapter-more="'+name+'"]')
+    await menu(name)
     await click('[data-ch-action='+act+']')
   }
   // 能力在载入本章时决定。未提供系统废纸篓，先确认禁止删除，再让改名后的页面检测假工具。
-  await click('[data-chapter-more="1-开场"]')
+  await menu('1-开场')
   assert.equal(await js('document.querySelector("[data-ch-action=delete]").disabled'),true)
   await js('hideChapterMenu()')
   fs.writeFileSync(home+'/trash',`#!/bin/sh

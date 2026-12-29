@@ -9,7 +9,7 @@ import net from 'node:net'
 import {setTimeout as wait} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {crc32, deflateSync} from 'node:zlib'
-import {fakeAgents} from './fake-agents.mjs'
+import {fakeAgents,PRIVATE} from './fake-agents.mjs'
 import {tree,reports} from './tree.mjs'
 
 const exe = process.env.CUTABLE_EXE || fileURLToPath(new URL('../target/release/cutable',import.meta.url))
@@ -585,6 +585,61 @@ const groups = {
     }
     await t.api('/api/chat/link',{action:'install',agent:'claude'},400)
     await t.api('/api/chat/link',{action:'login',agent:'gemini'},400)
+  },
+
+  async 版本和套餐() {
+    const t = await desk('plan'), file = t.home+'/Library/Application Support/cutable/chat-agents.json'
+    const link = async body => (await t.api('/api/chat/link',body)).agents
+    const show = list => list.map(a=>[a.st,a.version,a.plan]), saved = () => JSON.parse(fs.readFileSync(file,'utf8')).agents
+    const kept = () => {const a=saved(); return [a.claude,a.codex].map(x=>[x.st,x.version,x.plan])}
+    const when = (want,label) => until(async()=>JSON.stringify(show(await link()))===JSON.stringify(want),label).catch(async e=>{throw Error(e.message+'，现在是 '+JSON.stringify(show(await link())))})
+    // 哪儿都不能带出账号里的东西：返回、日志、存下的每个文件
+    const clean = async () => {
+      const files = fs.readdirSync(t.home,{recursive:true,withFileTypes:true}).filter(e=>e.isFile()).map(e=>e.parentPath+'/'+e.name).filter(p=>!p.startsWith(t.fake.dir))
+      assert.ok(files.includes(file))
+      const all = [JSON.stringify(await t.api('/api/chat/link')),t.noise,...files.map(p=>fs.readFileSync(p,'utf8'))]
+      for (const [k,v] of Object.entries(PRIVATE)) assert.ok(!all.some(x=>x.includes(v)),'带出了 '+k)
+    }
+    const now = [['ready','2.1.358','Claude Max'],['ready','0.180.0','ChatGPT Pro 200']]
+    await t.up(); await t.ready(); await when(now,'版本和套餐')
+    assert.deepEqual(kept(),now)
+    // 还是原来那一次查询：每家各问一次版本、一次账号
+    assert.deepEqual(t.fake.log().filter(e=>e.ask).map(e=>e.name+' '+e.ask).sort(),['claude account','claude version','codex account','codex version'])
+    await clean(); await t.crash()
+
+    // 旧文件没有这两样：照常能用，查完补上。登录 shell 拖一会儿，好看清先给的是什么
+    const slow = '#!/bin/sh\nsleep 1.5\n', v = JSON.parse(fs.readFileSync(file,'utf8'))
+    for (const a of Object.values(v.agents)) {delete a.version; delete a.plan}
+    fs.writeFileSync(file,JSON.stringify(v)); fs.writeFileSync(t.home+'/shell',slow,{mode:0o755})
+    await t.up()
+    const first = await link()
+    assert.deepEqual(show(first),[['ready',undefined,undefined],['ready',undefined,undefined]]); assert.ok(first.every(a=>a.models.length && !('version' in a) && !('plan' in a)))
+    await when(now,'补上'); await until(()=>JSON.stringify(kept())===JSON.stringify(now),'存下'); await t.crash()
+
+    // 升级、换套餐：一打开先给上次的，查完就换
+    t.fake.set({version:{claude:'2.2.0 (Claude Code)'},plan:{codex:'team'}})
+    await t.up()
+    assert.deepEqual(show(await link()),now)
+    await when([['ready','2.2.0','Claude Max'],['ready','0.180.0','ChatGPT Business']],'升级以后')
+
+    // 没登录了就没有套餐，版本还在；换个账号登录，跟着变
+    for (const [who,unit,i,plan,name] of [[OPUS,'1-开场',0,'pro','Claude Pro'],[GPT,'2-展示',1,'plus','ChatGPT Plus']]) {
+      t.fake.signOut(who.agent)
+      await t.say('你好',{unit,who}); assert.equal((await t.done(unit)).error.code,'auth')
+      const out = (await link())[i]
+      assert.deepEqual([out.st,out.version,'plan' in out],['login',i ? '0.180.0' : '2.2.0',false]); assert.equal(kept()[i][2],null)
+      t.fake.set({plan:{[who.agent]:plan}})
+      const signing = (await link({action:'login',agent:who.agent}))[i]
+      assert.deepEqual([signing.st,'plan' in signing],['signing',false])
+      await until(async()=>(await link())[i].plan===name,'换了账号')
+    }
+    await clean(); await t.crash()
+
+    // API 密钥登录的、不认识的套餐：能用，不给套餐
+    t.fake.set({plan:{claude:'max',codex:PRIVATE.email},key:{claude:true}})
+    await t.up(); await when([['ready','2.2.0',undefined],['ready','0.180.0',undefined]],'认不出的'); await clean(); await t.crash()
+    t.fake.set({version:{claude:'2.2.1',codex:'codex-cli 0.181.0'},plan:{claude:PRIVATE.orgName},key:{codex:true}})
+    await t.up(); await when([['ready','2.2.1',undefined],['ready','0.181.0',undefined]],'反过来'); await clean()
   },
 
   async 快速() {

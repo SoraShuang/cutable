@@ -82,6 +82,39 @@ fn asset(p: &str) -> Option<Response> {
     }
     Some(response.body(Body::from(data)).unwrap())
 }
+// 访达的图标是苹果的，不放进程序，用的时候从系统里转一张。
+// 只转一次，同时来的一起等；转不出来就一直是 404，页面有别的图标顶上。
+fn finder() -> Res<Response> {
+    static ICON: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+    let icon = ICON.get_or_init(|| {
+        let icns = env::var("DESK_FINDER_ICON").ok().filter(|_| is_test());
+        let icns = icns.unwrap_or_else(|| {
+            "/System/Library/CoreServices/Finder.app/Contents/Resources/Finder.icns".into()
+        });
+        let out = env::temp_dir().join(format!("cutable-finder-{}.png", Uuid::new_v4()));
+        let args = ["-s", "format", "png", "-Z", "128", &icns, "--out"];
+        let done = run(
+            "/usr/bin/sips",
+            &[&args[..], &[out.to_str()?]].concat(),
+            Path::new("/"),
+            5,
+        );
+        // 没有源文件时 sips 也说成功，所以看它写出来的东西。
+        let png = done.ok().and_then(|_| fs::read(&out).ok());
+        let _ = fs::remove_file(&out);
+        png.filter(|b| b.starts_with(b"\x89PNG\r\n\x1a\n"))
+    });
+    let png = icon.as_deref().ok_or_else(|| bad(404, "没有访达图标"))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "private, max-age=86400"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        png,
+    )
+        .into_response())
+}
 async fn parse_body(body: Body, limit: usize) -> Res<V> {
     let bytes = to_bytes(body, limit * 3)
         .await
@@ -181,6 +214,11 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
     if method == "GET" {
         if let Some(r) = asset(&path) {
             return Ok(r);
+        }
+        if path == "/logo/finder.png" {
+            return tokio::task::spawn_blocking(finder)
+                .await
+                .map_err(|_| bad(500, "请求处理失败"))?;
         }
     }
     // 贴的图原样收，不是 JSON。

@@ -235,7 +235,9 @@ fn load_link(st: &mut State) {
             kind,
             cli::Agent {
                 bin,
+                version: a["version"].as_str().map(Into::into),
                 st: st_now,
+                plan: a["plan"].as_str().map(Into::into),
                 models: a["models"].clone(),
                 fast: a["fast"].as_bool(),
             },
@@ -254,7 +256,7 @@ fn save_link(st: &State) {
         .agents
         .iter()
         .map(|(k, a)| {
-            let v = json!({"st":a.st,"bin":a.bin,"models":a.models,"fast":a.fast});
+            let v = json!({"st":a.st,"bin":a.bin,"version":a.version,"plan":a.plan,"models":a.models,"fast":a.fast});
             (k.to_string(), v)
         })
         .collect();
@@ -295,7 +297,8 @@ fn learn(st: &mut State, kind: &'static str, now: Option<cli::Agent>) {
     }
     let out = st.link.out.get(kind);
     if out.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) && now.st == "ready" {
-        now.st = "login"
+        now.st = "login";
+        now.plan = None
     }
     st.link.agents.insert(kind, now);
 }
@@ -309,9 +312,15 @@ fn link_view(st: &State) -> V {
             now = "signing"
         }
         let mut v = json!({"id":kind,"name":name,"icon":icon,"st":now});
+        if let Some(n) = a.and_then(|a| a.version.as_ref()) {
+            v["version"] = json!(n)
+        }
         if now == "ready" {
             let a = a.unwrap();
             v["models"] = a.models.clone();
+            if let Some(name) = &a.plan {
+                v["plan"] = json!(name)
+            }
             if let Some(on) = a.fast {
                 v["fast"] = json!(on)
             }
@@ -1344,7 +1353,8 @@ impl Job {
                 let mut st = lock();
                 st.link.out.insert(self.round.agent, Instant::now());
                 if let Some(a) = st.link.agents.get_mut(self.round.agent) {
-                    a.st = "login"
+                    a.st = "login";
+                    a.plan = None
                 }
                 save_link(&st)
             }

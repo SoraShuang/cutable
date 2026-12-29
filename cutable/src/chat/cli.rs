@@ -149,9 +149,13 @@ pub fn command(bin: &Path, mark: &str) -> Command {
 }
 
 // ---------- 找 CLI ----------
-fn version(text: &str) -> Vec<u64> {
+// 「2.1.358 (Claude Code)」「codex-cli 0.180.0」里的那个号。
+fn number(text: &str) -> Option<&str> {
     text.split_whitespace()
         .find(|w| w.starts_with(|c: char| c.is_ascii_digit()) && w.contains('.'))
+}
+fn version(text: &str) -> Vec<u64> {
+    number(text)
         .map(|w| {
             w.split(|c: char| !c.is_ascii_digit())
                 .map_while(|n| n.parse().ok())
@@ -175,8 +179,8 @@ fn spots(kind: &str, home: &Path, dirs: &[PathBuf]) -> Vec<PathBuf> {
     list.retain(|p| executable(p) && p.canonicalize().is_ok_and(|p| seen.insert(p)));
     list
 }
-// Ok(None) 是真的没装；Err 是有，但一时没回话，说不准。
-fn find(kind: &str) -> Result<Option<PathBuf>, ()> {
+// 给出选中的那份和它的版本号。Ok(None) 是真的没装；Err 是有，但一时没回话，说不准。
+fn find(kind: &str) -> Result<Option<(PathBuf, String)>, ()> {
     let list = if is_test() {
         // 测试只认 DESK_BIN 里那份，绝不碰真的。
         env::var_os("DESK_BIN")
@@ -199,7 +203,8 @@ fn find(kind: &str) -> Result<Option<PathBuf>, ()> {
         .map(|p| {
             thread::spawn(move || {
                 let text = output(&p, &["--version"], Duration::from_secs(8))?.1;
-                Some((version(&text), p)).filter(|x| !x.0.is_empty())
+                let n = version(&text);
+                (!n.is_empty()).then_some((n, (p, number(&text)?.to_owned())))
             })
         })
         .collect();
@@ -383,9 +388,58 @@ fn claude_models(bin: &Path) -> Option<V> {
     list.sort_by_key(|m| m["id"] != "opus");
     (!list.is_empty()).then(|| json!(list))
 }
-// 返回（登录了没有，模型，它自己的设置里开没开快速）。
-fn codex_state(bin: &Path) -> Option<(bool, Option<V>, Option<bool>)> {
-    let (mut account, mut list, mut conf) = (None, None, None);
+// 套餐的显示名。只认下面这些，别的都不给，免得把账号里的东西带出去。
+// Claude 的取值看 claude auth status；只有用 claude.ai 账号登录的才算。
+fn claude_plan(status: &V) -> Option<&'static str> {
+    if status["authMethod"] != "claude.ai" {
+        return None;
+    }
+    Some(match status["subscriptionType"].as_str()? {
+        "pro" => "Claude Pro",
+        "max" => "Claude Max",
+        "team" => "Claude Team",
+        "enterprise" => "Claude Enterprise",
+        _ => return None,
+    })
+}
+// Codex 的取值看 codex app-server generate-ts 里的 PlanType，叫法照它自己的 /status：
+// team 现在叫 Business，business 其实是 Enterprise。
+fn codex_plan(account: &V) -> Option<&'static str> {
+    if account["type"] != "chatgpt" {
+        return None;
+    }
+    Some(match account["planType"].as_str()? {
+        "free" => "ChatGPT Free",
+        "go" => "ChatGPT Go",
+        "plus" => "ChatGPT Plus",
+        "pro" => "ChatGPT Pro 200",
+        "prolite" => "ChatGPT Pro 100",
+        "promax" => "ChatGPT Pro 500",
+        "team" | "self_serve_business_usage_based" => "ChatGPT Business",
+        "self_serve_business_prolite" => "ChatGPT Business Premium",
+        "business"
+        | "ent26"
+        | "hc_consumption"
+        | "law"
+        | "finserv"
+        | "enterprise"
+        | "enterprise_cbp_automation"
+        | "enterprise_cbp_usage_based" => "ChatGPT Enterprise",
+        "edu" => "ChatGPT Edu",
+        "edu_plus" => "ChatGPT Edu Plus",
+        "edu_pro" => "ChatGPT Edu Pro",
+        _ => return None,
+    })
+}
+// 问出来的一家的情况。
+struct Found {
+    login: bool,
+    plan: Option<&'static str>,
+    models: Option<V>,
+    fast: Option<bool>, // 它自己的设置里开没开快速
+}
+fn codex_state(bin: &Path) -> Option<Found> {
+    let (mut account, mut plan, mut list, mut conf) = (None, None, None, None);
     ask(
         bin,
         &["app-server"],
@@ -400,7 +454,8 @@ fn codex_state(bin: &Path) -> Option<(bool, Option<V>, Option<bool>)> {
         |v| {
             if v["id"] == 2 && v.get("result").is_some() {
                 let r = &v["result"];
-                account = Some(!r["account"].is_null() || r["requiresOpenaiAuth"] == false)
+                account = Some(!r["account"].is_null() || r["requiresOpenaiAuth"] == false);
+                plan = codex_plan(&r["account"])
             }
             if v["id"] == 3 {
                 list = Some(v["result"]["data"].as_array().cloned().unwrap_or_default())
@@ -435,39 +490,59 @@ fn codex_state(bin: &Path) -> Option<(bool, Option<V>, Option<bool>)> {
             one
         })
         .collect();
-    let list = (!list.is_empty()).then(|| json!(list));
-    Some((account?, list, conf.flatten()))
+    Some(Found {
+        login: account?,
+        plan,
+        models: (!list.is_empty()).then(|| json!(list)),
+        fast: conf.flatten(),
+    })
 }
 
 #[derive(Clone, PartialEq)]
 pub struct Agent {
     pub bin: Option<PathBuf>,
+    pub version: Option<String>,
     pub st: &'static str,
+    pub plan: Option<String>, // 登录着、又认得出才有
     pub models: V,
     pub fast: Option<bool>, // 没选过时开不开快速，只有 Codex 有
 }
 // 查一遍。一时查不出来就给 None，调用的人沿用上次的结果。
 pub fn check(kind: &str, before: Option<&Agent>) -> Option<Agent> {
-    let Some(bin) = find(kind).ok()? else {
+    let Some((bin, version)) = find(kind).ok()? else {
         return Some(Agent {
             bin: None,
+            version: None,
             st: "missing",
+            plan: None,
             models: V::Null,
             fast: None,
         });
     };
-    let (login, models, fast) = if kind == "claude" {
+    let Found {
+        login,
+        plan,
+        models,
+        fast,
+    } = if kind == "claude" {
         let (_, text) = output(&bin, &["auth", "status"], Duration::from_secs(10))?;
         let status: V = serde_json::from_str(&text).ok()?;
         let login = status["loggedIn"] == true;
-        (login, login.then(|| claude_models(&bin)).flatten(), None)
+        Found {
+            login,
+            plan: claude_plan(&status),
+            models: login.then(|| claude_models(&bin)).flatten(),
+            fast: None,
+        }
     } else {
         codex_state(&bin)?
     };
     let old = || before.map(|b| b.models.clone()).filter(V::is_array);
     Some(Agent {
         bin: Some(bin),
+        version: Some(version),
         st: if login { "ready" } else { "login" },
+        plan: plan.filter(|_| login).map(Into::into),
         models: if login {
             models.or_else(old).unwrap_or_else(|| fallback(kind))
         } else {
@@ -531,6 +606,10 @@ mod tests {
         assert_eq!(version("codex-cli 0.180.0"), [0, 180, 0]);
         assert!(version("codex-cli 0.180.0") > version("codex-cli 0.99.9"));
         assert!(version("坏的").is_empty());
+        assert_eq!(number("2.1.358 (Claude Code)\n"), Some("2.1.358"));
+        assert_eq!(number("codex-cli 0.180.0\n"), Some("0.180.0"));
+        assert_eq!(number("codex-cli 0.180.0-alpha.5.1"), Some("0.180.0-alpha.5.1"));
+        assert_eq!(number("坏的"), None);
         // 访达给的 PATH 里没有它，也能在常见目录和 ChatGPT.app 里找到。
         let home = temp();
         put(&home.join(".local/bin/claude"), "#!/bin/sh\n");
@@ -550,6 +629,38 @@ mod tests {
         // 同一份的链接只算一次。
         assert_eq!(codex.iter().filter(|p| p.starts_with(&home)).count(), 2);
         fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn plans() {
+        let claude = |how: &str, plan: V| {
+            claude_plan(&json!({"loggedIn":true,"authMethod":how,"email":"a@b.c","orgName":"某某","subscriptionType":plan}))
+        };
+        assert_eq!(claude("claude.ai", json!("max")), Some("Claude Max"));
+        assert_eq!(claude("claude.ai", json!("pro")), Some("Claude Pro"));
+        // API 密钥登录的，哪怕还留着账号的套餐也不给；不认识的、没有的都不给。
+        for how in ["api_key", "api_key_helper", "third_party", "none"] {
+            assert_eq!(claude(how, json!("max")), None);
+        }
+        for odd in [json!("a@b.c"), json!("Max"), json!(""), json!(1), V::Null] {
+            assert_eq!(claude("claude.ai", odd), None);
+        }
+        assert_eq!(claude_plan(&V::Null), None);
+        let codex = |kind: &str, plan: V| {
+            codex_plan(&json!({"type":kind,"email":"a@b.c","workspaceName":"某某","planType":plan}))
+        };
+        for (id, name) in [
+            ("pro", "ChatGPT Pro 200"),
+            ("plus", "ChatGPT Plus"),
+            ("team", "ChatGPT Business"),
+            ("business", "ChatGPT Enterprise"),
+        ] {
+            assert_eq!(codex("chatgpt", json!(id)), Some(name));
+            assert_eq!(codex("apiKey", json!(id)), None);
+        }
+        for odd in [json!("unknown"), json!("a@b.c"), json!("Pro"), V::Null] {
+            assert_eq!(codex("chatgpt", odd), None);
+        }
+        assert_eq!(codex_plan(&V::Null), None);
     }
     #[test]
     fn shell_environment() {

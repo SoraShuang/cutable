@@ -1035,6 +1035,18 @@ async function shrink(file, s, big, small = false) {
   await converting.get(out)
   return out
 }
+// 访达的图标是苹果的，不放进仓库，用的时候从系统里转一张。
+// 只转一次，同时来的一起等；转不出来就一直是 404，页面有别的图标顶上。
+let finderIcon
+const finder = () => finderIcon ??= (async () => {
+  const icns = process.env.DESK_FINDER_ICON || '/System/Library/CoreServices/Finder.app/Contents/Resources/Finder.icns'
+  const tmp = path.join(os.tmpdir(), 'videodesk-finder-' + crypto.randomUUID() + '.png')
+  try {
+    const r = await run('/usr/bin/sips', ['-s', 'format', 'png', '-Z', '128', icns, '--out', tmp], os.tmpdir(), 5000)
+    const png = r.ok && await fsp.readFile(tmp) // 没有源文件时 sips 也说成功，所以看它写出来的东西
+    return png && png.toString('latin1', 0, 8) === '\x89PNG\r\n\x1a\n' ? png : null
+  } catch { return null } finally { await fsp.rm(tmp, { force: true }).catch(() => {}) }
+})()
 async function playable(file) { // Chrome 放不了 QuickTime 录的 .aifc，第一次播时转一份小的放缓存
   if (!/\.(aifc?|aiff)$/i.test(file)) return file
   const s = await fsp.stat(file)
@@ -1776,6 +1788,12 @@ http.createServer(async (req, res) => {
     if (pic && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': pic[1], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(await fsp.readFile(path.join(HERE, pic[0])))
+    }
+    if (url.pathname === '/logo/finder.png' && req.method === 'GET') {
+      const png = await finder()
+      if (!png) throw new Bad('没有访达图标', 404)
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' })
+      return res.end(png)
     }
     if (['/player.js', '/raw.js', '/chat.js'].includes(url.pathname) && req.method === 'GET') {
       const code = await fsp.readFile(path.join(HERE, url.pathname))

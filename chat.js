@@ -88,27 +88,47 @@ const Chat = (() => {
     try { next.size ? localStorage.chatModelsOff = JSON.stringify([...next]) : localStorage.removeItem('chatModelsOff') } catch {}
     setOff(next)
   }
-  function picker() { // 设置里的「对话里的模型」。没有能用的 Agent 时没有这一节
+  let shop // 设置里正在看的是哪一家
+  function picker() { // 设置里的「对话里的模型」：左边挑一家，右边开关它的模型。没有能用的 Agent 时没有这一节
     const list = agents()
     if (!list.length) return null
-    const el = h('section.pref', { 'data-chat-models': pickerSig() }, h('h3', null, '对话里的模型'), h('div.ch-cols', null, list.map(a => h('div', null,
-      h('h4', null, logo(a.id), brand(a.id)),
-      a.models.map(m => h('button.ch-tg', { type: 'button', role: 'switch', 'data-model': tag(a.id, m.id), onclick: () => flipModel(tag(a.id, m.id)) }, h('span', null, m.name), h('i')))))))
+    if (!list.some(a => a.id === shop)) shop = list[0].id
+    const el = h('section.pref', { 'data-chat-models': pickerSig() }, h('h3', null, '对话里的模型'), h('div.ch-shop', null,
+      h('div.ch-whos', { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': 'Agent', onkeydown: walkShop }, list.map(a =>
+        h('button', { type: 'button', role: 'tab', 'data-shop': a.id, onclick: () => { shop = a.id; markPicker(el) } }, logo(a.id),
+          h('span', null, h('span.ch-brand', null, h('b', null, a.name), a.version && h('small', null, 'v' + a.version)), h('small.ch-plan', null, a.plan || '已登录'))))),
+      list.map(a => h('div.ch-tgs', { role: 'tabpanel', 'aria-label': a.name, 'data-of': a.id }, a.models.map(m =>
+        h('button.ch-tg', { type: 'button', role: 'switch', 'data-model': tag(a.id, m.id), onclick: () => flipModel(tag(a.id, m.id)) },
+          h('span', null, m.name, m.fast && h('small', null, '快速模式')), h('i')))))))
     markPicker(el)
     return el
   }
-  const pickerSig = () => JSON.stringify(agents().map(a => [a.id, a.models.map(m => [m.id, m.name])]))
+  function walkShop(e) {
+    const all = [...e.currentTarget.children], i = all.indexOf(e.target.closest('[role=tab]'))
+    const next = { ArrowDown: all[i + 1], ArrowUp: all[i - 1], Home: all[0], End: all.at(-1) }[e.key]
+    if (!next || e.isComposing) return
+    e.preventDefault()
+    next.click()
+    next.focus()
+  }
+  const pickerSig = () => JSON.stringify(agents().map(a => [a.id, a.name, a.version, a.plan, a.models.map(m => [m.id, m.name, m.fast])]))
   function markPicker(el) {
     const all = [...el.querySelectorAll('.ch-tg')], on = b => !off.has(b.dataset.model), last = all.filter(on).length === 1
     for (const b of all) { b.setAttribute('aria-checked', String(on(b))); b.disabled = last && on(b) }
+    for (const b of el.querySelectorAll('[role=tab]')) { b.setAttribute('aria-selected', String(b.dataset.shop === shop)); b.tabIndex = b.dataset.shop === shop ? 0 : -1 }
+    for (const x of el.querySelectorAll('.ch-tgs')) x.hidden = x.dataset.of !== shop
   }
   function syncPicker() { // 设置开着时跟上：别的标签页改了，或者刚登录好
     const form = document.querySelector('#dlg[open] .sheet-settings'), el = form?.querySelector('[data-chat-models]')
     if (!form) return
     if (el?.dataset.chatModels === (agents().length ? pickerSig() : undefined)) return el && markPicker(el)
+    const at = el?.contains(document.activeElement) && { ...document.activeElement.dataset }, y = el?.querySelector('.ch-tgs:not([hidden])').scrollTop
     const now = picker()
     if (el) now ? el.replaceWith(now) : el.remove()
     else if (now) form.querySelector('.pref').after(now)
+    if (!now) return
+    now.querySelector('.ch-tgs:not([hidden])').scrollTop = y || 0
+    if (at) [...now.querySelectorAll('button')].find(b => at.model ? b.dataset.model === at.model : b.dataset.shop === at.shop)?.focus({ preventScroll: true })
   }
 
   // ---------- 选模型和思考强度 ----------

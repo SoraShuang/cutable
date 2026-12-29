@@ -25,6 +25,7 @@
 // 状态都在 <home>/.fake-agents：log.jsonl 记下每次启动的参数、环境和收到的原话；
 // claude.out、codex.out 存在就是没登录；config.json 里 pace 越小越快，login:'wait' 是登录一直不完成，
 // tier 是 Codex 自己设置里的速度（priority 就是快速），tier:'old' 是老版本，不会答这个。
+// version、plan 按 {claude,codex} 给：--version 说什么，是哪种套餐；key:{claude:true} 是用 API 密钥登录。
 import {execFileSync, spawn} from 'node:child_process'
 import {createHash, randomUUID} from 'node:crypto'
 import fs from 'node:fs'
@@ -38,6 +39,9 @@ const isDir = p => {try {return fs.lstatSync(p).isDirectory()} catch {return fal
 const readJson = (p, or) => {try {return JSON.parse(fs.readFileSync(p,'utf8'))} catch {return or}}
 const sha = raw => createHash('sha256').update(raw).digest('hex')
 const temporary = p => /^(\/private)?\/(tmp|var\/folders)\/./.test(p)
+
+// 真的查登录状态时会带出来的私人信息，哪儿都不该出现。
+export const PRIVATE = {email:'fake@example.com',orgId:'0f0f0f0f-1111-4222-8333-444444444444',orgName:'某某的组织',userId:'user-fake-5678',workspaceName:'某某的工作区'}
 
 export function fakeAgents(home, {bin=home, pace=1, login, only=['claude','codex']}={}) {
   if (!temporary(home) || !temporary(bin)) throw Error('假 CLI 只放进临时目录')
@@ -87,9 +91,14 @@ function play(name, argv) {
   const out = () => fs.existsSync(dir+'/'+name+'.out')
   const cmd = argv.slice(0,2).join(' ')
 
-  if (argv[0]==='--version') return console.log(conf.version?.[name] || (name==='claude' ? '2.1.358 (Claude Code)' : 'codex-cli 0.180.0'))
+  if (argv[0]==='--version') {
+    log({ask:'version'})
+    return console.log(conf.version?.[name] || (name==='claude' ? '2.1.358 (Claude Code)' : 'codex-cli 0.180.0'))
+  }
   if (cmd==='auth status') {
-    console.log(JSON.stringify(out() ? {loggedIn:false,authMethod:'none',apiProvider:'firstParty'} : {loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty',email:'fake@example.com'},null,2))
+    const {email,orgId,orgName} = PRIVATE
+    log({ask:'account'})
+    console.log(JSON.stringify(out() ? {loggedIn:false,authMethod:'none',apiProvider:'firstParty'} : {loggedIn:true,authMethod:conf.key?.claude ? 'api_key' : 'claude.ai',apiProvider:'firstParty',email,orgId,orgName,subscriptionType:conf.plan?.claude ?? 'max',storedLoginOrganizationUuid:orgId},null,2))
     return process.exit(out() ? 1 : 0)
   }
   if (cmd==='login status') {
@@ -450,7 +459,9 @@ function codex(argv, io) {
     switch (method) {
       case 'initialized': return
       case 'initialize': return ok({userAgent:'fake/0.180.0',codexHome:process.env.HOME+'/.codex',platformFamily:'unix',platformOs:'macos'})
-      case 'account/read': return ok({account:io.out() ? null : {type:'chatgpt',email:'fake@example.com',planType:'plus'},requiresOpenaiAuth:true})
+      case 'account/read':
+        io.log({ask:'account'})
+        return ok({account:io.out() ? null : io.conf.key?.codex ? {type:'apiKey'} : {type:'chatgpt',email:PRIVATE.email,planType:io.conf.plan?.codex ?? 'pro',workspaceName:PRIVATE.workspaceName},userId:PRIVATE.userId,requiresOpenaiAuth:true})
       case 'model/list': return ok({data,nextCursor:null})
       case 'config/read':
         if (io.conf.tier==='old') return err(id,-32601,'method not found: '+method)

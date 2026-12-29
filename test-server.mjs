@@ -865,6 +865,35 @@ try {
     }
     for (const p of ['preview.png','other.svg','gpt.svg.bak']) assert.equal((await fetch(base+'/logo/models/'+p)).status,404)
 
+    // 访达图标从系统里读
+    const finder = async () => {
+      const res = await fetch(base+'/logo/finder.png')
+      if (res.status!==200) return [res.status,(await res.json()).error]
+      assert.equal(res.headers.get('content-type'),'image/png')
+      const png = Buffer.from(await res.arrayBuffer())
+      assert.equal(png.toString('latin1',0,8),'\x89PNG\r\n\x1a\n')
+      assert.ok(png.readUInt32BE(16)>=64 && png.readUInt32BE(20)>=64,'图太小'); assert.equal(png[25],6,'要带透明')
+      return [200,png]
+    }
+    assert.equal((await finder())[0],200)
+    // 只转一次：同时要五张都一样，源文件没了也照给；重开以后才是 404
+    const icns = path.join(tmp,'Finder.icns')
+    await fs.copyFile('/System/Library/CoreServices/Finder.app/Contents/Resources/Finder.icns',icns)
+    process.env.DESK_FINDER_ICON = icns
+    try {
+      await restart()
+      const five = await Promise.all(Array.from({length:5},finder))
+      assert.ok(five.every(x=>x[0]===200 && x[1].equals(five[0][1])))
+      await fs.unlink(icns)
+      assert.deepEqual(await finder(),five[0])
+      await restart()
+      assert.deepEqual(await finder(),[404,'没有访达图标']); assert.equal((await finder())[0],404)
+      await fs.writeFile(icns,'坏的'); await restart()
+      assert.equal((await finder())[0],404)
+    } finally { delete process.env.DESK_FINDER_ICON; await fs.rm(icns,{force:true}) }
+    assert.ok(!(await fs.readdir(tmp)).some(n=>/finder/i.test(n)),'临时图没清')
+    await restart()
+
     const id = '12-19', at = p => file(id+'/'+p), first = '1-Intro', next = '4-Café', full = '7-完整版'
     for (const p of ['原片',first+'/工程/.v2',first+'/工程/.git',next+'/工程/.v2',next+'/工程/scripts',full])
       await fs.mkdir(at(p),{recursive:true})
@@ -1007,7 +1036,7 @@ printf '{"path":"%s"}\\n' "$dest"
     await edit({action:'reorder',order:['老工程','1-Café',unit]})
     assert.deepEqual((await view()).chapters.map(c=>c.name),['.','1-老工程','4-Café','5-INTRO',full])
     await check('5-INTRO')
-    console.log('通过：版本与章节小图、存版时序、同图合并、模型图标、章节保护、改名、跨章引用、重排回滚、档案迁移、删除撤销冲突')
+    console.log('通过：版本与章节小图、存版时序、同图合并、模型图标、访达图标、章节保护、改名、跨章引用、重排回滚、档案迁移、删除撤销冲突')
 
   }
   assert.ok(!(await fs.readdir(tmp)).includes('v2-called'))
