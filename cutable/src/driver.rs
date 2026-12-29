@@ -287,9 +287,13 @@ pub fn run(app: &App, b: &V) -> Res<V> {
     if !is_test() {
         return Err(bad(404, "没有这个页面"));
     }
-    let w = app.window.get().ok_or_else(|| bad(503, "没有测试窗口"))?;
     library::test_environment()?;
     let home = library::home().canonicalize()?;
+    // 拖放不用真窗口，拿到凭据就能接着测。
+    if b.get("drag").is_some() {
+        return drag(app, &home, b);
+    }
+    let w = app.window.get().ok_or_else(|| bad(503, "没有测试窗口"))?;
     if b["chrome"] == true {
         let (tx, rx) = mpsc::channel();
         w.with_webview(move |v| {
@@ -360,9 +364,6 @@ pub fn run(app: &App, b: &V) -> Res<V> {
             .map_err(err)?
             .to_logical::<f64>(w.scale_factor().map_err(err)?);
         return Ok(json!({"width":actual.width,"height":actual.height}));
-    }
-    if b.get("drag").is_some() {
-        return drag(app, &home, b);
     }
     if b["menu"] == "settings" {
         window::settings(w);

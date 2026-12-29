@@ -108,7 +108,10 @@ impl App {
         if !cfg!(test) {
             let desk = self.desk.read();
             let desk = desk.unwrap_or_else(std::sync::PoisonError::into_inner);
-            chat::begin(desk.as_deref(), self.port, self.setup.clone())
+            chat::begin(desk.as_deref(), self.port, self.setup.clone());
+            if let Some(d) = &*desk {
+                folders::begin(d)
+            }
         }
         Ok(true)
     }
@@ -180,7 +183,9 @@ impl App {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let lost = |d: &Arc<Desk>| !d.connected() && !active(d) && chat::leave(d).is_ok();
         if desk.as_ref().is_some_and(lost) {
-            *desk = None;
+            if let Some(old) = desk.take() {
+                folders::leave(&old)
+            }
             self.tickets
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -248,13 +253,18 @@ impl App {
             return Err(bad(409, "正在上传或导入，请稍后再换"));
         }
         if let Some(old) = &*d {
-            chat::leave(old)?
+            chat::leave(old)?;
+            folders::leave(old)
         }
         match library::choose(root) {
-            Ok(new) => *d = Some(new),
+            Ok(new) => {
+                folders::begin(&new);
+                *d = Some(new)
+            }
             Err(e) => {
                 if let Some(old) = &*d {
-                    chat::stay(old)
+                    chat::stay(old);
+                    folders::begin(old)
                 }
                 return Err(e);
             }
@@ -267,6 +277,46 @@ impl App {
         self.generation.fetch_add(1, Ordering::Release);
         drop(d);
         Ok(json_response(self.info()))
+    }
+    fn current(&self, generation: u64) -> Res<Arc<Desk>> {
+        let desk = self
+            .desk
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if generation != self.generation.load(Ordering::Acquire) {
+            return Err(bad(409, "素材目录已切换"));
+        }
+        let d = desk
+            .as_ref()
+            .ok_or_else(|| bad(503, "请先选择视频素材文件夹"))?;
+        d.verify()?;
+        Ok(d.clone())
+    }
+    // 列清单可能要好几秒，这期间不占着素材库的锁，不然整个页面都得等。
+    fn folder(&self, b: &V, generation: u64) -> Res<V> {
+        let _exclusive = self
+            .picking
+            .try_lock()
+            .map_err(|_| bad(409, "正在选择文件夹"))?;
+        let d = self.current(generation)?;
+        let token = strv(b, "ticket");
+        let path = if token.is_empty() {
+            let Some(p) = crate::window::folder(self.window()?)? else {
+                return Ok(json!({"cancelled":true}));
+            };
+            p
+        } else {
+            let mut t = self.consume(token)?;
+            if t.paths.len() != 1 {
+                return Err(bad(400, "一次只能拖一个文件夹"));
+            }
+            t.paths.remove(0)
+        };
+        let mut out = folders::look(&d, &path)?;
+        if out["kind"] == "library" {
+            out["ticket"] = json!(self.ticket(vec![path], false))
+        }
+        Ok(out)
     }
     pub fn api(&self, m: &str, p: &str, query: &Q, b: &V, generation: u64) -> Res<Response> {
         let v = match (m, p) {
@@ -305,6 +355,11 @@ impl App {
                 self.tools()
             }
             ("POST", "/api/app/pick") => return self.pick(b),
+            ("POST", "/api/app/folder") => self.folder(b, generation)?,
+            // 停下来可能要等一会儿，也不占锁。
+            ("POST", "/api/app/folder/copy") if b["action"] == "stop" => {
+                folders::act(&self.current(generation)?, b)?
+            }
             _ => {
                 let desk = self
                     .desk
@@ -317,6 +372,15 @@ impl App {
                     .as_ref()
                     .ok_or_else(|| bad(503, "请先选择视频素材文件夹"))?;
                 d.verify()?;
+                match (m, p) {
+                    ("GET", "/api/app/folder/copy") => {
+                        return Ok(json_response(folders::status(d)))
+                    }
+                    ("POST", "/api/app/folder/copy") => {
+                        return folders::act(d, b).map(json_response)
+                    }
+                    _ => (),
+                }
                 let _view = chapters::view(d)?;
                 match (m, p) {
                     ("GET", "/api/app/import") => imports::status(d, q(query, "task"), "")?,
@@ -338,5 +402,5 @@ impl App {
     }
 }
 fn active(d: &Arc<Desk>) -> bool {
-    online::busy(d) || imports::busy(d)
+    online::busy(d) || imports::busy(d) || folders::busy(d)
 }

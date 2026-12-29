@@ -89,8 +89,9 @@ const Raw = (() => {
         cap.hidden = true
       } else morph.to(broken ? 'none' : opened ? 'say' : 'cap', instant)
     }
+    const early = () => unplaced(d.id, c.name) // 文件夹还没复制到这一章，后端先不收
     function open(quiet) {
-      if (broken || box.disabled) return
+      if (broken || box.disabled || early()) return
       openedAt = performance.now()
       video.pause(); opened = true
       if (draft.text) seek(draft.at)
@@ -138,7 +139,8 @@ const Raw = (() => {
       capTime.textContent = rawTime(atSec)
       capLead.data = hasDraft && !sending ? zh('继续在 ') : zh('在 ')
       cap.classList.toggle('kept', hasDraft && !sending)
-      go.disabled = sending || pending.has(draft) || box.disabled || !end || !box.value.trim()
+      cap.disabled = early(); cap.title = early() ? zh('还在复制') : ''
+      go.disabled = early() || sending || pending.has(draft) || box.disabled || !end || !box.value.trim()
     }
     function face(button,icon,title) {
       button.title = title
@@ -161,7 +163,7 @@ const Raw = (() => {
     video.onloadedmetadata = () => {
       // 只预载元数据时，WebKit 要定位一次才会解出开头的画面。
       if (video.videoWidth && video.videoHeight) stage.classList.toggle('bars', Math.abs(video.videoWidth / video.videoHeight - 16 / 9) > .02)
-      box.disabled = false
+      box.disabled = audioOnly && early()
       if (draft.text || video.readyState === 1) seek(draft.text ? draft.at : 0)
       syncOverlay(); tick()
     }
@@ -196,6 +198,7 @@ const Raw = (() => {
     root.onfullscreenchange = () => document.fullscreenElement ? face(full,'minimize',zh('退出全屏')) : face(full,'maximize',zh('全屏'))
     root.onmousedown = e => { if (e.target.closest('button')) e.preventDefault() }
     box.disabled = !video.readyState
+    on(window, 'copies', () => { if (audioOnly && !broken && video.readyState) box.disabled = early(); tick() })
     box.onfocus = () => video.pause()
     box.oninput = () => {
       video.pause()

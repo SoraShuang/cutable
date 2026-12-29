@@ -1058,12 +1058,13 @@ const Chat = (() => {
     }
 
     // ---------- 输入框 ----------
+    const early = () => !room && unplaced(id, self.unit) // 文件夹还没复制到这一章
     function compose() {
       const sel = choice()
-      go.disabled = !sel || pics.length > 4 || !pics.length && !box.value.trim()
+      go.disabled = !sel || pics.length > 4 || !pics.length && !box.value.trim() || early()
       halt.hidden = !live() && !stopping && !helping(); halt.disabled = !!stopping
       const hint = !loaded && !out.size ? '' : helper ? zh`跟 ${names.get(tag(was?.agent, was?.model)) || brand(was?.agent)} 说…` :
-        lead ? zh('说说整支视频…') : detailed ? zh`跟${chapterName(self.unit)}说…` : live() ? zh('接着说…') : server.length || out.size ? zh('还想改哪里？') : zh('想怎么剪？')
+        lead ? zh('说说整支视频…') : early() ? zh('复制好了就能剪') : detailed ? zh`跟${chapterName(self.unit)}说…` : live() ? zh('接着说…') : server.length || out.size ? zh('还想改哪里？') : zh('想怎么剪？')
       if (box.placeholder !== hint) box.placeholder = hint
       const a = agentOf((sel || was)?.agent), m = sel && a?.models?.find(m => m.id === sel.model), name = m?.name || a?.name
       const sig = JSON.stringify([a?.id, name]), eff = m?.efforts?.find(x => x.id === (ahead || sel.effort))?.name || ''
@@ -1203,6 +1204,7 @@ const Chat = (() => {
     }
     async function submit() {
       const text = box.value.trim()
+      if (text && early()) return toast(zh('这一章还在复制，好了再剪'))
       if (go.disabled || composing) return
       const opening = pics.filter(p => p.open && !p.w), my = queued = {}
       if (opening.length) { // 先知道图多大，气泡出来就不跳
@@ -1327,6 +1329,7 @@ const Chat = (() => {
       pick(next) { mine = next; ahead = null; render() },
       quicken(on) { myQuick = on; compose() },
       peek(effort) { ahead = effort; compose() },
+      recheck: compose,
       at(d, c) { // 首页列表里的章只有名字：小图接着用上次的工程，拼话前重新问
         stale = !!c && !c.projects
         self.d = d; self.c = stale && self.c ? { ...c, projects: self.c.projects } : c
@@ -1455,6 +1458,7 @@ const Chat = (() => {
     // 旧对话网络慢时，换过去的那一条也要马上拉到记录。
     if (!timer) r !== here() ? wake() : next && wake(next)
   }
+  addEventListener('copies', () => here()?.recheck())
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (link?.state === 'checking' || link?.agents?.some(a => a.st === 'login' || a.st === 'signing')) askLink(); wake() } })
 
   return {

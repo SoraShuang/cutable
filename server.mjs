@@ -1622,9 +1622,9 @@ const api = {
       const parts = s.chapters.filter(c => c !== full)
       out.push({
         id: v.id, title: displayTitle(v), mode:s.mode, date: v.date || v.folder, folder: v.folder || null, exists: s.exists, finished: !!v.finished,
-        chapters: s.chapters.map(({ name, state, use, projects }) => {
-          const p = projects.find(x => x.path === use)
-          return { name, state, project: use, version: p?.version ?? null, message: p?.message ?? '', link: p?.link ?? null, final: p?.final ?? null }
+        chapters: s.chapters.map(({ name, state, use, projects, raws }) => {
+          const p = projects.find(x => x.path === use), raw = raws.find(x => x.kind === 'video')
+          return { name, state, project: use, version: p?.version ?? null, message: p?.message ?? '', link: p?.link ?? null, final: p?.final ?? null, raw: raw && { path:raw.path, mtime:raw.mtime } }
         }),
         total: parts.length, done: parts.filter(c => cut(c.state)).length, full: !!full && cut(full.state),
         uploaded: parts.filter(c => c.state === 'uploaded').length, fullUploaded: full?.state === 'uploaded',

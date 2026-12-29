@@ -922,6 +922,9 @@ fn deliver(d: &Arc<Desk>, p: &Place, b: &V, source: Source<'_>) -> Res<V> {
     if !p.current() {
         return Err(bad(409, "章节目录已变化，请刷新后再试"));
     }
+    if p.kind() == "chapter" && folders::pending(d, &p.dir) {
+        return Err(bad(409, "这一章还在复制，好了再剪"));
+    }
     let ctx = if backend && p.kind() == "chapter" {
         tools::context(d, p)?
     } else {

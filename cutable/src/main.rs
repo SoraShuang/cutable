@@ -5,6 +5,7 @@ mod app;
 mod archive;
 mod chat;
 mod driver;
+mod folders;
 mod imports;
 mod library;
 mod media;
@@ -299,6 +300,18 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
         if method == "POST" && path == "/api/chapter/edit" {
             return chapters::edit(d, &b).map(json_response);
         }
+        if method == "POST" && path == "/api/remove" {
+            let d = d.clone();
+            drop(guard);
+            let view = chapters::view(&d)?;
+            let mut v = archive::api(&d, &method, &path, &query, &b)?;
+            drop(view);
+            let copied = folders::removed(&d, &b["ids"]);
+            if copied != json!({}) {
+                v["copied"] = copied
+            }
+            return Ok(json_response(v));
+        }
         let _view = chapters::view(d)?;
         dispatch(&app.setup, d, &method, &path, &query, &b, &headers)
     })
@@ -314,6 +327,20 @@ fn dispatch(
     b: &V,
     headers: &HeaderMap,
 ) -> Res<Response> {
+    if m == "POST" {
+        let at = match p {
+            "/api/comments" | "/api/push" => strv(b, "project").to_owned(),
+            "/api/raw" => {
+                let mut all = list(d)?.as_array().cloned().unwrap_or_default();
+                let v = archive::get_video(d, &mut all, b["id"].as_str())?;
+                format!("{}/{}", strv(&v, "folder"), strv(b, "unit"))
+            }
+            _ => String::new(),
+        };
+        if !at.is_empty() && folders::pending(d, &d.root.join(at)) {
+            return Err(bad(409, "还在复制，好了再改"));
+        }
+    }
     let mut v = match (m, p) {
         ("GET", "/api/versions" | "/api/version") | ("GET" | "POST", "/api/comments") => {
             versions::api(d, m, p, query, b)?

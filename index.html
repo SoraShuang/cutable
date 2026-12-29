@@ -742,7 +742,7 @@ main.shell.overview .bar{grid-column:1/3;--bar-pad:max(calc(116px / var(--zoom,1
 .library-rail{grid-area:2/1;display:flex;flex-direction:column;border-right:1px solid var(--line)}
 .library-rail .heading{height:44px;padding:0 12px 0 16px}
 .library-rail .heading h3{font-weight:700}
-.library-rail .heading .icon{color:var(--sub)}
+.library-rail .heading .icon{color:var(--sub)}.library-rail .heading .icon[aria-expanded=true]{background:var(--sel)}
 .libgrid{flex:1;overflow:auto;padding:0 9px 6px}
 .project{position:relative;margin-bottom:3px}
 .project .open{display:block;width:100%;padding:8px;text-align:left;border-radius:8px}
@@ -760,11 +760,21 @@ main.shell.overview .bar{grid-column:1/3;--bar-pad:max(calc(116px / var(--zoom,1
 :is(.library-foot,.library-batch) .ic{width:14px;height:14px}
 .library-batch[aria-pressed=true],.library-batch[aria-pressed=true]:hover{background:var(--sel);color:var(--ink)}
 .overview .content{grid-area:2/2;padding:0 calc(var(--pad) - 10px) 30px;container-type:inline-size}
-.lib-title{display:flex;align-items:center;gap:5px;padding:8px 10px 0;min-height:50px}
+.lib-title{position:relative;display:flex;align-items:center;gap:5px;padding:8px 10px 0;min-height:50px}
 .lib-title .retitle,.lib-title .retitle-in{min-width:0;flex-shrink:1;font-size:22px;line-height:30px;font-weight:700;padding:0 4px;margin-left:-4px}
 .lib-title .retitle b{font-weight:inherit}
 .lib-title .retitle-in{flex:1;border:1px solid var(--stroke);border-radius:6px;resize:none}
 .lib-title small{margin-left:1px;flex:none;font-size:14px;line-height:20px}
+.lib-title small .link{height:auto;padding:0 4px;margin-left:-4px}
+.lib-title small.bad{color:var(--red)}
+.lib-title:is([data-copy=full],[data-copy=error],[data-copy=away])>small{flex:0 99 auto;min-width:240px} /* 这几句长，折成两行，不挤标题 */
+.lib-title>.btn{margin-left:auto;flex:none}
+/* 复制的进度细线，画在第一章上面的空里，好了也不挪位置 */
+.copy-line{position:absolute;left:10px;right:10px;bottom:-5px;height:3px;border-radius:99px;background:var(--line);overflow:hidden}
+.copy-line i{display:block;height:100%;background:var(--blue);transition:width .9s linear}
+.copy-bad{margin:0;padding:0;list-style:none;font-size:14px;line-height:20px;overflow-wrap:anywhere}
+.copy-bad li+li{margin-top:10px}
+.copy-bad small{display:block;font-size:13px;color:var(--sub)}
 .unit-row{scroll-margin-bottom:50px;width:100%;display:flex;gap:clamp(10px,1.85cqw,22px);padding:11px 10px;text-align:left;position:relative}
 .unit-row+.unit-row::before{content:"";position:absolute;inset:0 0 auto;height:1px;background:var(--thin)}
 .unit-row+.unit-row{padding-top:12px}
@@ -785,17 +795,20 @@ main.shell.overview .bar{grid-column:1/3;--bar-pad:max(calc(116px / var(--zoom,1
 @container (max-width:510px){
   .unit-row{gap:10px}
   .unit-state{gap:4px}
+  .lib-title[data-copy]{flex-wrap:wrap;row-gap:0} /* 标题和进度放不进一行，进度另起一行 */
+  .lib-title[data-copy]>small{flex:1 1 calc(100% - 84px);min-width:0}
 }
 @container (max-width:370px){
   .unit-row{display:grid;grid-template-columns:30% minmax(0,1fr);gap:2px 10px}
   .unit-row .ch-pic{width:100%;grid-row:1/3}
   .unit-state{grid-column:2}
   .agent-line{margin-top:0}
-  .lib-title small{display:none}
+  .lib-title:not([data-copy]) small{display:none}
 }
 @media(max-width:730px){
   main.shell.lib.overview{--open-width:116px;grid-template-columns:var(--open-width) minmax(0,1fr)}
   .library-rail .heading{padding:0 6px 0 10px;gap:3px}
+  .project .copying::before{display:none} /* 地方小，留给百分比 */
   main.shell.overview:not(.no-side){grid-template-rows:44px minmax(0,1fr) 40px 40dvh}
   main.shell.overview.folded:not(.no-side){grid-template-rows:44px minmax(0,1fr) 40px 0}
   .overview .library-rail{grid-row:2/-1}
@@ -925,6 +938,7 @@ dialog#dlg .actions button{padding:0 16px;min-width:71px;height:34px;font-size:1
   box-shadow:0 10px 34px #0002,0 2px 8px #00000009;
   position:fixed;inset:auto;
 }
+:root[data-theme=dark] .app-drop-pill{background:#2d2d2d;box-shadow:0 0 0 1px #ffffff24,0 8px 26px #0006} /* 原来和底色混在一起，看不见 */
 :root[data-theme=dark] :is(.menu,.ctx-menu){background:#272727;border-color:#ffffff26;box-shadow:0 10px 34px #0005}
 .menu{width:321px;max-height:calc(100vh - 54px);overflow:auto}
 .menu a{padding:8px 10px 8px 8px;gap:12px;display:flex;justify-content:flex-start;border-radius:8px;width:100%}
@@ -1032,8 +1046,9 @@ body:has(.dock) #toast{bottom:86px}
 @keyframes install-pulse{50%{opacity:.35}}
 .app-drop-ring{position:fixed;inset:6px;z-index:70;border:2px solid var(--blue);border-radius:12px;pointer-events:none}
 .app-drop-ring[data-reject]{border-color:var(--stroke)}
-.app-drop-pill{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:71;display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:11px;background:#1c1c1c;color:#fff;font-size:16px;font-weight:500;box-shadow:0 8px 26px #0004;pointer-events:none;white-space:nowrap}
-.app-drop-pill i{width:7px;height:7px;border-radius:50%;background:var(--blue)}
+.app-drop-pill{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:71;width:max-content;max-width:calc(100vw - 32px);display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:11px;background:#1c1c1c;color:#fff;font-size:16px;font-weight:500;box-shadow:0 8px 26px #0004;pointer-events:none;white-space:nowrap}
+.app-drop-pill span{overflow:hidden;text-overflow:ellipsis}
+.app-drop-pill i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--blue)}
 .app-drop-pill[data-reject] i{background:var(--quiet)}
 .app-copy{position:fixed;right:20px;bottom:20px;z-index:50;width:min(280px,calc(100vw - 32px));padding:11px 13px;border-radius:12px;background:var(--paper);border:1px solid var(--line);box-shadow:0 8px 26px #0002;display:grid;gap:8px;font-size:14px}
 body:has(#toast:popover-open) .app-copy{bottom:74px}
@@ -1402,9 +1417,9 @@ addEventListener('words', () => { // 字已经就地换好，这里补上按数�
 const hash = s => [...s].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7)
 const lazyThumb = url => h('img', { src: url, alt: '', loading: 'lazy', decoding: 'async', onerror: e => e.target.remove() })
 const bg = (p, t) => lazyThumb(thumb(p, t))
-function coverURL(v) {
+function coverURL(v, home) { // 首页的卡片还没有成片时，用第一章的原片
   if (v.cover) return thumb(v.cover)
-  const f = v.chapters.filter(c => c.final).sort((a, b) => isFull(b) - isFull(a) || b.final.mtime - a.final.mtime)[0]?.final
+  const f = v.chapters.filter(c => c.final).sort((a, b) => isFull(b) - isFull(a) || b.final.mtime - a.final.mtime)[0]?.final || home && v.chapters.find(c => c.raw)?.raw
   return f && thumb(f.path, f.mtime)
 }
 function shot(v) { // 工作台里的换视频菜单
@@ -1489,6 +1504,10 @@ function chapterThumbSpec(v, c) {
   const url = '/version/thumb?' + new URLSearchParams({ project: p.path, branch: p.branch || '', v: 'latest', rev })
   return { url, chapter: c.name, project: p.path, branch: p.branch || '' }
 }
+function rawThumbSpec(v, c) { // 没剪的章，首页先用原片的画面
+  if (!c.raw || v.canThumb === false || toolMissing('ffmpeg')) return null
+  return { url: thumb(c.raw.path, c.raw.mtime), chapter: c.name, project: c.raw.path, branch: '' }
+}
 function thumbPriority(pic) {
   const body = pic.closest('.overview .content')
   if (body) {
@@ -1530,7 +1549,7 @@ async function runChapterThumbJob(pic, { spec, seq }) {
     if (!thumbStillValid(pic, spec, seq)) return
     const r = await fetch(spec.url, { signal: AbortSignal.timeout(15000) })
     if (!thumbStillValid(pic, spec, seq)) return
-    if (r.status === 204) {
+    if (r.status === 204 || r.status === 422) { // 422：这个文件读不出画面，再问也一样
       clearThumbImgs(pic)
       clearTimeout(pic._retryTimer); pic._retryTimer = 0
       pic.dataset.loadedUrl = ''
@@ -1748,13 +1767,31 @@ function hideCardMenu() {
   const m = $('#card-menu')
   if (m?.matches(':popover-open')) m.hidePopover()
 }
+const menuItem = (icon, label, run, cls = '') => h('button' + cls, { type: 'button', role: 'menuitem', onclick: () => { hideCardMenu(); run() } }, ic(icon), label)
+function addButton() { // 「＋」。网页版打不开别处的文件夹，还是直接新建
+  let shut = false
+  const btn = h('button.icon', { title: zh('新建视频'), 'aria-label': zh('新建视频'),
+    onpointerdown: () => { shut = btn.ariaExpanded === 'true' }, // 菜单开着时再点一下是收起，这时菜单刚被收掉
+    onclick: attempt(async e => {
+      if (shut) { shut = false; return }
+      if (appState?.state !== 'ready') return newVideo()
+      const m = $('#card-menu'), r = btn.getBoundingClientRect()
+      m.replaceChildren(menuItem('plus', zh('新建视频'), attempt(() => newVideo())), menuItem('folder-open', zh('打开文件夹…'), attempt(() => openFolder())))
+      placeMenu(m, r.left, r.bottom + 4)
+      const first = m.firstChild
+      btn.ariaExpanded = 'true'
+      m.ontoggle = e => { if (e.newState === 'closed' || !first.isConnected) btn.ariaExpanded = 'false' } // 换成了右键菜单也算收起
+      if (!e.detail) first.focus()
+    }) }, ic('plus'))
+  return btn
+}
 function openCardMenu(v, x, y) {
-  const m = $('#card-menu'), item = (icon, label, run, cls = '') =>
-    h('button' + cls, { type: 'button', role: 'menuitem', onclick: () => { hideCardMenu(); run() } }, ic(icon), label)
+  const m = $('#card-menu'), item = menuItem
   m.replaceChildren(
     item('pencil', zh('改标题'), () => { $('.overview')?.select(v); cardOf(v.id)?.querySelector('.retitle')?.click() }), // 标题在中间改，先选中它
     item(v.finished ? 'undo-2' : 'check', v.finished ? zh('放回正在做') : zh('标为完成'), attempt(() => finish([v], !v.finished))),
     ...v.exists && v.folder ? [item('folder', zh('在访达显示'), reveal(v.folder))] : [],
+    ...copyLive(copies.get(v.id)) ? [item('x', zh('停下复制'), attempt(() => copyAct(v.id, 'stop')))] : [],
     item('trash', zh('从视频库删除'), attempt(() => remove([v])), '.bad'))
   placeMenu(m, x, y)
 }
@@ -1818,25 +1855,29 @@ addEventListener('focus', seenChapter)
 const chapterState = c => c.state === 'empty' ? isFull(c) ? '' : zh('还没录') : zh(STATE[c.state][0])
 const progressText = v => zh`${v.done} / ${v.total} 章`
 const notRecorded = v => v.chapters.every(c => c.state === 'empty')
-const coverIcon = v => !v.exists ? 'archive' : v.finished || !notRecorded(v) ? 'film' : 'mic'
+const coverIcon = v => !v.exists ? 'archive' : v.finished || !notRecorded(v) || unfinished(v.id) ? 'film' : 'mic'
+const rowIcon = (id, c) => isFull(c) ? 'sparkles' : unplaced(id, c.name) ? 'hourglass' : STATE[c.state][1]
 function status(v, running) {
   if (!v.exists) return zh('素材已移走')
+  const j = copies.get(v.id)
+  if (j && (unfinished(v.id) || !running)) return copyTag(j)
   if (running) return v.mode === 'single' ? zh('正在剪') : zh`正在剪 ${running} 章`
   if (v.mode !== 'single') return notRecorded(v) ? zh('还没录') : progressText(v)
   if (v.finished) return v.fullUploaded || v.uploaded === v.total ? zh('已完成 · 已上传') : zh('已完成')
   return chapterState(v.chapters[0])
 }
-function unitStatus(el, c, info) {
+function unitStatus(el, id, c, info) {
   const live = info?.state === 'running', unseen = !live && info?.v
   const min = live && info.since ? Math.floor((Date.now() - info.since) / 60000) : 0
-  const label = live ? min > 0 ? zh`正在剪 · ${min} 分钟` : zh('正在剪') :
+  const copy = unplaced(id, c.name) && unitCopy(copies.get(id), c.name)
+  const label = copy ? copy.text : live ? min > 0 ? zh`正在剪 · ${min} 分钟` : zh('正在剪') :
     unseen ? zh`V${vnum(info.v)} 等你看` : chapterState(c)
   const state = el.querySelector('.unit-state')
-  state.classList.toggle('cutting', live)
-  state.classList.toggle('unseen', !!unseen)
+  state.classList.toggle('cutting', copy ? copy.on : live)
+  state.classList.toggle('unseen', !copy && !!unseen)
   if (state.textContent !== label) {
     state.textContent = label
-    if (unseen) state.append(ic('chevron-right'))
+    if (unseen && !copy) state.append(ic('chevron-right'))
   }
   const line = el.querySelector('.agent-line'), text = info?.line || ''
   if (!text) { line.hidden = true; return }
@@ -1879,11 +1920,12 @@ function library(tab) {
   const railName = h('h3', null, making ? zh('视频') : zh(TABS[tab][0]))
   const batch = !making && h('button.library-batch', { type: 'button', onclick: () => { picking = !picking && (grid.childElementCount ? tab : 'all'); picked.clear(); update() } }, zh('批量整理'), ic('square-check'))
   const rail = h('section.library-rail', null,
-    h('div.heading', null, railName, total, h('span.grow'), h('button.icon', { title: zh('新建视频'), 'aria-label': zh('新建视频'), onclick: attempt(() => newVideo()) }, ic('plus'))),
+    h('div.heading', null, railName, total, h('span.grow'), addButton()),
     batch, grid, foot)
   const folder = folderBtn(() => call('/api/reveal', selected.mode === 'single' ? { id: selected.id, unit: '.' } : { path: selected.folder }))
   const header = h('header.bar', null, h('b.home', null, homeMark()), h('span.grow'), disk, settingsBtn, folder)
   const heading = h('div.lib-title.card-box', { oncontextmenu: e => { if (!e.target.closest('textarea')) cardMenu(e, selected) } }) // 正在改标题时留着系统的，好粘贴
+  const note = h('small.num'), act = h('button.btn.outlined.sm', { type: 'button' }), line = h('div.copy-line', null, h('i')) // 剪好几章；复制文件夹时是进度
   const rows = h('nav.unit-rows', { 'aria-label': zh('章节') })
   const add = h('button.btn.add-unit', { onclick: attempt(() => newVideo(selected)) }, ic('plus'), h('span'))
   const empty = h('div.no-video')
@@ -1926,7 +1968,7 @@ function library(tab) {
       btn.title = v.title
       btn.querySelector('b').textContent = v.title
     }
-    const url = coverURL(v), shot = btn.firstChild, icon = coverIcon(v)
+    const url = coverURL(v, true), shot = btn.firstChild, icon = coverIcon(v)
     if (shot.dataset.icon !== icon) {
       shot.dataset.icon = icon
       shot.querySelector('svg')?.remove()
@@ -1966,11 +2008,30 @@ function library(tab) {
       const v = el.video, running = videos?.[v.id]?.running
       const sub = el.querySelector('small'), text = status(v, running)
       if (sub.textContent !== text) sub.textContent = text
-      sub.classList.toggle('cutting', !!running && v.exists)
+      sub.classList.toggle('copying', unfinished(v.id))
+      sub.classList.toggle('cutting', v.exists && (unfinished(v.id) ? copies.get(v.id).state === 'copy' : !!running))
     }
+    syncNote()
     const info = videos?.[selected?.id]?.chapters
-    for (const el of rows.children) unitStatus(el, el.chapter, info?.[el.chapter.name])
+    for (const el of rows.children) unitStatus(el, selected.id, el.chapter, info?.[el.chapter.name])
     Chat.boardChanged()
+  }
+  function syncNote() {
+    const v = selected, j = v?.exists && copies.get(v.id)
+    if (!v) return
+    j ? heading.dataset.copy = j.state : delete heading.dataset.copy
+    const text = j ? copyText(j) : v.exists && v.mode !== 'single' ? zh`剪好 ${v.done} / ${v.total} 章` : ''
+    const list = j?.state === 'done'
+    note.classList.toggle('bad', !!j && ['full', 'error'].includes(j.state))
+    if (note.textContent !== text || !!note.firstElementChild !== list)
+      note.replaceChildren(list ? h('button.link', { type: 'button', onclick: () => leftOut(copies.get(selected.id)) }, text) : text)
+    const next = !j || copyLive(j) ? '' : list ? 'clear' : 'go'
+    act.hidden = !next
+    act.textContent = next === 'clear' ? zh('知道了') : zh('接着')
+    act.onclick = attempt(async () => { act.disabled = true; try { await copyAct(v.id, next) } finally { act.disabled = false } })
+    line.hidden = !j || !['copy', 'wait'].includes(j.state)
+    if (line.dataset.id !== v.id) { line.dataset.id = v.id; line.replaceChildren(h('i')) } // 换了一支，不从上一支的进度滑过来
+    line.firstChild.style.width = j ? j.bytes / (j.total || 1) * 100 + '%' : 0
   }
   function updateSide() {
     if (Chat.linked()) sideOpened = true
@@ -1994,8 +2055,8 @@ function library(tab) {
     for (const el of rows.children) {
       const c = byName.get(el.chapter.name)
       if (!c) continue
-      const pic = el.firstChild, spec = chapterThumbSpec(detail, c)
-      const icon = isFull(c) ? 'sparkles' : STATE[c.state][1]
+      const pic = el.firstChild, spec = chapterThumbSpec(detail, c) || rawThumbSpec(detail, el.chapter)
+      const icon = rowIcon(detail.id, c)
       if (!spec && !pic.dataset.project && pic.dataset.icon === icon) continue
       syncChapterThumb(pic, spec, icon)
     }
@@ -2089,16 +2150,14 @@ function library(tab) {
       if (changed || heading.dataset.title !== v.title) {
         heading.dataset.id = v.id
         heading.dataset.title = v.title
-        heading.replaceChildren(nameButton(v), h('small.num'))
+        heading.replaceChildren(nameButton(v), note, act, line)
       }
-      const progress = v.exists && v.mode !== 'single' ? zh`剪好 ${v.done} / ${v.total} 章` : ''
-      if (heading.lastChild.textContent !== progress) heading.lastChild.textContent = progress
       const label = v.mode === 'single' ? zh('分章节') : zh('加一章')
       if (add.lastChild.textContent !== label) add.lastChild.textContent = label
     }
     const units = v?.exists ? [...v.chapters].sort((a, b) => isFull(a) - isFull(b)) : []
     matchRows(rows, units, c => unitURL(v, c), c =>
-      h('a.unit-row', { href: unitURL(v, c), oncontextmenu: rowMenu }, h('span.ch-pic.shot', null, ic(isFull(c) ? 'sparkles' : STATE[c.state][1])),
+      h('a.unit-row', { href: unitURL(v, c), oncontextmenu: rowMenu }, h('span.ch-pic.shot', null, ic(rowIcon(v.id, c))),
         h('span.grow', null, h('b'), h('span.agent-line', { hidden: true })), h('span.unit-state')),
     (el, c) => {
       el.chapter = c
@@ -2223,16 +2282,20 @@ async function finish(all, on) {
 }
 async function remove(vs) {
   const ids = vs.map(v => v.id)
+  const half = vs.filter(v => unfinished(v.id)).length // 没复制完的，抄进来的会一起收走
   const ok = await ask(vs.length > 1 ? zh`从视频库拿掉 ${vs.length} 支视频？` : zh`从视频库拿掉《${vs[0].title}》？`, [ // 真的动文件的是 trash()，两边的说法和按钮颜色要分得开
-    h('p', null, zh('只从视频库拿掉，电脑里的文件和 V2 Video 上的视频都不动。')),
+    half < vs.length && h('p', null, zh('只从视频库拿掉，电脑里的文件和 V2 Video 上的视频都不动。')),
+    half > 0 && h('p', null, zh('已经复制进来的会移到废纸篓，原来的文件夹不动。')),
     vs.length > 1 && h('pre', { style: 'max-height:200px' }, vs.map(v => `${v.date || ''}  ${v.title}`).join('\n')),
-  ], zh('只拿掉卡片'))
+  ], half ? zh('移到废纸篓') : zh('只拿掉卡片'), half > 0)
   if (!ok) return
-  await call('/api/remove', { ids })
+  const { copied = {} } = await call('/api/remove', { ids }), back = ids.filter(id => !copied[id]) // 收走了的不能撤销
+  for (const id of ids) copies.delete(id)
   if (ids.includes(one?.id)) one = null
   if (lastDesk && ids.includes(parseHash(lastDesk.hash).id)) clearDesk()
   await reload()
-  toast(vs.length > 1 ? zh`${vs.length} 支视频从视频库拿掉了` : zh`《${vs[0].title}》从视频库拿掉了`, 9000, { label: zh('撤销'), run: attempt(async () => { await call('/api/restore', { ids }); await reload() }) })
+  toast([vs.length > 1 ? zh`${vs.length} 支视频从视频库拿掉了` : zh`《${vs[0].title}》从视频库拿掉了`, Object.values(copied).includes('left') && zh('复制进来的没能移到废纸篓')].filter(Boolean).join(zh('，')), 9000,
+    back.length > 0 && { label: zh('撤销'), run: attempt(async () => { await call('/api/restore', { ids: back }); await reload() }) })
 }
 
 // ---------- 工作台：单支视频 ----------
@@ -2341,7 +2404,7 @@ function chatDots() { // 正在剪：只换页签上的点
   const off = !Chat.mark(one, c)
   for (const el of document.querySelectorAll('[data-chat-dot]')) if (el.hidden !== off) el.hidden = off
 }
-const handoffBtn = (d, c, raw) => c.rawInfo?.files.length > 0 && (raw || !Chat.linked()) && h('button.btn.primary', { type: 'button', 'data-handoff': true, title: zh('交给 Agent'), onclick: attempt(() => handoff(d, c)) }, ic('sparkles'), h('span.b-txt', null, zh('交给 Agent')))
+const handoffBtn = (d, c, raw) => c.rawInfo?.files.length > 0 && (raw || !Chat.linked()) && h('button.btn.primary', { type: 'button', 'data-handoff': true, disabled: unplaced(d.id, c.name), title: unplaced(d.id, c.name) ? zh('还在复制') : zh('交给 Agent'), onclick: attempt(() => handoff(d, c)) }, ic('sparkles'), h('span.b-txt', null, zh('交给 Agent')))
 function agentsChanged() { // 查完有哪些 Agent、登录好了：只换用得上的几处，不整页重画
   if ($('.overview')) { $('.overview').update(); readBoard(); return }
   const c = one && one.id === route().id && one.chapters.find(x => x.name === one.activeChapter)
@@ -2392,17 +2455,17 @@ function hideChapterMenu() {
 function openChapterMenu(d, c, x, y) {
   if (!d || !c || lockedChapter(c) || chapterEditBusy) return
   const m = $('#ch-menu')
-  const noTrash = d.trashAvailable === false, held = !!c.chat // Agent 正在剪这一章，改名会让它找不到文件
+  const noTrash = d.trashAvailable === false, why = c.chat ? zh('正在剪') : unplaced(d.id, c.name) ? zh('还在复制') : '', held = !!why // Agent 正在剪这一章，改名会让它找不到文件
   m.replaceChildren(
-    h('button', { type: 'button', role: 'menuitem', 'data-ch-action': 'rename', disabled: held, title: held ? zh('正在剪') : '', onclick: () => { hideChapterMenu(); renameChapter(d, c) } }, ic('pencil'), zh('重命名')),
-    h('button.bad', { type: 'button', role: 'menuitem', 'data-ch-action': 'delete', disabled: held || noTrash, title: held ? zh('正在剪') : noTrash ? zh('系统不支持移到废纸篓') : '', onclick: () => { hideChapterMenu(); attempt(() => deleteChapter(d, c))() } }, ic('trash'), zh('删除')))
+    h('button', { type: 'button', role: 'menuitem', 'data-ch-action': 'rename', disabled: held, title: why, onclick: () => { hideChapterMenu(); renameChapter(d, c) } }, ic('pencil'), zh('重命名')),
+    h('button.bad', { type: 'button', role: 'menuitem', 'data-ch-action': 'delete', disabled: held || noTrash, title: held ? why : noTrash ? zh('系统不支持移到废纸篓') : '', onclick: () => { hideChapterMenu(); attempt(() => deleteChapter(d, c))() } }, ic('trash'), zh('删除')))
   placeMenu(m, x, y)
 }
 function cancelChapterDrag() { chapterDrag?.cancel() }
 function startChapterDrag(e, a) {
   if (e.button !== 0 || e.ctrlKey || !e.isPrimary || chapterEditBusy || a.classList.contains('locked')) return
   const row = a.closest('.track'), d = one
-  if (!row || !d || d.chapters.some(c => c.chat)) return // 有章节正在剪，先不调顺序
+  if (!row || !d || d.chapters.some(c => c.chat || unplaced(d.id, c.name))) return // 有章节正在剪、还没放好，先不调顺序
   const regular = [...row.querySelectorAll('.clip.ch:not(.locked)')]
   if (regular.length < 2) return
   const pid = e.pointerId, sx = e.clientX, sy = e.clientY, rect = a.getBoundingClientRect(), offX = sx - rect.left
@@ -2833,7 +2896,7 @@ function uploadTitle(job) {
 }
 const actSig = (d, p) => {
   const job = d.jobs?.[p.path]
-  return JSON.stringify([p.path, p.version, p.uploaded, p.unsaved, p.online, p.pushed, p.branch, p.checkFailed, p.url, toolMissing('v2'),
+  return JSON.stringify([p.path, p.version, p.uploaded, p.unsaved, p.online, p.pushed, p.branch, p.checkFailed, p.url, toolMissing('v2'), unplaced(d.id, d.activeChapter),
     job?.state === 'running' ? 'running' : job?.state === 'failed' ? ['failed', job.text] : null])
 }
 function syncUploadTag(d) {
@@ -2862,7 +2925,7 @@ function operations(d, p, pick) {
     pick, tag,
     p.url && h('a.v2-ic', { ...out(p.url), title: zh('去 V2 Video'), 'aria-label': zh('去 V2 Video') }, ic('external-link')),
     h('button.v2-ic', { type: 'button', title: zh('在访达显示'), 'aria-label': zh('在访达显示'), onclick: reveal(p.final?.path || p.path) }, ic('folder')),
-    need && h('button.btn', { type: 'button', disabled: running || toolMissing('v2'), title: zh`上传 ${V(p.version)} 到 V2 Video`, onclick: attempt(() => confirmPush(p)) },
+    need && h('button.btn', { type: 'button', disabled: running || toolMissing('v2') || unplaced(d.id, d.activeChapter), title: unplaced(d.id, d.activeChapter) ? zh('还在复制') : zh`上传 ${V(p.version)} 到 V2 Video`, onclick: attempt(() => confirmPush(p)) },
       ic('upload'), h('span.b-txt', null, zh`上传 ${V(p.version)}`)),
     h('i.vr'))
 }
@@ -2929,7 +2992,7 @@ function chapterPage(d, c) {
   const viewer = deck[0]
     ? h('div.viewer', null, raw && !final && pick && h('div.row', { style: 'margin-bottom:8px' }, pick), deck[0])
     : h('div.blank-card', null, p && pick, ic(p ? 'clock' : 'film'),
-        h('p', null, p ? zh('Agent 正在剪，还没渲出成片。') : zh('把视频放进「原片」文件夹，这里会自动出现。')),
+        h('p', unplaced(d.id, c.name) && { 'data-copying': c.name }, unplaced(d.id, c.name) ? unitCopy(copies.get(d.id), c.name).text : p ? zh('Agent 正在剪，还没渲出成片。') : zh('把视频放进「原片」文件夹，这里会自动出现。')),
         !single && h('button.btn.outlined', { type: 'button', onclick: attempt(() => call('/api/reveal', { id: d.id, unit: c.name })) }, ic('folder-open'), zh('打开文件夹')))
   const below = [
     c.rawError && h('p.tip.bad', null, c.rawError),
@@ -3780,6 +3843,7 @@ function applyApp(data) {
     if (mountedLib && data.libraryId && mountedLib !== data.libraryId) return reloadLibrary()
     if (data.libraryId) mountedLib = data.libraryId
     noteMissingTools(data.tools)
+    if (prev && prev !== 'ready') readCopies()
     if (prev === 'web') { (list || one) ? refresh() : visit() }
   }
 }
@@ -3793,6 +3857,7 @@ async function probeApp(left = 2) {
     if (j?.app) {
       if (j.state !== 'web') await fetchInitialSetup()
       applyApp(j); tellLang()
+      await readCopies() // 画第一屏之前就知道哪几章还没放好
       if (setupSupported && setupState) applySetup(setupState)
     }
     try {
@@ -3932,7 +3997,7 @@ function openSettings() {
   const sections = [h('section.pref.row', null, h('h3', null, zh('外观')), h('span.grow'), picker), h('section.pref.row', null, h('h3', null, zh('语言')), h('span.grow'), tongues), Chat.picker()]
   if (isApp) {
     const err = h('div.app-err', { 'data-app-settings-error': true, role: 'alert' })
-    const changeBtn = h('button.btn.outlined', { type: 'button', 'data-app-change-root': true, disabled: !!activeTask,
+    const changeBtn = h('button.btn.outlined', { type: 'button', 'data-app-change-root': true, disabled: !!activeTask || copyBusy(),
       onclick: () => runPick({}, changeBtn, err, r => {
         dlg.close()
         reloadLibrary(zh`已换到「${r.rootName}」`)
@@ -4002,6 +4067,14 @@ function handleAppDrag({ phase, ticket, move, items = [] }) {
     return
   }
   if (appState.state !== 'ready') return hideDrop()
+  if (items.some(i => i.folder)) { // 文件夹：窗口哪里都能放，和正在看哪一章没关系
+    const ok = items.length === 1
+    if (phase === 'drop') { hideDrop(); return ok && ticket && attempt(openFolder)(ticket) }
+    dropRing.hidden = dropPill.hidden = false
+    dropRing.toggleAttribute('data-reject', !ok); dropPill.toggleAttribute('data-reject', !ok)
+    dropPill.lastChild.textContent = ok ? zh`打开「${items[0].name}」` : zh('一次只能拖一个文件夹')
+    return
+  }
   const target = dropTarget()
   const okItems = items.filter(i => i.ok), hasOk = okItems.length > 0
   if (phase === 'enter' || phase === 'over') {
@@ -4020,6 +4093,135 @@ function handleAppDrag({ phase, ticket, move, items = [] }) {
   }
 }
 
+// ---------- 打开一个文件夹 ----------
+// 在「视频素材」里的直接打开，别处认识的复制一份进来。copies 是后台还没复制完、或者有没带进来的。
+let copies = new Map(), copyTimer = 0, copyTurn = 0, looking = false
+const unfinished = id => copies.has(id) && copies.get(id).state !== 'done'
+const unplaced = (id, unit) => unfinished(id) && copies.get(id).chapters.some(x => x.unit === unit && !x.ready) // 这一章还没放好
+const copyLive = j => ['wait', 'copy', 'away'].includes(j?.state)
+const copyBusy = () => [...copies.values()].some(j => ['wait', 'copy'].includes(j.state))
+const share = (a, b) => Math.min(99, Math.floor(a / (b || 1) * 100))
+const roomGB = (n, round) => n >= 1e10 ? round(n / 1e9) + ' GB' : gb(n)
+function copySize(j) { // 128 / 412 GB，单位跟着总数
+  const [n, unit] = j.total >= 1e9 ? [1e9, 'GB'] : j.total >= 1e6 ? [1e6, 'MB'] : [1e3, 'KB'], dot = j.total / n < 10 ? 1 : 0
+  return (j.bytes / n).toFixed(dot) + ' / ' + (j.total / n).toFixed(dot) + ' ' + unit
+}
+function copyLeft(s) {
+  if (s == null) return ''
+  const m = Math.ceil(s / 60)
+  if (m < 2) return zh('还要不到 1 分钟')
+  if (m < 60) return zh`还要 ${m} 分钟`
+  return m % 60 ? zh`还要 ${Math.floor(m / 60)} 小时 ${m % 60} 分钟` : zh`还要 ${m / 60} 小时`
+}
+function copyText(j) { // 标题后面
+  if (j.state === 'copy') return [copySize(j), copyLeft(j.left)].filter(Boolean).join(' · ')
+  if (j.state === 'wait') return zh('排队中')
+  if (j.state === 'stopped') return zh`停在 ${copySize(j)}`
+  if (j.state === 'full') return zh`要 ${roomGB(j.need, Math.ceil)}，磁盘只剩 ${roomGB(j.free, Math.floor)}`
+  if (j.state === 'done') return zh`${j.badCount} 个没带进来`
+  return Words.said(j.why) || (j.state === 'away' ? zh('硬盘不在，插回来就接着') : zh('没复制完'))
+}
+const copyTag = j => // 左边卡片上，地方小
+  j.state === 'copy' ? zh`复制中 ${share(j.bytes, j.total)}%` : j.state === 'wait' ? zh('排队中') : j.state === 'away' ? zh('硬盘不在') :
+    j.state === 'stopped' ? zh('停下了') : j.state === 'full' ? zh('放不下') : j.state === 'done' ? zh`${j.badCount} 个没带进来` : zh('没复制完')
+function unitCopy(j, unit) { // 一章后面。整支共用的「.」最后才抄
+  if (!['copy', 'wait'].includes(j.state)) return { text: zh('没复制完') }
+  const left = j.chapters.filter(x => !x.ready).sort((a, b) => (a.unit === '.') - (b.unit === '.')), x = left.find(x => x.unit === unit)
+  const on = j.state === 'copy' && (x.bytes > 0 || x === left[0])
+  return { on, text: on ? zh`复制中 · ${share(x.bytes, x.total)}%` : zh('排队中') }
+}
+async function readCopies() {
+  clearTimeout(copyTimer)
+  if (appState?.state !== 'ready' || document.hidden) return
+  const my = ++copyTurn, d = await call('/api/app/folder/copy').catch(() => null)
+  if (my !== copyTurn) return
+  if (d) await putCopies(d.items)
+  if (my === copyTurn && [...copies.values()].some(copyLive)) copyTimer = setTimeout(readCopies, 1000)
+}
+async function putCopies(items) {
+  const my = copyTurn, next = new Map(items.map(j => [j.id, j]))
+  const held = j => j && j.state !== 'done' ? j.chapters.filter(x => !x.ready).map(x => x.unit) : []
+  const turned = [...copies.values()].filter(j => { const still = held(next.get(j.id)); return held(j).some(u => !still.includes(u)) }).map(j => j.id)
+  // 又放好了一章：新的列表和进度一起换上，不然那一行会先跳成「还没录」。
+  const fresh = turned.length > 0 && route().page === 'lib' && await call('/api/videos').catch(() => null)
+  if (my !== copyTurn) return
+  copies = next
+  if (fresh && route().page === 'lib') { seq++; list = fresh; sig = sign(fresh); paint() }
+  showCopies(turned)
+}
+function showCopies(turned = []) {
+  const home = $('.overview')
+  home?.updateStatus()
+  if (turned.length) home?.supplement()
+  const change = $('[data-app-change-root]')
+  if (change) change.disabled = !!activeTask || copyBusy()
+  dispatchEvent(new Event('copies')) // 播放器和对话自己看能不能写了
+  if (home || !one) return
+  const note = $('[data-copying]')
+  if (note && unplaced(one.id, note.dataset.copying)) note.textContent = unitCopy(copies.get(one.id), note.dataset.copying).text
+  if (turned.includes(one.id)) { sig = ''; refresh() }
+  const btn = $('[data-handoff]')
+  if (btn) { btn.disabled = unplaced(one.id, one.activeChapter); btn.title = btn.disabled ? zh('还在复制') : zh('交给 Agent') }
+}
+async function copyAct(id, action) {
+  const j = await call('/api/app/folder/copy', { id, action })
+  ++copyTurn // 路上那一次问的是之前的
+  action === 'clear' ? copies.delete(id) : copies.set(id, j)
+  showCopies()
+  readCopies()
+}
+function leftOut(j) { // 没带进来的是哪些、为什么
+  const d = $('#dlg'), more = j.badCount - j.bad.length
+  d.replaceChildren(h('form', { method: 'dialog' }, h('h2', null, zh`${j.badCount} 个没带进来`),
+    h('ul.dlg-body.copy-bad', null, j.bad.map(b => h('li', null, h('span', { translate: 'no' }, b.path), h('small', null, Words.said(b.why)))), more > 0 && h('li', null, zh`还有 ${more} 个`)),
+    h('div.actions', null, h('button.btn.outlined', { value: 'go' }, zh('再试一次')), h('button.btn.primary', { value: 'clear', autofocus: true }, zh('知道了')))))
+  d.returnValue = ''
+  d.onclose = () => { if (d.returnValue) attempt(copyAct)(j.id, d.returnValue) }
+  d.showModal()
+}
+async function showVideo(id, unit) { // 回首页选中它。拖的是某一章，就进那一章
+  if (!unit && route().page === 'lib') return reload(id)
+  const d = await call('/api/videos'), v = d.videos.find(x => x.id === id)
+  seq++; list = d
+  if (v) Object.assign(homePlaces[tabFor(v)], { id, top: 0, reveal: true })
+  location.hash = unit ? go(id, unit) : libraryURL(v)
+}
+async function openFolder(ticket) { // 没有 ticket 就由 CuTable 弹窗口选
+  if (looking) return
+  looking = true
+  let timer, said = false
+  const slow = () => { clearTimeout(timer); timer = setTimeout(() => { said = true; toast(zh('正在看…'), 0) }, 300) }
+  if (ticket) slow()
+  else addEventListener('focus', slow) // 选完回到窗口才算开始
+  try {
+    const r = await call('/api/app/folder', ticket ? { ticket } : {})
+    if (r.kind === 'open') await showVideo(r.id, r.unit)
+    else if (r.kind === 'copy' && r.enough) await copyFolder(r)
+    clearTimeout(timer); removeEventListener('focus', slow)
+    if (said) toast('')
+    if (r.kind === 'unknown') toast(zh('还认不出这个文件夹'), 7000)
+    if (r.kind === 'copy' && !r.enough) toast(zh`要 ${roomGB(r.need, Math.ceil)}，磁盘只剩 ${roomGB(r.free, Math.floor)}`, 7000)
+    if (r.kind === 'library' && await ask(zh`把素材库换成「${r.name}」？`, [], zh('换'))) {
+      const now = await call('/api/app/pick', { ticket: r.ticket })
+      reloadLibrary(zh`已换到「${now.rootName}」`)
+    }
+  } finally { clearTimeout(timer); removeEventListener('focus', slow); looking = false }
+}
+async function copyFolder(r) {
+  const { id } = await call('/api/app/folder/copy', { ticket: r.ticket })
+  // 同一块盘一眨眼就好，等它好了再给看，进度就不会闪一下。
+  const end = performance.now() + (r.clone ? 1000 : 250)
+  let items = []
+  do {
+    await new Promise(ok => setTimeout(ok, 60))
+    items = (await call('/api/app/folder/copy')).items
+  } while (performance.now() < end && copyLive(items.find(j => j.id === id)))
+  ++copyTurn
+  copies = new Map(items.map(j => [j.id, j]))
+  await showVideo(id)
+  readCopies()
+}
+
 function setCopyCard(show, text = '', pct = 0) {
   if (!copyCard) return
   copyCard.hidden = !show
@@ -4028,7 +4230,7 @@ function setCopyCard(show, text = '', pct = 0) {
     copyCard.querySelector('[data-app-copy-bar]').style.width = Math.max(0, Math.min(100, pct)) + '%'
   }
   const changeBtn = $('[data-app-change-root]')
-  if (changeBtn) changeBtn.disabled = !!activeTask
+  if (changeBtn) changeBtn.disabled = !!activeTask || copyBusy()
 }
 
 function finishImport(taskId, data) {
@@ -4144,7 +4346,7 @@ function scheduleRefresh() {
   }, jobRunning() ? 2000 : 5000)
 }
 scheduleRefresh()
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); readCopies() } })
 </script>
 </body>
 </html>

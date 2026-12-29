@@ -11,37 +11,37 @@ pub(crate) fn support() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join("Library/Application Support/cutable"))
 }
-fn key(root: &Path) -> Res<String> {
+// 硬盘自己的编号，拔了再插也不变。有的盘没有。
+pub fn volume(p: &Path) -> Option<String> {
     extern "C" {
         fn volume_uuid(path: *const libc::c_char) -> *mut libc::c_char;
     }
-    let p = CString::new(root.as_os_str().as_bytes()).map_err(|_| bad(400, "路径不对"))?;
-    let m = root.metadata()?;
-    let id = unsafe {
+    let p = CString::new(p.as_os_str().as_bytes()).ok()?;
+    unsafe {
         let ptr = volume_uuid(p.as_ptr());
         if ptr.is_null() {
-            format!("dev-{}", m.dev())
-        } else {
-            let id = CStr::from_ptr(ptr).to_string_lossy().into_owned();
-            libc::free(ptr.cast());
-            id
+            return None;
         }
-    };
+        let id = CStr::from_ptr(ptr).to_string_lossy().into_owned();
+        libc::free(ptr.cast());
+        Some(id)
+    }
+}
+fn key(root: &Path) -> Res<String> {
+    let m = root.metadata()?;
+    let id = volume(root).unwrap_or_else(|| format!("dev-{}", m.dev()));
     let hash = Sha256::digest(format!("{id}/{}", m.ino()));
     Ok(Uuid::from_bytes(hash[..16].try_into().unwrap()).to_string())
 }
 fn regular_dir(p: &Path) -> bool {
     p.symlink_metadata().is_ok_and(|m| m.is_dir())
 }
-pub fn check_folder(path: &Path) -> Res<(PathBuf, bool)> {
-    if !regular_dir(path) {
-        return Err(bad(400, "这不是文件夹"));
-    }
-    let root = path.canonicalize()?;
+// 整块盘、个人文件夹这种不收。
+pub fn narrow(root: &Path) -> Res<()> {
     if root.parent().is_none_or(|p| {
         p == Path::new("/") || p == Path::new("/Volumes") || p == Path::new("/Users")
-    }) || home().starts_with(&root)
-        || support().starts_with(&root)
+    }) || home().starts_with(root)
+        || support().starts_with(root)
         || root.starts_with(support())
     {
         return Err(bad(400, "范围太大，换一个"));
@@ -49,6 +49,14 @@ pub fn check_folder(path: &Path) -> Res<(PathBuf, bool)> {
     if is_test() && !root.starts_with(home().canonicalize()?) {
         return Err(bad(400, "演示只允许使用临时目录"));
     }
+    Ok(())
+}
+pub fn check_folder(path: &Path) -> Res<(PathBuf, bool)> {
+    if !regular_dir(path) {
+        return Err(bad(400, "这不是文件夹"));
+    }
+    let root = path.canonicalize()?;
+    narrow(&root)?;
     let mut any = false;
     let date = Regex::new(r"^\d{1,2}-\d{1,2}").unwrap();
     for entry in fs::read_dir(&root)? {

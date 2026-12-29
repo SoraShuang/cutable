@@ -119,7 +119,8 @@ pub fn describe(files: &[PathBuf], root: Option<&Path>) -> (V, bool) {
                 }
                 Err(e) => (0, e.msg, false),
             };
-            json!({"name":name(p),"move":moves,"size":size,"ok":why.is_empty(),"why":why})
+            let folder = fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
+            json!({"name":name(p),"move":moves,"size":size,"ok":why.is_empty(),"why":why,"folder":folder})
         })
         .collect();
     (V::Array(items), valid && all_local)
@@ -133,11 +134,11 @@ pub(crate) struct Dir {
     fd: File,
 }
 
-fn cstr(s: &str) -> io::Result<CString> {
+pub(crate) fn cstr(s: &str) -> io::Result<CString> {
     CString::new(s).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))
 }
 
-fn check(rc: i32) -> io::Result<()> {
+pub(crate) fn check(rc: i32) -> io::Result<()> {
     if rc == -1 {
         Err(io::Error::last_os_error())
     } else {
@@ -176,6 +177,13 @@ impl Dir {
         parent.verify()?;
         raw.verify()?;
         Ok(raw)
+    }
+
+    pub(crate) fn id(&self) -> Id {
+        self.id
+    }
+    pub(crate) fn raw_fd(&self) -> i32 {
+        self.fd.as_raw_fd()
     }
 
     pub(crate) fn verify(&self) -> Res<()> {
@@ -357,7 +365,7 @@ fn quarantine(f: &File) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(data))
 }
 
-fn copy_metadata(src: &File, dst: &File) -> Res<()> {
+pub(crate) fn copy_metadata(src: &File, dst: &File) -> Res<()> {
     let tag = quarantine(src)?;
     let rc = unsafe {
         libc::fcopyfile(

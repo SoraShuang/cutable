@@ -269,8 +269,10 @@ function make(d, c, p) {
       h('i.vr'), penBtn, undoBtn, clearBtn, dockBtn, h('span.grow'), closeBtn, sendBtn))
   const say = h('div.p-say', { hidden: true, onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation() }, body)
   let openedAt = 0
+  const early = () => unplaced(d.id, c.name) // 文件夹还没复制到这一章，后端先不收
+  on(window, 'copies', () => { update(); hand() })
   function open(quiet) {
-    if (loading || unavailable) return
+    if (loading || unavailable || early()) return
     openedAt = performance.now()
     v.pause(); opened = draft.open = true
     if (quiet) morph.to('say', true)
@@ -491,7 +493,7 @@ function make(d, c, p) {
   function hand() {
     const direct = Chat.linked(), n = direct ? waiting().length : notes.length
     foot.hidden = !n
-    copyBtn.hidden = direct; handBtn.hidden = !direct
+    copyBtn.hidden = direct; handBtn.hidden = !direct; handBtn.disabled = early()
     if (handCount.textContent !== String(n || '')) handCount.textContent = n || ''
   }
   const live = h('ol')
@@ -744,7 +746,7 @@ function make(d, c, p) {
     morph.to(opened ? 'say' : 'cap'); penBtn.setAttribute('aria-pressed', pen)
     undoBtn.hidden = clearBtn.hidden = !draft.strokes.length
     sheet.hidden = !v.paused || !(opened || sending)
-    sendBtn.disabled = empty()
+    sendBtn.disabled = empty() || early(); cap.disabled = early(); cap.title = early() ? zh('还在复制') : ''
     const image = n?.hasDrawing && n.here && frameAt(n.at) === cur ? picUrl(n) : ''
     if (image && shown.getAttribute('src') !== image) shown.src = image
     shown.hidden = !image

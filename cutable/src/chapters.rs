@@ -913,6 +913,13 @@ pub fn edit(d: &Arc<Desk>, b: &V) -> Res<V> {
         if cutting {
             return Err(bad(409, "正在剪，先停下再改"));
         }
+        let base = &s.base;
+        if moves
+            .iter()
+            .any(|m| folders::pending(d, &base.join(&m.from)))
+        {
+            return Err(bad(409, "还在复制，好了再改"));
+        }
     }
     if deleting {
         require_trash()?;

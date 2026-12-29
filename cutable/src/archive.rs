@@ -163,7 +163,7 @@ fn entries(dir: &Path) -> Vec<fs::DirEntry> {
         .unwrap_or_default()
 }
 
-fn dirs(dir: &Path) -> Vec<String> {
+pub(crate) fn dirs(dir: &Path) -> Vec<String> {
     entries(dir)
         .into_iter()
         .filter_map(|e| {
@@ -1427,6 +1427,15 @@ fn post_remove(d: &Desk, b: &V) -> Res<V> {
     })
 }
 
+// 文件已经收走的，不留在「已删除」里，免得撤销回来一支空的。
+pub(crate) fn forget(d: &Desk, id: &str) -> Res<()> {
+    queued(d, || {
+        let mut trash = load_array(&trash_path(d))?;
+        trash.retain(|x| x["video"]["id"] != id);
+        save(&trash_path(d), &V::Array(trash))
+    })
+}
+
 fn post_restore(d: &Desk, b: &V) -> Res<V> {
     let ids = batch(b.get("ids"))?;
     change(d, |items, after| {
@@ -1494,7 +1503,7 @@ fn get_videos(d: &Arc<Desk>) -> Res<V> {
                         .find(|x| x.get("path").and_then(V::as_str) == Some(u))
                 })
             });
-            mapped.push(json!({
+            let mut row = json!({
                 "name": c.get("name").cloned().unwrap_or(V::Null),
                 "state": st,
                 "project": use_val,
@@ -1502,7 +1511,13 @@ fn get_videos(d: &Arc<Desk>) -> Res<V> {
                 "message": p.and_then(|x| x.get("message")).filter(|x| !x.is_null()).cloned().unwrap_or_else(|| json!("")),
                 "link": p.and_then(|x| x.get("link")).filter(|x| !x.is_null()).cloned().unwrap_or(V::Null),
                 "final": p.and_then(|x| x.get("final")).filter(|x| !x.is_null()).cloned().unwrap_or(V::Null),
-            }));
+            });
+            // 没剪的章，首页先用原片的画面。
+            let mut raws = c["raws"].as_array().into_iter().flatten();
+            if let Some(f) = raws.find(|f| f["kind"] == "video") {
+                row["raw"] = json!({"path":f["path"], "mtime":f["mtime"]})
+            }
+            mapped.push(row);
         }
         let full = full_idx.is_some_and(|i| cut(strv(&chapters[i], "state")));
         let full_uploaded = full_idx.is_some_and(|i| strv(&chapters[i], "state") == "uploaded");

@@ -257,6 +257,13 @@ try {
   await fs.writeFile(path.join(tmp,'trash'),'#!/bin/sh\n[ "$1" = -s ] && mv "$2" "$HOME/bin-out/"\n',{mode:0o755})
   for (const d of ['12-06/1-章/原片/子','12-06/1-章/素材','12-06/1-章/工程/.v2','12-06/1-章/工程/out','12-06/1-章/散的']) await fs.mkdir(file(d),{recursive:true})
   for (const n of ['原片/a.mp4','原片/子/b.mp4','素材/c.png','工程/out/final.mp4','d.mp4']) await fs.writeFile(file('12-06/1-章/'+n),'x')
+  // 首页拿每章第一个原片视频当画面。录音不算，没有就没有这一项。
+  for (const n of ['1-章/原片/0.wav','2-只有录音/原片/a.wav']) { await fs.mkdir(path.dirname(file('12-06/'+n)),{recursive:true}); await fs.writeFile(file('12-06/'+n),'x') }
+  const pics = (await row('12-06')).chapters, pic = (await get('video?id=12-06')).chapters.find(c=>c.name==='1-章').raws.find(f=>f.kind==='video')
+  assert.deepEqual(pics.find(c=>c.name==='1-章').raw,{path:pic.path,mtime:pic.mtime})
+  assert.equal(pic.mtime,(await fs.stat(file(pic.path))).mtimeMs)
+  assert.ok(!('raw' in pics.find(c=>c.name==='2-只有录音')))
+  await fs.rm(file('12-06/1-章/原片/0.wav')); await fs.rm(file('12-06/2-只有录音'),{recursive:true})
   await fs.writeFile(file('12-06/12-06.md'),'# 主题'); await fs.writeFile(file('12-06/e.mp4'),'x')
   const bin = async (p,status=200,more) => { const s = await fs.stat(file(p)).catch(()=>({size:1,mtimeMs:1})); return send({id:'12-06',path:p,size:s.size,mtime:s.mtimeMs,...more},status,'trash') }
   for (const p of ['12-06/1-章/工程','12-06/1-章/工程/out/final.mp4','12-06/12-06.md','12-06/1-章','12-06','12-06/1-章/原片/../原片/a.mp4','12-06/1-章/原片/子','12-01/完整版/out/final.mp4','../videos.json','',null]) await bin(p ?? '',404)
