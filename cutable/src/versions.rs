@@ -499,6 +499,13 @@ fn read_batch(dir: &Path, refs: &[(String, String)]) -> Res<Vec<Rec>> {
     }
     Ok(rows)
 }
+// 当前分支已存的版本：（v4，编号）。新的在前。
+pub fn saved(dir: &Path) -> Res<Vec<(String, String)>> {
+    refs_of(dir, &branch(dir)?)
+}
+pub fn saved_at(dir: &Path, v: &(String, String)) -> f64 {
+    records(dir, std::slice::from_ref(v)).map_or(0., |r| r[0].at)
+}
 fn records(dir: &Path, refs: &[(String, String)]) -> Res<Vec<Rec>> {
     static COMMITS: OnceLock<Mutex<(HashMap<String, Rec>, VecDeque<String>)>> = OnceLock::new();
     let commits = COMMITS.get_or_init(Default::default);

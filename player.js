@@ -468,9 +468,35 @@ function make(d, c, p) {
       copying = false
     }
   }) }, copyIcon(), '复制给 Agent', copyCount)
+  // 接上 Agent 以后，底下换成直接发。正在剪时只算还没发过的
+  const handCount = h('span.count.num'), waiting = () => notes.filter(n => !Chat.sent(d, c, n))
+  let handing = false
+  const handBtn = h('button.btn.primary', { type: 'button', hidden: true, 'data-hand': true, onclick: attempt(async () => {
+    if (handing) return
+    handing = true
+    try {
+      await editing?.()
+      await sent
+      const now = await pull(), list = waiting().sort(byTime), dir = c.path, path = p.path
+      if (!root.isConnected || !list.length) return
+      Chat.send(d, c, { text: `改这 ${list.length} 条`, notes: list.map(n => ({ at: n.at, text: n.text })) },
+        async (known, past, at) => {
+          const moved = at.c.path !== dir && await call('/api/comments?project=' + encodeURIComponent(at.c.path + path.slice(dir.length))) // 发之前章节改了名，工程也跟着换了地方
+          const words = prompt(moved || now, list)
+          return known ? words : wholeHandoff(at, words, past)
+        })
+      openChat()
+    } finally { handing = false; hand() }
+  }) }, ic('sparkles'), '发给 Agent', handCount)
+  function hand() {
+    const direct = Chat.linked(), n = direct ? waiting().length : notes.length
+    foot.hidden = !n
+    copyBtn.hidden = direct; handBtn.hidden = !direct
+    if (handCount.textContent !== String(n || '')) handCount.textContent = n || ''
+  }
   const live = h('ol')
   const scroll = h('div.n-scroll', { 'data-scroll': true }, live)
-  const foot = h('div.n-foot', null, copyBtn)
+  const foot = h('div.n-foot', null, copyBtn, handBtn)
   const panel = h('section.n-list', { hidden: true, 'data-keep': `notes-${id}` }, scroll, foot)
   on(panel, 'pointerup', () => { const el = document.activeElement; if (el?.matches('button')) el.blur() })
   const byTime = (a, b) => a.at - b.at || num(a.id) - num(b.id)
@@ -644,8 +670,8 @@ function make(d, c, p) {
     panel.hidden = !notes.length && !hereAll.length
     panel.toggleAttribute('data-empty', !hereAll.length)
     for (const key of cards.keys()) if (!hereAll.some(n => n.key === key)) cards.delete(key)
-    foot.hidden = !notes.length
     copyCount.textContent = notes.length || ''
+    hand()
     const counts = new Map()
     for (const n of notes) counts.set(n.version, (counts.get(n.version) || 0) + 1)
     if (raw && root.isConnected) counted(d.id, c.name, p.path, notes.length, herePending.length, counts)
@@ -908,6 +934,7 @@ function make(d, c, p) {
   const self = {
     path: p.path, branch: p.branch, root, nodes: [root, panel, changes.root],
     setOps(el) { opsSlot.replaceChildren(el || '') },
+    hand,
     earlier,
     step: stepNote,
     // 忙的时候只更新版本列表，正在放的画面、草稿、全屏和拖动都原地保留。
@@ -944,6 +971,7 @@ return {
   version:path => current?.root.isConnected && current.path === path ? current.version() : null,
   earlier:() => !!current?.root.isConnected && current.earlier(),
   setOps:el => current?.setOps(el),
+  hand:() => { if (current?.root.isConnected) current.hand() },
   step:(dir, tab) => current?.step(dir, tab),
   select:v => current?.select(v),
   reveal:() => current?.reveal(),

@@ -19,7 +19,7 @@
 
 总指挥派活时，各组只写自己的文件，同一片文件同时只有一个组在写。
 
-- 前端组：`index.html`、`player.js`、`raw.js`、`icons.svg`、`README.md`
+- 前端组：`index.html`、`player.js`、`raw.js`、`chat.js`、`icons.svg`、`README.md`
 - 后端组：`server.mjs`、`test-server.mjs`、`cutable/`
 - 美术组：`logo/`
 

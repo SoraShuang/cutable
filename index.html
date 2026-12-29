@@ -495,6 +495,99 @@ li.done .n-at::before{background:#fff;box-shadow:0 0 0 1px #0005}
 .n-flight{position:fixed;z-index:90;display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;background:var(--yellow);color:#432f00;font-size:12px;font-weight:600;pointer-events:none;translate:-50% -50%;box-shadow:0 4px 12px #0003}
 .n-flight .ic{width:13px;height:13px}
 
+/* 对话（右栏第三页） */
+.topside:has([data-tab=chat]){gap:2px}
+.topside:has([data-tab=chat]) button:not(.icon){padding:0 8px;gap:5px}
+@media(min-width:960px) and (max-width:1510px){.topside:has([data-tab=chat]) button:not(.icon)>.ic{display:none}}
+.tab-dot{width:7px;height:7px;border-radius:50%;background:var(--blue);flex:none}
+.side-col[data-tab=chat]>.crumb{display:none!important}
+.chat{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.ch-main{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.ch-log{flex:1;min-height:0;overflow:auto;padding:14px 14px 6px;display:flex;flex-direction:column;gap:4px}
+.ch-log>*{flex-shrink:0}
+.ch-t{align-self:center;font-size:11.5px;color:var(--quiet);margin:2px 0 8px}
+.ch-log>*+.ch-t{margin-top:14px}
+.bb{max-width:86%;border-radius:17px;padding:8px 13px;line-height:21px;font-size:13.5px;min-width:0}
+.bb .tx{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:7;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
+.bb .tx.open{display:block}
+.bb .tx-more{display:flex;width:calc(100% + 12px);margin:3px -6px -4px;height:22px;gap:4px;font-size:12px;color:inherit;opacity:.66}
+.bb .tx-more[hidden]{display:none}
+.bb .tx-more:hover:enabled{background:none;opacity:1}
+.bb .tx-more .ic{width:14px;height:14px}
+.bb .tx-more[aria-expanded=true] .ic{rotate:180deg}
+.ch-me{display:flex;flex-direction:column;align-items:flex-end}
+.me{background:var(--button);color:var(--on);border-bottom-right-radius:5px}
+.me ::selection{background:#7fb4f066}
+.me ol{list-style:none;margin:5px 0 1px;padding:0;display:grid;gap:2px}
+.me li{display:flex;gap:8px;font-size:12.5px;min-width:0;opacity:.92}
+.me li b{display:inline-flex;align-items:center;gap:6px;flex:none;min-width:42px}
+.me li b::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--yellow)}
+.me li b.blue::before{background:var(--blue)}
+.me li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.8}
+.ch-lost{height:24px;padding:0 6px;margin:2px -2px 0 0;font-size:12px;color:var(--red)}
+.ai{display:flex;align-items:flex-end;gap:7px;align-self:stretch}
+.ai>img,.ch-bot{width:22px;height:22px;padding:4px;border-radius:50%;background:var(--wash);flex:none}
+.ch-bot .ic{width:14px;height:14px}
+.ai .bb{background:var(--sel);border-bottom-left-radius:5px;max-width:82%}
+.ch-me+.ai,.ai+.ch-me,.ch-me+.ch-me{margin-top:8px}
+.ai:has(+.ai)>:is(img,.ch-bot){visibility:hidden}
+.ch-wait{display:flex;align-items:center;gap:4px;min-height:37px}
+.ch-wait i{width:6px;height:6px;border-radius:50%;background:var(--sub);animation:ch-dot 1.35s ease-in-out infinite}
+.ch-wait i:nth-child(2){animation-delay:.18s}.ch-wait i:nth-child(3){animation-delay:.36s}
+.ch-wait span{margin-left:6px;font-size:12.5px;color:var(--sub)}
+.ch-wait span:empty{display:none}
+@keyframes ch-dot{0%,70%,100%{opacity:.35}30%{opacity:1}}
+.ai .vid{padding:4px;width:196px;max-width:none;display:block;text-align:left;white-space:normal;margin-top:4px}
+.vid:hover:enabled{background:var(--sel)}
+.vid u{display:grid;place-items:center;position:relative;text-decoration:none;aspect-ratio:16/9;border-radius:13px;overflow:hidden;background:var(--wash);color:var(--quiet)}
+.vid img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.vid u i{position:absolute;inset:0;margin:auto;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#000a;color:#fff}
+.vid u i .ic{width:14px;height:14px}
+.vid p{display:flex;justify-content:space-between;padding:5px 9px 4px;font-size:13px;line-height:18px;user-select:none}
+.vid p small{color:var(--sub);line-height:18px}
+.ch-note{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.ch-note .btn{background:var(--paper);margin-right:-5px}
+.ch-end{align-self:center;padding:10px 0 4px;font-size:12px}
+.ch-down{position:absolute;bottom:4px;left:50%;translate:-50% 0;width:30px;height:30px;padding:0;border-radius:50%;background:var(--paper);border:1px solid var(--line);box-shadow:0 2px 8px #0002}
+.ch-box{margin:8px 14px 14px;border:1px solid var(--stroke);border-radius:12px;padding:10px 8px 8px 12px;box-shadow:0 1px 2px #00000008;cursor:text;flex-shrink:0}
+.ch-box:focus-within{border-color:var(--quiet)}
+.ch-box textarea{display:block;width:100%;min-height:21px;max-height:min(168px,30vh);field-sizing:content;resize:none;font-size:13.5px;line-height:21px;overflow:auto;padding-right:4px}
+.ch-box textarea:focus-visible{outline:none}
+.ch-box textarea::placeholder{color:var(--quiet)}
+.ch-box .row{margin-top:8px;gap:4px;min-height:28px}
+.ch-box .mdl{margin-left:-6px;height:28px;padding:0 6px;font-size:12.5px;color:var(--sub);gap:6px;min-width:0;flex-shrink:1}
+.mdl span{overflow:hidden;text-overflow:ellipsis}
+.ch-box .mdl:disabled{opacity:1}.mdl:disabled>svg{visibility:hidden}
+.mdl img{width:15px;height:15px}.mdl svg{width:12px;height:12px}
+.mdl .ch-bot{width:15px;height:15px;padding:0;background:none}
+.ch-go{width:28px;height:28px;border-radius:50%;background:var(--button);color:var(--on);padding:0}
+.ch-go:hover:enabled{background:var(--button);opacity:.84}
+.ch-go svg{width:15px;height:15px}
+.ch-go[data-stop]::before{content:"";width:10px;height:10px;border-radius:2px;background:currentColor}
+.ch-models{max-width:min(300px,calc(100vw - 16px));min-width:208px;max-height:min(420px,calc(100vh - 16px));overflow:hidden}
+.ch-models:popover-open{display:flex;flex-direction:column}
+.ch-list{position:relative;flex:0 1 auto;margin:-5px;padding:5px;min-height:0;overflow:auto;overscroll-behavior:contain}
+.ch-models>:not(.ch-list){flex:none}
+.ch-models hr{border:none;border-top:1px solid var(--thin);margin:5px 6px}
+.ch-models button img{width:15px;height:15px}
+.ch-models button small{color:var(--sub);font-size:12px}
+.ch-models .ch-bot{width:15px;height:15px;padding:0;background:none}
+.ch-models button>span:not(.grow){overflow:hidden;text-overflow:ellipsis}
+.ch-eff{padding:4px 10px 5px}
+.ch-eff div{display:flex;flex-wrap:wrap;gap:3px;margin:4px -6px 0}
+.ctx-menu .ch-eff button{width:auto;height:26px;padding:0 8px;font-size:12.5px;color:var(--sub)}
+.ctx-menu .ch-eff button[aria-checked=true]{background:var(--sel);color:var(--ink);font-weight:500}
+.lk{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:0 18px 20px;overflow:auto}
+.lk h3{font-size:15px;text-align:center;margin:0 0 8px}
+.lk-in{display:grid;gap:8px;padding:10px 4px 6px}
+.lk-r{min-height:62px;display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:2px 10px;padding:11px 12px;border:1px solid var(--stroke);border-radius:12px;flex-shrink:0}
+.lk-r img{width:32px;height:32px;padding:7px;border-radius:9px;background:var(--wash)}
+.lk-r b{font-size:14px;display:block;line-height:19px}
+.lk-r small{font-size:12px;color:var(--sub);line-height:16px;display:block}
+.lk-r .btn{height:30px;padding:0 13px}
+.ctx-menu button:disabled:hover{background:none}
+@media(min-width:960px){body:has(.side-pane[data-pane=chat]:not([data-off]) .ch-box:not([hidden])) .app-copy{bottom:118px}}
+
 /* 改变了什么（.wc） */
 .side-pane[data-pane=changes]{overflow:auto;padding:0 var(--rightpad) 20px}
 .wc{display:block;min-width:0;overflow-wrap:anywhere}
@@ -804,6 +897,8 @@ body:has(#toast:popover-open) .app-copy{bottom:74px}
   main.shell.desk-shell .inspector>*:not(.side-mini){display:flex!important}
   main.shell.desk-shell .inspector .side-mini{display:none!important}
   main.shell.desk-shell .inspector .side-pane[data-off]{display:none!important}
+  main.shell.desk-shell .side-col[data-tab=chat]>.crumb{display:none!important}
+  main.shell.desk-shell .chat{flex:none;height:calc(100dvh - 87px);min-height:260px}
   main.shell.desk-shell :is(.side-body,.side-pane,.n-scroll,.wc){overflow:visible}
   main.shell.desk-shell .viewer{width:min(calc(100% - 2 * var(--pad)),calc((100dvh - var(--topH) - 122px) * 16 / 9))}
   main.shell.desk-shell .p-box{max-height:max(110px,calc(100dvh - var(--topH) - 122px))}
@@ -849,6 +944,7 @@ body:has(#toast:popover-open) .app-copy{bottom:74px}
 <div id="card-menu" class="ctx-menu" popover="auto" role="menu"></div>
 <script src="/raw.js"></script>
 <script src="/player.js"></script>
+<script src="/chat.js"></script>
 <script>
 const $ = s => document.querySelector(s)
 // 小工具：建元素。文字一律走 textContent，不会被当成代码
@@ -1620,6 +1716,7 @@ function applySide(save, animate = false) {
 function toggleSide(e) {
   sideShut = !sideShut
   applySide(true, true)
+  Chat.wake()
   if (e.detail) e.currentTarget.blur()
 }
 function applyVer(save, animate = false) {
@@ -1647,7 +1744,11 @@ function toggleVer(e) {
 function setSideTab(sc, tab, remember = true) {
   if (!sc) return
   sc.dataset.tab = tab
-  if (remember) sideTab.set(sc.dataset.ck, tab)
+  if (tab === 'chat') sideTab.set(sc.dataset.unit, tab) // 「对话」按章节记，换一条原片、换工程都还开着
+  else {
+    sideTab.delete(sc.dataset.unit)
+    if (remember) sideTab.set(sc.dataset.ck, tab)
+  }
   for (const b of document.querySelectorAll('.topside [data-tab]')) {
     const on = b.dataset.tab === tab
     b.classList.toggle('active', on)
@@ -1655,11 +1756,68 @@ function setSideTab(sc, tab, remember = true) {
   }
   for (const p of sc.querySelectorAll('.side-pane')) p.toggleAttribute('data-off', p.dataset.pane !== tab)
   if (tab === 'changes') Player.highlight()
+  if (tab === 'chat') { Chat.settle(); Chat.wake() }
   if (tab === 'notes') sc.querySelector('.n-scroll textarea')?.focus({ preventScroll: true })
 }
 function showNotes() {
   const sc = $('.side-col')
   if (sc && sc.dataset.tab !== 'notes') setSideTab(sc, 'notes', true)
+}
+const unitKey = (d, c) => JSON.stringify([d.id, c.name])
+const chatOn = (d, c) => Chat.has() && sideTab.get(unitKey(d, c)) === 'chat'
+const tabBtn = (tab, on, icon, ...kids) => h('button.btn' + (on ? '.active' : ''), { type: 'button', 'data-tab': tab, 'aria-pressed': String(on),
+  onclick: () => { if (tab !== 'chat') return setSideTab($('.side-col'), tab); openChat(); Chat.focus() } }, ic(icon), ...kids)
+const chatDot = (d, c) => h('i.tab-dot', { 'data-chat-dot': true, hidden: !Chat.mark(d, c) })
+const chatTab = (d, c, on) => Chat.has() && tabBtn('chat', on, 'sparkles', '对话', chatDot(d, c))
+const chatStat = (d, c) => Chat.has() && h('span.side-stat', { 'data-open-tab': 'chat', title: '对话' }, ic('sparkles'), chatDot(d, c))
+const chatPane = (d, c, on) => Chat.has() && h('div.side-pane', { 'data-pane': 'chat', 'data-off': on ? null : '' }, Chat.mount(d, c))
+function chatDots() { // 正在剪：只换页签上的点
+  const c = one && one.id === route().id && one.chapters.find(x => x.name === one.activeChapter)
+  if (!c) return
+  const off = !Chat.mark(one, c)
+  for (const el of document.querySelectorAll('[data-chat-dot]')) if (el.hidden !== off) el.hidden = off
+}
+const handoffBtn = (d, c, raw) => c.rawInfo?.files.length > 0 && (raw || !Chat.linked()) && h('button.btn.primary', { type: 'button', 'data-handoff': true, title: '交给 Agent', onclick: attempt(() => handoff(d, c)) }, ic('sparkles'), h('span.b-txt', null, '交给 Agent'))
+function agentsChanged() { // 查完有哪些 Agent、登录好了：只换用得上的几处，不整页重画
+  const c = one && one.id === route().id && one.chapters.find(x => x.name === one.activeChapter)
+  const main = c && $('main.desk-shell'), top = main?.querySelector('.topside'), sc = main?.querySelector('.side-col')
+  if (!main) return
+  const had = !!top?.querySelector('[data-tab=chat]')
+  if (moving || $('main[data-slide]') || had && !Chat.has()) return paint() // 正在换页，或者 Agent 都卸掉了
+  const old = main.querySelector('[data-handoff]'), btn = handoffBtn(one, c, watching?.raw)
+  if (!btn) old?.remove()
+  else if (!old) main.querySelector('.bar').append(btn)
+  if (!sc || had || !Chat.has()) return
+  const on = chatOn(one, c), title = top.querySelector('h3')
+  if (title) { // 原片页本来只有一个标题，多了「对话」才变成页签
+    const num = title.nextElementSibling
+    title.replaceWith(tabBtn('raw', true, 'message-circle', '原片评论', num.matches('.count') && num))
+  }
+  top.querySelector('.grow').before(chatTab(one, c, false))
+  sc.querySelector('.side-mini').append(chatStat(one, c))
+  sc.querySelector('.side-body').append(chatPane(one, c, false))
+  if (on) setSideTab(sc, 'chat')
+}
+function openChat() { // 切到「对话」
+  if (sideShut) { sideShut = false; applySide(true, true) }
+  const sc = $('.side-col')
+  setSideTab(sc, 'chat')
+  if ($('main.desk-shell')?.scrollHeight > $('main.desk-shell')?.clientHeight + 1) sc?.scrollIntoView({ block: 'end', behavior: calm.matches ? 'auto' : 'smooth' }) // 窄窗口里右栏在画面下面
+}
+async function showVersion(project, v) { // 对话里点「V4」
+  let c = one?.chapters.find(x => x.name === one.activeChapter), p = c?.projects.find(x => x.path === project)
+  if (!p?.versions?.some(x => x.v === v)) {
+    await refresh(true)
+    c = one?.chapters.find(x => x.name === one.activeChapter); p = c?.projects.find(x => x.path === project)
+  }
+  if (!p) throw new Error('本地找不到这一版')
+  if (c.use !== project) await call('/api/video', { id: one.id, pick: { chapter: c.name, project } })
+  if (watching?.raw || c.use !== project) {
+    watching.path = project; watching.raw = null
+    history.replaceState(null, '', unitURL(one, c) + '?' + new URLSearchParams({ v, project, branch: p.branch }))
+    await refresh(true, true)
+  } else Player.select(v)
+  seePlayer()
 }
 let chMenuOpener = null
 function hideChapterMenu() {
@@ -1670,10 +1828,10 @@ function openChapterMenu(d, c, x, y, opener = null) {
   if (!d || !c || lockedChapter(c) || chapterEditBusy) return
   const m = $('#ch-menu')
   chMenuOpener = opener
-  const noTrash = d.trashAvailable === false
+  const noTrash = d.trashAvailable === false, held = !!c.chat // Agent 正在剪这一章，改名会让它找不到文件
   m.replaceChildren(
-    h('button', { type: 'button', role: 'menuitem', 'data-ch-action': 'rename', onclick: () => { chMenuOpener = null; hideChapterMenu(); renameChapter(d, c) } }, ic('pencil'), '重命名'),
-    h('button.bad', { type: 'button', role: 'menuitem', 'data-ch-action': 'delete', disabled: noTrash, title: noTrash ? '系统不支持移到废纸篓' : '', onclick: () => { chMenuOpener = null; hideChapterMenu(); attempt(() => deleteChapter(d, c))() } }, ic('trash'), '删除'))
+    h('button', { type: 'button', role: 'menuitem', 'data-ch-action': 'rename', disabled: held, title: held ? '正在剪' : '', onclick: () => { chMenuOpener = null; hideChapterMenu(); renameChapter(d, c) } }, ic('pencil'), '重命名'),
+    h('button.bad', { type: 'button', role: 'menuitem', 'data-ch-action': 'delete', disabled: held || noTrash, title: held ? '正在剪' : noTrash ? '系统不支持移到废纸篓' : '', onclick: () => { chMenuOpener = null; hideChapterMenu(); attempt(() => deleteChapter(d, c))() } }, ic('trash'), '删除'))
   if (!m.matches(':popover-open')) m.showPopover()
   const r = m.getBoundingClientRect()
   m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'
@@ -1690,7 +1848,7 @@ function cancelChapterDrag() { chapterDrag?.cancel() }
 function startChapterDrag(e, a) {
   if (e.button !== 0 || !e.isPrimary || e.target.closest('.ch-more') || chapterEditBusy || a.classList.contains('locked')) return
   const row = a.closest('.track'), d = one
-  if (!row || !d) return
+  if (!row || !d || d.chapters.some(c => c.chat)) return // 有章节正在剪，先不调顺序
   const regular = [...row.querySelectorAll('.clip.ch:not(.locked)')]
   if (regular.length < 2) return
   const pid = e.pointerId, sx = e.clientX, sy = e.clientY, rect = a.getBoundingClientRect(), offX = sx - rect.left
@@ -1859,6 +2017,7 @@ async function finishChapterEdit(d, res, deletedUnit) {
   for (const [k, v] of nextTabs) sideTab.set(k, v)
   Player.remap(pairs.filter(x => x.oldDir))
   Raw.remap(d.id, pairs)
+  Chat.remap(d.id, pairs)
   const r = route()
   if (one?.id === d.id) one = null
   list = null
@@ -2167,9 +2326,8 @@ function chapterPage(d, c) {
     title: single ? '分章节' : '添加章节', 'aria-label': single ? '分章节' : '添加章节' }, ic('plus'), single && '分章节')
   const openBtn = h('button.btn', { type: 'button', 'data-open-raw': true, title: '打开文件夹', 'aria-label': '打开文件夹',
     onclick: attempt(() => call('/api/reveal', { id: d.id, unit: c.name })) }, ic('folder-open'), h('span.b-txt', null, '打开文件夹'))
-  const handoffBtn = files.length > 0 && h('button.btn.primary', { type: 'button', 'data-handoff': true, title: '交给 Agent', onclick: attempt(() => handoff(d, c)) }, ic('sparkles'), h('span.b-txt', null, '交给 Agent'))
   const looseLink = d.loose.length > 0 && h('a.rail-link', { href: go(d.id, '其他素材') }, '其他素材 ' + d.loose.length)
-  const header = deskHeader([looseLink, settingsBtn, openBtn, handoffBtn])
+  const header = deskHeader([looseLink, settingsBtn, openBtn, handoffBtn(d, c, raw)])
   const fullSlot = !single && h('div.row.full-slot', { hidden: true })
   const chapters = h('div.chapters' + (single ? '.single-mode' : ''), null, !single && track(d, c.name, true), add, !single && h('span.grow'), fullSlot)
   if (p?.online && !p.link && !remote[p.path]) askRemote(p.path)
@@ -2211,13 +2369,12 @@ function chapterPage(d, c) {
   const ck = JSON.stringify([d.id, c.name, p.path, p.branch])
   const curVer = Player.version(p.path) || p.versions?.[0]?.v || ''
   const openCount = Player.count(p.path, curVer) ?? p.versions?.find(x => x.v === curVer)?.notes ?? 0
-  const activeTab = sideTab.get(ck) || (openCount > 0 ? 'notes' : 'changes')
+  const chatting = chatOn(d, c), activeTab = chatting ? 'chat' : sideTab.get(ck) || (openCount > 0 ? 'notes' : 'changes')
   const chapLabel = single ? d.title : (c.root ? '原有内容' : part(c.name).name)
   const topside = h('div.topside.row', null,
-    h('button.btn' + (activeTab === 'notes' ? '.active' : ''), { type: 'button', 'data-tab': 'notes', 'aria-pressed': String(activeTab === 'notes'), onclick: () => setSideTab($('.side-col'), 'notes') },
-      ic('message-circle'), '评论', h('span.count.num', null, openCount || '')),
-    h('button.btn' + (activeTab === 'changes' ? '.active' : ''), { type: 'button', 'data-tab': 'changes', 'aria-pressed': String(activeTab === 'changes'), onclick: () => setSideTab($('.side-col'), 'changes') },
-      ic('edits'), '改变了什么'),
+    tabBtn('notes', activeTab === 'notes', 'message-circle', '评论', h('span.count.num', null, openCount || '')),
+    tabBtn('changes', activeTab === 'changes', 'edits', '改变了什么'),
+    chatTab(d, c, chatting),
     h('span.grow'),
     h('button.icon.side-toggle', { type: 'button', 'data-keep': 'side-toggle', onclick: toggleSide }, ic('panel-right')))
   const crumb = h('div.row.crumb', null,
@@ -2227,14 +2384,15 @@ function chapterPage(d, c) {
     h('span.grow'),
     h('button.icon', { type: 'button', title: '上一条', 'aria-label': '上一条', onclick: () => Player.step(-1, $('.side-col')?.dataset.tab) }, ic('chevron-up')),
     h('button.icon', { type: 'button', title: '下一条', 'aria-label': '下一条', onclick: () => Player.step(1, $('.side-col')?.dataset.tab) }, ic('chevron-down')))
-  const sideCol = h('aside.inspector.side-col', { 'data-ck': ck, 'data-path': p.path, 'data-tab': activeTab },
+  const sideCol = h('aside.inspector.side-col', { 'data-ck': ck, 'data-unit': unitKey(d, c), 'data-path': p.path, 'data-tab': activeTab },
     h('div.side-mini', { 'aria-label': '侧栏状态' },
       h('span.side-stat', { 'data-open-tab': 'notes', title: '评论', 'aria-describedby': 'side-count' }, ic('message-circle'), h('span.count.num', { id: 'side-count' }, openCount || '')),
-      h('span.side-stat', { 'data-open-tab': 'changes', title: '改变了什么' }, ic('edits'))),
+      h('span.side-stat', { 'data-open-tab': 'changes', title: '改变了什么' }, ic('edits')), chatStat(d, c)),
     crumb,
     h('div.side-body', null,
       h('div.side-pane', { 'data-pane': 'notes', 'data-off': activeTab !== 'notes' ? '' : null }, h('p.side-empty', null, '还没有评论'), deck[1]),
-      h('div.side-pane', { 'data-pane': 'changes', 'data-off': activeTab !== 'changes' ? '' : null }, deck[2])))
+      h('div.side-pane', { 'data-pane': 'changes', 'data-off': activeTab !== 'changes' ? '' : null }, deck[2]),
+      chatPane(d, c, chatting)))
   const isOld = !!Player.earlier?.()
   return { cls: 'desk-shell' + (isOld ? ' oldview' : '') + (verShut ? ' narrow' : '') + (sideShut ? ' folded' : ''), body: [header, vers, workspace, topside, sideCol] }
 }
@@ -2357,6 +2515,17 @@ async function writeRaw(d,c,action,more) {
   try { return await pending } finally { rawWrites.delete(pending) }
 }
 const rawTime = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2,'0')
+const NOTE_RULE = '存版时 --prompt 和说明里只写一句总结，不要放上面的评论原文。评论只留在这台电脑上，存进版本的文字上传时会一起带走。'
+const rawNoteLines = (dir, notes) => notes.length ? ['原片评论 ' + dir + '/.raw-comments.json',
+  ...notes.map(n => '  ' + n.file + '  ' + rawTime(n.at) + '  ' + n.text.replaceAll('\n','\n    ')),
+  '时间从各自原片开头算，原片只读，不把这些评论传给 --resolves。'] : []
+const rawNotes = info => info.notes.filter(n => !n.missing).sort((a,b) => a.file.localeCompare(b.file,'zh',{numeric:true}) || a.at-b.at)
+const placeLine = ({ dir, project, branch, version }) => `现在的位置：章节目录 ${dir}/，` + (branch ? `工程 ${project}/，当前分支 ${branch}${version ? '，最新已存 ' + V(version) : ''}。` : '还没有工程。')
+const stillHandoff = async ({ d, c }, words) => words + '\n\n' + placeLine(await readRaw(d, c, c.use)) // 接着聊：章节可能刚改过名、换过工程，路径每次都带上
+async function wholeHandoff({ d, c }, words, past) { // 这个 Agent 还没聊过这一章：完整交接在前，这次要说的在后
+  const info = await readRaw(d, c, c.use)
+  return [handoffText(info, info.brief, rawNotes(info), d), past, words].filter(Boolean).join('\n\n')
+}
 function handoffText(info, brief, notes, d) {
   const {dir,md,project,branch,version} = info
   const skill = d?.skillPath
@@ -2370,12 +2539,10 @@ function handoffText(info, brief, notes, d) {
     '原片 ' + dir + '/原片/',
     branch ? '沿用工程 ' + project + '/，当前分支 ' + branch + (version ? '，最新已存 ' + V(version) : '') + '。' : '新建工程 ' + project + '/',
     branch && '从现有剪辑接着改，已满足的原片要求不用重做。不要新建工程或恢复旧版。',
-    notes.length && '原片评论 ' + dir + '/.raw-comments.json',
-    ...notes.map(n => '  ' + n.file + '  ' + rawTime(n.at) + '  ' + n.text.replaceAll('\n','\n    ')),
-    notes.length && '时间从各自原片开头算，原片只读，不把这些评论传给 --resolves。',
+    ...rawNoteLines(dir, notes),
     '可以请子 Agent 只读分析。只有主 Agent 能改剪辑、渲染和存版本。',
     '每次完整渲完，先用 v2 save 存一版，检查通过再给我看。',
-    notes.length && '存版时 --prompt 和说明里只写一句总结，不要放上面的评论原文。评论只留在这台电脑上，存进版本的文字上传时会一起带走。',
+    notes.length && NOTE_RULE,
   ].filter(Boolean).join('\n')
 }
 async function handoff(d,c) {
@@ -2383,13 +2550,24 @@ async function handoff(d,c) {
   const info = await readRaw(d,c,c.use)
   if (watching?.key !== d.id+'/'+c.name || watching.path!==c.use || $('#dlg').open) return
   if (!info.files.length) return toast('原片未找到')
-  const notes = info.notes.filter(n => !n.missing).sort((a,b) => a.file.localeCompare(b.file,'zh',{numeric:true}) || a.at-b.at)
+  const notes = rawNotes(info), direct = Chat.linked()
   const box = h('textarea', {'data-brief':true, rows:3, autofocus:true, maxlength:10000, placeholder:'讲什么？哪条必须用、哪条不用？留空就让 AI 自己挑'}, info.brief)
   const items = [['原片', info.files], ['评论', notes], ['md', info.md]].filter(([, xs]) => xs.length)
   const counts = items.flatMap(([k, xs], i) => [i > 0 && h('i.vr'), h('span.num', null, k + ' ' + xs.length)]).filter(Boolean)
-  const submitBtn = h('button.btn.primary', { type: 'submit' }, copyIcon(), '复制')
+  const submitBtn = h('button.btn.primary', { type: 'submit' }, direct ? [ic('send'), '发送'] : [copyIcon(), '复制'])
   formDialog('交给 Agent', [h('label', null, '说明（选填）', box), counts.length && h('div.totals', null, counts)], submitBtn, async dlg => {
     const brief = box.value.trim()
+    if (direct) {
+      if (brief !== info.brief) await writeRaw(d, c, 'brief', { before: info.brief, brief })
+      dlg.close()
+      Chat.send(d, c, { text: brief || (info.branch && notes.length ? `改这 ${notes.length} 条` : '剪这一章'), notes: notes.map(n => ({ at: n.at, text: n.text, file: n.file })) },
+        async (known, past, at) => { // 发之前章节可能改了名，路径以那时候的为准
+          const info = await readRaw(at.d, at.c, at.c.use)
+          if (!known) return [handoffText(info, brief, notes, at.d), past].filter(Boolean).join('\n\n')
+          return ([brief, ...rawNoteLines(info.dir, notes), notes.length && NOTE_RULE].filter(Boolean).join('\n') || '剪这一章') + '\n\n' + placeLine(info)
+        })
+      return openChat()
+    }
     await copy(handoffText(info, brief, notes, d), submitBtn)
     const saving = brief !== info.brief
       ? writeRaw(d, c, 'brief', { before: info.brief, brief }).catch(e => toast('已复制，说明没存上。' + e.message))
@@ -2435,7 +2613,7 @@ async function copy(text, btn) {
 // ---------- 换页和刷新 ----------
 let list, one, last = '', sig = '', late = false, seq = 0, loading = 0
 const stableJobs = jobs => jobs && Object.fromEntries(Object.entries(jobs).map(([k, j]) => [k, j?.state === 'running' ? { state: 'running' } : j]))
-const sign = d => JSON.stringify({ ...d, jobs: stableJobs(d.jobs), videos: d.videos && [...d.videos].sort((a, b) => a.id < b.id ? -1 : 1), free: Math.round(d.free / 1e9) }) // 记录的先后和上传进度数字不影响整页重画
+const sign = d => JSON.stringify({ ...d, jobs: stableJobs(d.jobs), chapters: d.chapters?.map(({ chat, ...c }) => c), videos: d.videos && [...d.videos].sort((a, b) => a.id < b.id ? -1 : 1), free: Math.round(d.free / 1e9) }) // 记录的先后和上传进度数字不影响整页重画
 function parseHash(raw) {
   const [hash, search] = (raw || '').split('?')
   const p = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x) } catch { return x } })
@@ -2443,7 +2621,7 @@ function parseHash(raw) {
   return { page: 'desk', id: p[0] === 'desk' ? null : p[0], sel: p[1], query: new URLSearchParams(search) }
 }
 const route = () => parseHash(location.hash)
-const busy = () => !!chapterDrag || chapterEditBusy || pendingEdits.size || Player.busy() || Raw.busy() || $('#dlg').open || $('#menu')?.matches(':popover-open') || $('#ch-menu')?.matches(':popover-open') || $('#card-menu')?.matches(':popover-open') || [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended)
+const busy = () => !!chapterDrag || chapterEditBusy || pendingEdits.size || Player.busy() || Raw.busy() || Chat.busy() || $('#dlg').open || $('#menu')?.matches(':popover-open') || $('#ch-menu')?.matches(':popover-open') || $('#card-menu')?.matches(':popover-open') || [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended)
 function paint(force, fresh, same) {
   const { page, tab, id, sel } = route()
   if (page === 'desk' && id ? one?.id !== id : !list) return
@@ -2489,8 +2667,10 @@ function paint(force, fresh, same) {
   if (was && !at.isConnected) [...app.querySelectorAll(was[0])].find(e => key(e) === was[1])?.focus({ preventScroll: true })
 }
 function moveNode(parent, child, before) {
-  if (parent.moveBefore) parent.moveBefore(child, before)
-  else parent.insertBefore(child, before)
+  if (parent.moveBefore) return parent.moveBefore(child, before)
+  const el = document.activeElement, field = el?.matches('textarea,input[type=text]') && child.contains(el) && [el.selectionStart, el.selectionEnd, el.selectionDirection, el.scrollTop]
+  parent.insertBefore(child, before)
+  if (field) { el.focus({ preventScroll: true }); el.setSelectionRange(...field); el.scrollTop = field[3] } // WebKit 搬动节点会丢光标
 }
 function show(body, cls = '') {
   const app = $('#app'), old = app.querySelector('main')
@@ -2537,6 +2717,7 @@ function show(body, cls = '') {
     if (!now.classList.contains('no-side')) { applySide(false); Player.reveal() }
   }
   if (samePage && oldTop) now.scrollTop = oldTop // 窄窗口里滚的是整页
+  Chat.settle()
 }
 let moving = null // 正在放的换页动画
 function swap(fn, same, move) { // 同页直接换，只让选中框滑动。move：视频库里卡片变了位置，让它们自己滑过去，别的不动
@@ -2572,6 +2753,7 @@ async function refresh(force, pickedProject = false) {
     const s = sign(d)
     if (force || s !== sig || late) { sig = s; paint(pickedProject) }
     else syncUploadTag(d)
+    chatDots(); Chat.refreshed()
     scheduleRefresh()
   } catch (e) {
     if (my !== seq) return
@@ -3340,6 +3522,7 @@ icons.hidden = true
 Promise.all([
   fetch('/icons.svg').then(r => r.text()).then(t => { icons.innerHTML = t; document.body.append(icons) }).catch(() => {}),
   probeApp(),
+  Promise.race([Chat.init(), new Promise(r => setTimeout(r, 150))]), // 最多等这么久，晚到的话页签自己补上
 ]).then(visit)
 let pollTimer = null
 const jobRunning = () => route().page === 'desk' && !!route().id && one?.id === route().id && Object.values(one.jobs || {}).some(j => j?.state === 'running')

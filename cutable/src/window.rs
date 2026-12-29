@@ -10,6 +10,7 @@ extern "C" {
     fn configure_webview(view: *mut libc::c_void);
     fn show_initial_window(view: *mut libc::c_void, loaded: bool) -> bool;
     fn confirm_stop(installing: bool) -> bool;
+    fn confirm_cutting() -> bool;
     fn pick_folder() -> *mut libc::c_char;
     fn align_buttons(view: *mut libc::c_void, inset: f64, extra: f64);
     fn accept_plain_plus();
@@ -169,11 +170,20 @@ fn shutdown(app: &Arc<App>) {
         WAIT.store(false, Ordering::Release);
         return;
     }
-    STOP.store(true, Ordering::Release);
-    app.setup.stop();
+    if chat::cutting() && !unsafe { confirm_cutting() } {
+        WAIT.store(false, Ordering::Release);
+        return;
+    }
     let _ = w.eval("document.activeElement?.blur()");
     let app = app.clone();
+    chat::quit();
     thread::spawn(move || {
+        // Agent 和它带起来的进程停干净了再往下走。
+        while chat::busy() {
+            thread::sleep(Duration::from_millis(50))
+        }
+        STOP.store(true, Ordering::Release);
+        app.setup.stop();
         thread::sleep(Duration::from_millis(250));
         app.closing.store(true, Ordering::Release);
         while app.busy() {
@@ -248,6 +258,7 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
             let url = WebviewUrl::External(origin.parse()?);
             let external = origin.clone();
             let page = origin.clone();
+            let origin_key = origin.clone();
             let initial = tauri::LogicalSize::new(1280., 820.);
             let once = Arc::new(Once::new());
             let ready = once.clone();
@@ -292,6 +303,12 @@ pub fn run(app: Arc<App>, start: Instant) -> tauri::Result<()> {
                     }
                     reveal(&window, ready.clone(), true, start);
                 });
+            // 口令只给自己的首页，不写进 HTML，也不给别的地址。
+            builder = builder.initialization_script(format!(
+                "if(location.origin==={}&&location.pathname==='/')Object.defineProperty(window,'__cutableKey',{{value:{}}})",
+                json!(origin_key),
+                json!(chat::secret())
+            ));
             if let Some(script) = driver::startup_script() {
                 builder = builder.initialization_script(script);
             }

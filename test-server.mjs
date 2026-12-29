@@ -159,7 +159,7 @@ try {
   await thumb('bad.mp4',422)
   await thumb('../videos.json',403)
   await thumb('.private/pic.png',403)
-  for (const p of ['/player.js','/raw.js','/icons.svg','/logo.png']) assert.equal((await fetch(base+p)).status,200)
+  for (const p of ['/player.js','/raw.js','/chat.js','/icons.svg','/logo.png']) assert.equal((await fetch(base+p)).status,200)
   const cache = await fs.readdir(path.join(tmp,'Library/Caches/视频工作台'))
   assert.equal(cache.length,4)
   const p = handoff.chapters.find(x=>x.name==='完整版').projects[0]
@@ -188,6 +188,9 @@ try {
   await send({folder:id},409,'new')
   for (const folder of ['12-04/../外面','工作台','music_REP','.private','Graphics_library','剪辑标准','shots','小吉','小双-3D','名字 ','名字:']) await send({folder},400,'new')
   for (const p of ['/markdown.js','/outline.js','/editor.js','/vendor/codemirror.js']) assert.equal((await fetch(base+p)).status,404)
+  // 对话只在桌面版有：网页版没有这个页面，桌面版没带口令就拒绝。
+  for (const p of ['','/link']) assert.equal((await fetch(base+'/api/chat'+p)).status,spec ? 403 : 404)
+  assert.equal((await fetch(base+'/api/chat/send',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:'{}'})).status,spec ? 403 : 404)
   await send({id},404,'outline')
   await send({folder:'12-04 另一支'},200,'new')
   // 改标题：去掉多余空白，留空回到默认

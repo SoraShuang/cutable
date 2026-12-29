@@ -1627,7 +1627,7 @@ const api = {
     for (const [k, x] of jobs) if (v.folder && (k + '/').startsWith(v.folder + '/')) j[k] = uploadJob(x)
     return {
       id: v.id, title: displayTitle(v), mode:s.mode, folder: v.folder || null, review: v.review || null,
-      chapterRev: await chapterRev(v,s), jobs: j, free: await free(), ...s, ...await handoffTools(),
+      chapterRev: await chapterRev(v,s), jobs: j, free: await free(), ...s, chapters: s.chapters.map(c => ({ ...c, chat: null })), ...await handoffTools(),
     }
   },
   async 'GET /api/folder'(q) {
@@ -1775,7 +1775,7 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': pic[1], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(await fsp.readFile(path.join(HERE, pic[0])))
     }
-    if (['/player.js', '/raw.js'].includes(url.pathname) && req.method === 'GET') {
+    if (['/player.js', '/raw.js', '/chat.js'].includes(url.pathname) && req.method === 'GET') {
       const code = await fsp.readFile(path.join(HERE, url.pathname))
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
       return res.end(code)

@@ -898,6 +898,18 @@ pub fn edit(d: &Arc<Desk>, b: &V) -> Res<V> {
         s.plan(b)?
     };
     let deleting = action == "delete";
+    // 正在剪的目录不能动。调顺序会牵动整支视频。
+    if undo.is_none() {
+        let cutting = match action {
+            "reorder" => chat::running_in(d, &s.base),
+            _ => moves
+                .iter()
+                .any(|m| chat::running(d, &s.base.join(&m.from), false)),
+        };
+        if cutting {
+            return Err(bad(409, "正在剪，先停下再改"));
+        }
+    }
     if deleting {
         require_trash()?;
     }
@@ -969,6 +981,7 @@ pub fn edit(d: &Arc<Desk>, b: &V) -> Res<V> {
             .map(|m| (s.base.join(&m.from), s.base.join(&m.to)))
             .collect();
         versions::relocate(&changes);
+        chat::moved(d, &changes);
         imports::relocate(d, &changes);
     }
     online::forget(d, &folder);

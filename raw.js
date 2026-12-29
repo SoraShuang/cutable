@@ -300,15 +300,15 @@ const Raw = (() => {
         scroll.scrollTop = y
         markers()
       }
-      const count = notes.length
+      const count = notes.length, chatting = chatOn(d, c), num = count > 0 && h('span.count.blue.num', null, String(count))
       const topside = h('div.topside.row', null,
-        h('h3', null, '原片评论'),
-        count > 0 && h('span.count.blue.num', null, String(count)),
+        Chat.has() ? [tabBtn('raw', !chatting, 'message-circle', '原片评论', num), chatTab(d, c, chatting)] : [h('h3', null, '原片评论'), num],
         h('span.grow'),
         h('button.icon.side-toggle', { type: 'button', onclick: toggleSide }, ic('panel-right')))
-      const sideCol = h('aside.inspector.side-col.raw-side', { 'data-tab': 'raw', 'data-ck': key },
-        h('div.side-mini', { 'aria-label': '原片评论数' }, h('span.side-stat', { title: '原片评论' }, ic('message-circle'), count > 0 && h('span.count.blue.num', null, String(count)))),
-        h('div.side-body', null, h('div.side-pane', { 'data-pane': 'raw' }, panel.isConnected ? placeholder(panel) : panel)))
+      const sideCol = h('aside.inspector.side-col.raw-side', { 'data-tab': chatting ? 'chat' : 'raw', 'data-ck': key, 'data-unit': unitKey(d, c) },
+        h('div.side-mini', { 'aria-label': '原片评论数' }, h('span.side-stat', { title: '原片评论' }, ic('message-circle'), count > 0 && h('span.count.blue.num', null, String(count))), chatStat(d, c)),
+        h('div.side-body', null, h('div.side-pane', { 'data-pane': 'raw', 'data-off': chatting ? '' : null }, panel.isConnected ? placeholder(panel) : panel),
+          chatPane(d, c, chatting)))
       return [topside, sideCol]
     }
     syncOverlay(true); tick(); volume()

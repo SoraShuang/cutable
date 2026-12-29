@@ -110,6 +110,15 @@ bool confirm_stop(bool installing) {
     return [alert runModal] == NSAlertSecondButtonReturn;
 }
 
+// 有章节正在剪时退出才问。默认接着剪。
+bool confirm_cutting(void) {
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = @"正在剪，退出会停下";
+    [alert addButtonWithTitle:@"接着剪"];
+    [alert addButtonWithTitle:@"停下并退出"];
+    return [alert runModal] == NSAlertSecondButtonReturn;
+}
+
 // 仅测试窗口使用。切到主线程由 Tauri 负责，回调只借用 NSData 的字节。
 typedef void (*DriverReply)(void *, const void *, size_t, const char *, bool);
 

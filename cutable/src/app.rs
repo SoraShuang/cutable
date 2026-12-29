@@ -102,6 +102,10 @@ impl App {
         if self.window.get().is_some() {
             self.setup.begin();
         }
+        // 拿到端口才能动：同时只有一个 CuTable 在管这些 Agent。
+        if !cfg!(test) {
+            chat::begin()
+        }
         Ok(true)
     }
     pub fn ticket(&self, paths: Vec<PathBuf>, confirm: bool) -> String {
@@ -170,7 +174,8 @@ impl App {
             .desk
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if desk.as_ref().is_some_and(|d| !d.connected() && !active(d)) {
+        let lost = |d: &Arc<Desk>| !d.connected() && !active(d) && chat::leave(d).is_ok();
+        if desk.as_ref().is_some_and(lost) {
             *desk = None;
             self.tickets
                 .lock()
@@ -238,7 +243,18 @@ impl App {
         if d.as_ref().is_some_and(active) {
             return Err(bad(409, "正在上传或导入，请稍后再换"));
         }
-        *d = Some(library::choose(root)?);
+        if let Some(old) = &*d {
+            chat::leave(old)?
+        }
+        match library::choose(root) {
+            Ok(new) => *d = Some(new),
+            Err(e) => {
+                if let Some(old) = &*d {
+                    chat::stay(old)
+                }
+                return Err(e);
+            }
+        }
         self.setup.picked();
         self.tickets
             .lock()

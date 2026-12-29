@@ -3,6 +3,7 @@ mod common;
 use common::*;
 mod app;
 mod archive;
+mod chat;
 mod driver;
 mod imports;
 mod library;
@@ -51,6 +52,7 @@ fn asset(p: &str) -> Option<Response> {
         ),
         "/player.js" => (include_bytes!("../../player.js"), JS),
         "/raw.js" => (include_bytes!("../../raw.js"), JS),
+        "/chat.js" => (include_bytes!("../../chat.js"), JS),
         "/icons.svg" => (include_bytes!("../../icons.svg"), "image/svg+xml"),
         "/logo/models/gpt.svg" => (include_bytes!("../../logo/models/gpt.svg"), "image/svg+xml"),
         "/logo/models/claude.svg" => (
@@ -137,6 +139,10 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
     {
         return Err(bad(403, "不接受其他网站的请求"));
     }
+    // 对话能启动全权限的 Agent，读写都要窗口里那个口令。
+    if chat::owns(&path) && !chat::allowed(hdr("x-cutable-key")) {
+        return Err(bad(403, "请在 CuTable 窗口里用"));
+    }
     if setup {
         if !query.is_empty()
             || method == "POST"
@@ -180,6 +186,9 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
         if path == "/api/app" || path.starts_with("/api/app/") {
             return app.api(&method, &path, &query, &b, generation);
         }
+        if path == "/api/chat/link" {
+            return chat::api(None, &method, &path, &query, &b);
+        }
         let guard = app
             .desk
             .read()
@@ -191,6 +200,11 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
             .as_ref()
             .ok_or_else(|| bad(503, "请先关闭网页版并选择视频素材文件夹"))?;
         d.verify()?;
+        if chat::owns(&path) {
+            let owned = d.clone();
+            drop(guard);
+            return chat::api(Some(owned), &method, &path, &query, &b);
+        }
         if matches!(
             path.as_str(),
             "/api/frames"
@@ -243,6 +257,11 @@ fn dispatch(
         let (dirs, can_thumb) = setup.handoff_tools();
         v["toolDirs"] = json!(dirs);
         v["canThumb"] = json!(can_thumb);
+        for c in v["chapters"].as_array_mut().into_iter().flatten() {
+            let dir = d.root.join(strv(c, "path"));
+            let on = chat::running(d, &dir, c["root"] == true);
+            c["chat"] = on.then_some("running").into();
+        }
     }
     Ok(json_response(v))
 }

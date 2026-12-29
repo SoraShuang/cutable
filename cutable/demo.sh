@@ -1,5 +1,5 @@
 #!/bin/bash
-# 默认使用假素材。--pick 从首次选目录开始，--headless 只开测试接口。
+# 默认使用假素材。--pick 从首次选目录开始，--headless 只开测试接口。--chat 放进假的 claude、codex。
 set -eu
 cd "$(dirname "$0")"
 exe="$PWD/target/release/bundle/macos/cutable.app/Contents/MacOS/cutable"
@@ -15,6 +15,10 @@ cp -R "$PWD/target/release/bundle/macos/cutable.app" "$copy"
 exe="$copy/Contents/MacOS/cutable"
 export HOME="$tmp" CFFIXED_USER_HOME="$tmp" TMPDIR="$tmp" DESK_BIN="$tmp" DESK_APP_DATA="$tmp/support"
 export PORT=${PORT:-4682} DESK_GUARD_PORT=${DESK_GUARD_PORT:-4683}
+if [ "${1:-}" = --chat ]; then
+  node tests/fake-agents.mjs install "$tmp" >/dev/null
+  shift
+fi
 case "${1:-}" in
   --pick)
     mkdir -p "$tmp/root/工作台"
