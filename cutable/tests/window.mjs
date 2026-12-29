@@ -51,7 +51,13 @@ const drag = (phase, ...paths) => drive({drag:phase, paths, x:380, y:240})
 // 跟着页面布局走的类名集中在这里，功能按钮一律用 data- 标记。
 const ui = {title:'.bar>b, .bar>[data-home]', name:'.ws-title .name', home:'[data-home]', versions:'.versions', side:'.side-col',
   sideToggle:'.side-toggle', thumbs:'.version .shot img', sliding:'main[data-slide]'}
-const card = id => '[data-id='+id+'] a.open'
+// 视频库里点一下只是选中那条视频，再点中间那一章才进去。
+const card = id => '.project[data-id='+id+'] .open'
+const enter = async id => {
+  await click(card(id))
+  await wait('!!document.querySelector("'+card(id)+'[aria-current=true]") && !!document.querySelector("a.unit-row[href*='+id+']")')
+  await click('a.unit-row[href*='+id+']')
+}
 
 // 以页面坐标检查顶栏，以窗口坐标比对 AppKit 按钮。最左边是页名或「视频库」按钮，按钮要离红绿灯远一点，免得点错。
 let lightHeight
@@ -199,7 +205,7 @@ try {
   await wait('!!document.querySelector("#dlg[open] [data-theme-picker]")')
   await click('[data-app-settings-done]')
   await wait('!document.querySelector("#dlg").open')
-  await click(card('raw'))
+  await enter('raw')
   await wait(rawReady)
   // 刷新留在当前页，不能再次走冷启动的视频库首页。
   const start = await js('setTimeout(() => location.reload(),30); return performance.timeOrigin')
@@ -374,7 +380,7 @@ try {
   await click(ui.home)
   await wait(library)
   await checkNav('lib')
-  await click(card('cut'))
+  await enter('cut')
   await wait('document.querySelector(".player:not(.raw-player) video")?.duration===75 && !loading && !moving')
   await shot('09-成片')
   const cutBottom = await checkPlayer()

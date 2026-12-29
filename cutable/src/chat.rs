@@ -1,5 +1,12 @@
 // 「对话」：每章一条，直接用本机的 Claude Code、Codex CLI。
 // 每一轮一个进程，接着上次的会话。话、口令、代理地址都不写进日志。
+mod brief;
+mod reports;
+mod steps;
+mod tools;
+mod tree;
+pub use tools::{mcp, permit};
+use tree::Source;
 mod cli;
 mod drive;
 mod pics;
@@ -37,15 +44,23 @@ pub fn allowed(key: &str) -> bool {
 }
 
 // ---------- 共用的状态 ----------
-// 启动、停止、退出和清理都按「一条对话」算。现在每章一条，以后还会有整支视频的、挂在别人下面的。
+// 启动、停止、退出和清理都按「一条对话」算。章节、主对话、帮手各跑各的。
 type Key = (PathBuf, String); // 哪个库的记录，哪一条对话
 struct Round {
+    place: Place,
+    desk: Arc<Desk>,
+    token: Mutex<String>, // 只留摘要，每次起 CLI 都换
+    serial: Uuid,
+    depth: std::sync::atomic::AtomicUsize,
+    blocked: Mutex<HashSet<u64>>, // 用户在这一轮中途停掉的章，等 TA 再说话才能重派
+    files: Mutex<steps::Files>,
     video: u64, // 在动哪支视频、哪一章，改名和删除前要看
     chapter: u64,
     agent: &'static str,
     model: String,
     tx: Sender<Msg>,
     stop: AtomicBool,
+    cascade: AtomicBool,
     closed: AtomicBool, // 正在收尾，新来的话不再递给这个进程
     held: Mutex<Vec<V>>,
     tries: Mutex<HashMap<String, u8>>, // 每句自动递过几次
@@ -61,13 +76,16 @@ struct Link {
 }
 #[derive(Default)]
 struct State {
+    wakes: HashMap<Key, tree::Batch>,
+    logged: HashSet<Key>,
     books: HashMap<PathBuf, V>,
+    unsaved_recovery: HashSet<PathBuf>,
     rounds: HashMap<Key, Arc<Round>>,
     places: HashMap<(Uuid, String, String), PathBuf>,
     procs: serde_json::Map<String, V>, // 正在跑的进程，落盘
     link: Link,
-    swept: bool, // 上次异常退出留下的进程已经停干净
-    broken: bool, // 上次的名单读不懂，不知道还有谁在剪
+    swept: bool,         // 上次异常退出留下的进程已经停干净
+    broken: bool,        // 上次的名单读不懂，不知道还有谁在剪
     left: HashSet<Uuid>, // 已经换走的素材库，不再收它的话
 }
 static STATE: OnceLock<Mutex<State>> = OnceLock::new();
@@ -118,7 +136,8 @@ fn leftovers() -> Option<Vec<Family>> {
     v.as_object()?.values().map(Family::load).collect()
 }
 // 打开时先停掉上次留下的，再放行。两个 Agent 不能同时改一个工程。
-pub fn begin(d: Option<&Desk>) {
+pub fn begin(d: Option<&Desk>, port: u16, setup: Arc<setup::Setup>) {
+    tools::configure(port, setup);
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         load_link(&mut lock());
@@ -161,15 +180,19 @@ fn stopping() -> bool {
 }
 pub fn busy() -> bool {
     let st = lock();
-    !st.rounds.is_empty() || !st.link.signing.is_empty()
+    !st.rounds.is_empty() || !st.wakes.is_empty() || !st.link.signing.is_empty()
+}
+pub fn editing() -> bool {
+    lock().rounds.values().any(|r| r.place.kind() == "chapter")
 }
 pub fn cutting() -> bool {
-    !lock().rounds.is_empty()
+    let st = lock();
+    !st.rounds.is_empty() || !st.wakes.is_empty()
 }
 // 要换素材库了。还有在剪的就不让换；让换的话，原来那个库从这一刻起不再收话。
 pub fn leave(d: &Desk) -> Res<()> {
     let mut st = lock();
-    if !st.rounds.is_empty() {
+    if !st.rounds.is_empty() || !st.wakes.is_empty() {
         return Err(bad(409, "正在剪，停下再换"));
     }
     st.left.insert(d.instance);
@@ -181,7 +204,8 @@ pub fn stay(d: &Desk) {
 }
 // 退出：叫所有还在剪的停下。停干净没有，看 busy()。
 pub fn quit() {
-    let st = lock();
+    let mut st = lock();
+    st.wakes.clear();
     QUIT.store(true, Ordering::Release);
     for r in st.rounds.values() {
         r.stop.store(true, Ordering::Release);
@@ -304,7 +328,7 @@ fn link_view(st: &State) -> V {
     } else {
         "missing"
     };
-    json!({"state":state,"agents":agents,"last":if l.last.is_null(){V::Null}else{l.last.clone()}})
+    json!({"state":state,"agents":agents,"lead":tools::lead(&agents),"last":if l.last.is_null(){V::Null}else{l.last.clone()}})
 }
 fn link(m: &str, b: &V) -> Res<V> {
     if m == "GET" {
@@ -409,17 +433,24 @@ fn book<'a>(st: &'a mut State, file: &Path) -> Res<&'a mut V> {
             return Err(bad(500, "对话记录是新版 CuTable 存的，没有改动"));
         }
         let rooms = v["chats"].as_array_mut().ok_or(()).map_err(broken2)?;
-        for room in rooms {
-            // 上次没来得及收尾。那个进程会被停掉，没收下的话可以再发。
-            if matches!(strv(room, "state"), "starting" | "running") {
-                room["state"] = json!("stopped");
-                room["since"] = V::Null;
-                for m in msgs(room) {
-                    if m["status"] == "sending" {
-                        m["status"] = json!("failed")
-                    }
-                }
+        let mut ids = HashSet::new();
+        let mut unique = HashSet::new();
+        for room in rooms.iter() {
+            if !tree::valid(room)
+                || !ids.insert(strv(room, "id").to_string())
+                || (room["kind"] != "helper"
+                    && !unique.insert((
+                        room["video"].as_u64(),
+                        room["chapter"].as_u64(),
+                        strv(room, "kind").to_owned(),
+                    )))
+            {
+                return Err(broken2(()));
             }
+        }
+        if reports::interrupted(file, rooms) && save(file, &v).is_err() {
+            // 记录能读就先显示。保留恢复后的副本，等能写了再存。
+            st.unsaved_recovery.insert(file.into());
         }
         st.books.insert(file.into(), v);
     }
@@ -438,21 +469,19 @@ fn sending(room: &V) -> impl Iterator<Item = &V> {
     let list = room["msgs"].as_array().into_iter().flatten();
     list.filter(|m| m["status"] == "sending")
 }
-const KEEP: usize = 3000;
+
 fn write(st: &mut State, key: &Key) -> Res<()> {
-    let room = room(st, key)?;
-    let more = msgs(room).len().saturating_sub(KEEP);
-    let old: Vec<V> = msgs(room).drain(..more).collect();
-    // 挤掉的话里发过的图，名字还留着，免得被当成没人用的清掉。
-    let names = old.iter().flat_map(|m| pics::of(&m["show"]));
-    let names: Vec<V> = names.map(|i| i["id"].clone()).collect();
-    if !names.is_empty() {
-        match room["pics"].as_array_mut() {
-            Some(l) => l.extend(names),
-            None => room["pics"] = json!(names),
-        }
+    // 换 Agent 时需要整段对话。步骤另按每轮限量，页面仍只取最近 200 条。
+    st.logged.remove(key);
+    save(&key.0, book(st, &key.0)?)?;
+    st.unsaved_recovery.remove(&key.0);
+    Ok(())
+}
+// 只在读取入口补存，不在发送过程中把还可能回滚的消息写进去。
+fn retry_recovery(st: &mut State, file: &Path) {
+    if st.unsaved_recovery.contains(file) && save(file, &st.books[file]).is_ok() {
+        st.unsaved_recovery.remove(file);
     }
-    save(&key.0, book(st, &key.0)?)
 }
 fn chats(v: &V) -> impl Iterator<Item = &V> {
     v["chats"].as_array().into_iter().flatten()
@@ -476,7 +505,10 @@ fn change(key: &Key, f: impl FnOnce(&mut V)) {
 }
 
 // ---------- 哪一章 ----------
+#[derive(Clone)]
 struct Place {
+    id: String,       // 视频在档案里的 id
+    selector: String, // 空串为章，main 为整支，其余为帮手编号
     file: PathBuf,
     video: u64,
     chapter: u64,
@@ -500,10 +532,10 @@ impl Place {
         let v = book(st, &self.file)?;
         let mut all = chats(v);
         let mine = all.find(|c| {
-            c["kind"] == "chapter"
-                && c["parent"].is_null()
+            c["kind"] == self.kind()
                 && c["video"] == self.video
-                && c["chapter"] == self.chapter
+                && c["chapter"].as_u64().unwrap_or(0) == self.chapter
+                && (self.kind() != "helper" || c["id"] == self.selector)
         });
         Ok(mine.map(|c| (self.file.clone(), strv(c, "id").to_owned())))
     }
@@ -528,6 +560,8 @@ fn place(d: &Arc<Desk>, id: &str, unit: &str) -> Res<Place> {
     let (video, chapter) = identity(&dir, root).ok_or_else(|| bad(404, "找不到这个目录"))?;
     let file = book_file(d);
     Ok(Place {
+        id: id.into(),
+        selector: String::new(),
         file,
         video,
         chapter,
@@ -540,7 +574,9 @@ pub fn moved(d: &Desk, changes: &[(PathBuf, PathBuf)]) {
     let mut st = lock();
     let old = std::mem::take(&mut st.places);
     for ((instance, id, unit), dir) in old {
-        let to = changes.iter().find(|c| instance == d.instance && c.0 == dir);
+        let to = changes
+            .iter()
+            .find(|c| instance == d.instance && c.0 == dir);
         let Some((_, to)) = to else {
             st.places.insert((instance, id, unit), dir);
             continue;
@@ -556,13 +592,21 @@ pub fn running(d: &Desk, dir: &Path, root: bool) -> bool {
     st.rounds
         .iter()
         .any(|(k, r)| k.0 == file && Some((r.video, r.chapter)) == at)
+        || st
+            .wakes
+            .values()
+            .any(|b| b.place.file == file && Some((b.place.video, b.place.chapter)) == at)
 }
-pub fn running_in(d: &Desk, base: &Path) -> bool {
+pub fn running_in(d: &Desk, base: &Path, include_main: bool) -> bool {
     let (file, at) = (book_file(d), ino(base));
     let st = lock();
-    st.rounds
-        .iter()
-        .any(|(k, r)| k.0 == file && Some(r.video) == at)
+    st.rounds.iter().any(|(k, r)| {
+        k.0 == file && (include_main || r.place.kind() != "main") && Some(r.video) == at
+    }) || st.wakes.values().any(|b| {
+        b.place.file == file
+            && (include_main || b.place.kind() == "chapter")
+            && Some(b.place.video) == at
+    })
 }
 
 // ---------- 版本 ----------
@@ -623,20 +667,42 @@ fn newest(dir: &Path, root: bool, base: &V) -> Option<V> {
 }
 
 // ---------- 读 ----------
-fn view(room: &V, agent: &str, d: &Desk, dir: &Path) -> V {
+fn view(room: &V, agent: &str, d: &Desk, p: &Place, book: &V, steps: bool, log_ready: bool) -> V {
+    let dir = &p.dir;
     let who = if agent.is_empty() {
         strv(room, "agent")
     } else {
         agent
     };
     let mut list: Vec<V> = vec![];
+    let units = OnceLock::new();
     let pics = pics::dir_of(&book_file(d), room);
-    for m in room["msgs"].as_array().into_iter().flatten().rev() {
+    let messages = room["msgs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rev()
+        .filter(|m| m["hide"] != true)
+        .take(200);
+    let detail = room["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|_| steps);
+    for m in messages.chain(detail) {
         if m["hide"] == true {
             continue;
         }
         let mut m = m.clone();
+        if !tree::display(&mut m, p, d, &units) {
+            continue;
+        }
         let o = m.as_object_mut().unwrap();
+        o.shift_remove("round");
+        o.shift_remove("speech");
+        for field in ["receipts", "report", "dispatch", "from"] {
+            o.shift_remove(field);
+        }
         o.shift_remove("prompt");
         o.shift_remove("hide");
         if let Some(show) = o.get_mut("show") {
@@ -644,12 +710,12 @@ fn view(room: &V, agent: &str, d: &Desk, dir: &Path) -> V {
         }
         if let Some(sub) = o.shift_remove("sub") {
             let p = dir.join(sub.as_str().unwrap_or(""));
-            o.insert("project".into(), json!(rel(&d.root, &p).trim_end_matches('/')));
+            o.insert(
+                "project".into(),
+                json!(rel(&d.root, &p).trim_end_matches('/')),
+            );
         }
         list.push(m);
-        if list.len() == 200 {
-            break;
-        }
     }
     list.sort_by_key(|m| m["at"].as_u64());
     let mut out = json!({
@@ -661,6 +727,10 @@ fn view(room: &V, agent: &str, d: &Desk, dir: &Path) -> V {
     if room["error"].is_object() {
         out["error"] = room["error"].clone()
     }
+    tree::decorate(&mut out, room, p, book);
+    if log_ready && p.kind() == "chapter" && room["id"].is_string() {
+        out["log"] = json!(brief::log_path(&p.file, room));
+    }
     let rev = hex_digest(out.to_string())[..16].to_owned();
     let mut all = json!({"rev":rev});
     all.as_object_mut()
@@ -668,17 +738,32 @@ fn view(room: &V, agent: &str, d: &Desk, dir: &Path) -> V {
         .extend(out.as_object().unwrap().clone());
     all
 }
-fn read(d: &Arc<Desk>, p: &Place, agent: &str) -> Res<V> {
+fn read(d: &Arc<Desk>, p: &Place, agent: &str, steps: bool) -> Res<V> {
     settle(p)?;
     let mut st = lock();
-    let now = match p.chat(&mut st)? {
-        Some(key) => room(&mut st, &key)?.clone(),
-        None => V::Null,
-    };
-    Ok(view(&now, agent, d, &p.dir))
+    retry_recovery(&mut st, &p.file);
+    let key = p.chat(&mut st)?;
+    let mut log_ready = false;
+    if let Some(k) = &key {
+        if p.kind() == "chapter" {
+            log_ready = st.logged.contains(k);
+            if !log_ready && brief::log(&p.file, room(&mut st, k)?).is_ok() {
+                st.logged.insert(k.clone());
+                log_ready = true;
+            }
+        }
+    }
+    let book = book(&mut st, &p.file)?;
+    let now = key
+        .and_then(|k| chats(book).find(|c| c["id"] == k.1))
+        .unwrap_or(&V::Null);
+    Ok(view(now, agent, d, p, book, steps, log_ready))
 }
 // 上次异常退出时那一轮没收尾：旧进程停干净以后，补看一次有没有存出新版本。
 fn settle(p: &Place) -> Res<()> {
+    if p.kind() != "chapter" {
+        return Ok(());
+    }
     let mut st = lock();
     let Some(key) = p.chat(&mut st)? else {
         return Ok(());
@@ -700,20 +785,26 @@ fn settle(p: &Place) -> Res<()> {
     if now["base"] == base {
         now["base"] = V::Null;
         add_version(now, found);
-        write(&mut st, &key)?
+        if write(&mut st, &key).is_err() {
+            st.unsaved_recovery.insert(key.0);
+        }
     }
     Ok(())
 }
 fn add_version(room: &mut V, found: Option<V>) {
     if let Some(f) = found {
+        room["unseen"] = f["v"].clone();
         let m = json!({"key":Uuid::new_v4().to_string(),"kind":"version","at":stamp(room),"v":f["v"],"sub":f["sub"]});
         msgs(room).push(m)
     }
 }
 // 同一毫秒里来的两条，后来的往后排。
 fn stamp(room: &V) -> u64 {
-    let last = room["msgs"].as_array().and_then(|l| l.last());
-    now().max(last.and_then(|m| m["at"].as_u64()).map_or(0, |t| t + 1))
+    let last = ["msgs", "steps"]
+        .iter()
+        .filter_map(|k| room[*k].as_array()?.last()?["at"].as_u64())
+        .max();
+    now().max(last.map_or(0, |t| t.saturating_add(1)))
 }
 
 // ---------- 说 ----------
@@ -724,10 +815,16 @@ fn clean_show(v: &V, pics: &Path) -> Res<V> {
     let wrong = || bad(400, "请求格式不对");
     let mut out = json!({"text":text_of(&v["text"],100_000).ok_or_else(wrong)?});
     if let Some(list) = v.get("notes").filter(|n| !n.is_null()) {
-        let list = list.as_array().filter(|l| l.len() <= 1000).ok_or_else(wrong)?;
+        let list = list
+            .as_array()
+            .filter(|l| l.len() <= 1000)
+            .ok_or_else(wrong)?;
         let mut notes = vec![];
         for n in list {
-            let at = n["at"].as_f64().filter(|t| t.is_finite()).ok_or_else(wrong)?;
+            let at = n["at"]
+                .as_f64()
+                .filter(|t| t.is_finite())
+                .ok_or_else(wrong)?;
             let mut one = json!({"at":at,"text":text_of(&n["text"],50_000).ok_or_else(wrong)?});
             if n["at"].is_u64() {
                 one["at"] = n["at"].clone()
@@ -748,30 +845,46 @@ fn clean_show(v: &V, pics: &Path) -> Res<V> {
     Ok(out)
 }
 fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
+    deliver(d, p, b, Source::Page)
+}
+// 人发话、主对话派活和完成通知都在同一把锁内认领这一轮。
+fn deliver(d: &Arc<Desk>, p: &Place, b: &V, source: Source<'_>) -> Res<V> {
     let id = strv(b, "requestId");
     let fine = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':');
     if id.is_empty() || id.len() > 100 || !id.chars().all(fine) {
         return Err(bad(400, "请求格式不对"));
     }
-    let kind = kind_of(strv(b, "agent"))?;
-    let (model, effort) = (strv(b, "model"), strv(b, "effort"));
+    let page = matches!(source, Source::Page);
+    let auto = matches!(source, Source::Wake(..));
+    let backend = p.kind() != "chapter" || !page;
+    if p.kind() == "main" && b["effort"] == cli::LONG {
+        return Err(bad(400, "主对话没有这一档"));
+    }
     let fast = match &b["fast"] {
         V::Null => None,
         V::Bool(on) => Some(*on),
         _ => return Err(bad(400, "请求格式不对")),
     };
-    let pics = pics::dir(&p.file, p.video, p.chapter);
-    let fresh = match (b.get("prompt"), b.get("show")) {
-        (None, _) => None,
-        (Some(t), show) => {
-            let t = text_of(t, 2_000_000).ok_or_else(|| bad(400, "没有要说的话"))?;
-            // 先认是不是发过的，再说图在不在，所以这里不急着报错。
-            let show = clean_show(show.unwrap_or(&V::Null), &pics);
-            // 只贴图、不写字也行。
-            if t.trim().is_empty() && show.as_ref().is_ok_and(|s| s["images"].is_null()) {
-                return Err(bad(400, "没有要说的话"));
+    if p.kind() == "main" && b["show"]["notes"].as_array().is_some_and(|n| !n.is_empty()) {
+        return Err(bad(400, "主对话没有版本，不能带评论"));
+    }
+    let pics = pics::dir(p);
+    let fresh = if backend {
+        b.get("show")
+            .map(|v| (strv(v, "text").to_owned(), clean_show(v, &pics)))
+    } else {
+        match (b.get("prompt"), b.get("show")) {
+            (None, _) => None,
+            (Some(t), show) => {
+                let t = text_of(t, 2_000_000).ok_or_else(|| bad(400, "没有要说的话"))?;
+                // 先认是不是发过的，再说图在不在，所以这里不急着报错。
+                let show = clean_show(show.unwrap_or(&V::Null), &pics);
+                // 只贴图、不写字也行。
+                if t.trim().is_empty() && show.as_ref().is_ok_and(|s| s["images"].is_null()) {
+                    return Err(bad(400, "没有要说的话"));
+                }
+                Some((t.to_owned(), show))
             }
-            Some((t.to_owned(), show))
         }
     };
     let mut st = lock();
@@ -792,9 +905,18 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
     settle(p)?;
     // 只在登记这一下占着章节锁：要么改名先做完，要么它看得到这一章在剪。
     let _view = chapters::view(d)?;
-    if identity(&p.dir, p.root) != Some((p.video, p.chapter)) {
+    if !p.current() {
         return Err(bad(409, "章节目录已变化，请刷新后再试"));
     }
+    let ctx = if backend && p.kind() == "chapter" {
+        tools::context(d, p)?
+    } else {
+        V::Null
+    };
+    // 和视频库删除按同一顺序拿锁。在旧页面上点发送时也要确认这支视频还在。
+    let _data = d.writes.lock().unwrap_or_else(|e| e.into_inner());
+    let mut items = list(d)?.as_array().cloned().unwrap_or_default();
+    let video = archive::get_video(d, &mut items, Some(&p.id));
     let mut st = lock();
     // 等锁的这会儿，可能正好按了退出，或者换了素材库。
     if stopping() {
@@ -802,6 +924,10 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
     }
     if st.left.contains(&d.instance) {
         return Err(bad(409, "素材目录已切换"));
+    }
+    let video = video?;
+    if ino(&d.root.join(strv(&video, "folder"))) != Some(p.video) {
+        return Err(bad(409, "视频目录已变化"));
     }
     // 同一个 requestId 只收一次。
     let known = p.chat(&mut st)?;
@@ -820,7 +946,8 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
             return Ok(rev_only(&mut st, d, p));
         }
     }
-    let (prompt, show) = match (fresh, &old) {
+    let fresh_words = fresh.is_some();
+    let (mut prompt, show) = match (fresh, &old) {
         (Some((prompt, show)), _) => (prompt, show?),
         (None, Some(m)) if m["prompt"].is_string() => {
             (strv(m, "prompt").to_owned(), m["show"].clone())
@@ -829,7 +956,89 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
     };
     pics::hold(&pics, &show)?;
     let live = known.as_ref().and_then(|k| st.rounds.get(k).cloned());
-    let mut effort = effort.to_owned();
+    let previous = match &known {
+        Some(k) => room(&mut st, k)?.clone(),
+        None => V::Null,
+    };
+    let selected = tools::choose(&st, p, b, &previous, &source, live.as_ref())?;
+    let kind = kind_of(strv(&selected, "agent"))?;
+    let model = strv(&selected, "model");
+    let mut effort = strv(&selected, "effort").to_owned();
+
+    let depth = match &source {
+        Source::Page => 0,
+        Source::Tool(caller) => {
+            caller.check(&st)?;
+            let n = caller.round.depth.load(Ordering::Acquire);
+            if previous["muted"] == true
+                && (n != 0 || caller.round.blocked.lock().unwrap().contains(&p.chapter))
+            {
+                return Err(bad(409, "用户已经停下这一章，不能自动重启"));
+            }
+            if n >= 8 {
+                return Err(bad(409, "连续派活次数太多，请先等用户确认"));
+            }
+            n + 1
+        }
+        Source::Wake(key, serial) => {
+            let batch = st
+                .wakes
+                .get(*key)
+                .filter(|b| {
+                    b.serial == *serial && known.as_ref() == Some(*key) && previous["muted"] != true
+                })
+                .ok_or_else(|| bad(409, "通知已取消"))?;
+            prompt="不用先应一声，直接说结果。先看看用户要求里还有没有没做完的。有就接着做，该派下一章就派；没有就用一两句告诉用户。用户没说过的，别自己加。".into();
+            batch.depth
+        }
+    };
+    if backend && (old.is_none() || fresh_words) {
+        if p.kind() == "helper" && page {
+            prompt = brief::plain(&show);
+        }
+        if prompt.trim().is_empty() && show["images"].is_null() {
+            return Err(bad(400, "没有要说的话"));
+        }
+        if let Source::Tool(caller) = &source {
+            if p.kind() == "chapter" {
+                let main = room(&mut st, &caller.key)?;
+                let dir = pics::dir_of(&p.file, main);
+                let mut paths = vec![];
+                for m in main["msgs"].as_array().into_iter().flatten() {
+                    if m["at"].as_u64() < main["started"].as_u64() {
+                        continue;
+                    }
+                    if m["kind"] == "me" && m["status"] != "failed" {
+                        for path in pics::paths(&dir, &m["show"]) {
+                            if !prompt.contains(path.to_string_lossy().as_ref())
+                                && !paths.contains(&path)
+                            {
+                                paths.push(path);
+                            }
+                        }
+                    }
+                }
+                if !paths.is_empty() {
+                    prompt.push_str(&format!("\n\n{}", pics::note(&paths)));
+                }
+            }
+        }
+        let log = if previous["agent"].is_string() && previous["agent"] != kind {
+            brief::log(&p.file, &previous)?
+        } else {
+            String::new()
+        };
+        let previous = brief::history(&p.file, &previous);
+        let reply = brief::reply(auto);
+        prompt = match p.kind() {
+            "main" => brief::main(&p.dir, &previous, kind, &prompt, &log, &reply),
+            "chapter" => brief::chapter(&ctx, &previous, kind, &prompt, &log, &reply),
+            _ if previous.is_null() => {
+                brief::helper(&p.dir, &json!({"task":prompt,"chapter":p.chapter}), &prompt)
+            }
+            _ => brief::helper(&p.dir, &previous, &prompt),
+        };
+    }
     let mut usual = String::new();
     // 没说开不开快速，就照这一章上次选的。
     let fast = fast.or(match &known {
@@ -864,7 +1073,11 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
             effort = strv(m, "effort").into()
         }
         // 要剪几个小时的那一档只留在选了它的这一章，不当成别的章的默认。
-        usual = if effort == cli::LONG { strv(m, "effort").into() } else { effort.clone() };
+        usual = if effort == cli::LONG {
+            strv(m, "effort").into()
+        } else {
+            effort.clone()
+        };
         // 从没选过，照它自己的设置。这个模型没有快速就不提。
         speed = fast.or(a.fast).filter(|_| m["fast"] == true);
         a.bin.clone()
@@ -874,18 +1087,78 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
     let key = match known {
         Some(k) => k,
         None => {
-            let chat = Uuid::new_v4().to_string();
+            let chat = if p.kind() == "helper" {
+                p.selector.clone()
+            } else {
+                Uuid::new_v4().to_string()
+            };
+            let mut entry = json!({"id":chat,"kind":p.kind(),"parent":null,"video":p.video,"chapter":(p.chapter!=0).then_some(p.chapter),"sessions":{},"msgs":[]});
+            if p.kind() == "helper" {
+                let Source::Tool(caller) = &source else {
+                    return Err(bad(404, "没有这个帮手"));
+                };
+                entry["name"] = b["name"].clone();
+                entry["parent"] = json!(caller.key.1);
+                entry["task"] = show["text"].clone();
+                entry["taskKey"] = json!(id);
+                entry["at"] = json!(now());
+            }
             let list = book(&mut st, &p.file)?["chats"].as_array_mut().unwrap();
-            list.push(json!({"id":chat,"kind":"chapter","parent":null,"video":p.video,"chapter":p.chapter,"sessions":{},"msgs":[]}));
+            list.push(entry);
             (p.file.clone(), chat)
         }
     };
+    let serial = Uuid::new_v4();
     let room = room(&mut st, &key)?;
-    let before = room.clone();
+    let before = previous;
     msgs(room).retain(|m| m["key"] != id);
     // 带上当时用的是谁，页面好标出中途换过模型。
-    let m = json!({"key":id,"kind":"me","at":stamp(room),"agent":kind,"model":model,"show":show,"status":"sending","prompt":prompt});
-    let said = word(&m, &pics);
+    let mut m = json!({"key":id,"kind":"me","at":stamp(room),"agent":kind,"model":model,"show":show,"status":"sending","prompt":prompt});
+    if live.is_none() {
+        room["started"] = m["at"].clone();
+        steps::start(room, serial);
+    }
+    if !auto {
+        room["muted"] = json!(false);
+    }
+    if auto {
+        m["kind"] = json!("notice");
+        m["hide"] = json!(true);
+    }
+    if let Source::Tool(caller) = &source {
+        if p.kind() == "chapter" {
+            m["by"] = json!("main");
+            m["from"] = json!(caller.key.1);
+            if room["notify"].is_null() {
+                room["dispatch"] = json!(id);
+            }
+            m["dispatch"] = room["dispatch"].clone();
+            if room["notify"].is_null() {
+                room["dispatchAt"] = room["started"].clone();
+                room["work"] = show["text"].clone();
+            } else {
+                room["work"] = json!(format!("{}\n{}", strv(room, "work"), strv(&show, "text")));
+            }
+            room["notify"] = json!(caller.key.1);
+        }
+    }
+    let retry = old
+        .as_ref()
+        .filter(|m| m["by"] == "main" && m["from"].is_string());
+    if let Some(old) = retry {
+        for k in ["by", "from", "dispatch"] {
+            m[k] = old[k].clone()
+        }
+        if room["notify"].is_null() {
+            room["notify"] = old["from"].clone();
+            room["dispatch"] = old["dispatch"].clone();
+            room["dispatchAt"] = m["at"].clone();
+            room["work"] = show["text"].clone();
+        }
+    }
+    let dispatch = room["dispatch"].clone();
+    let attached = reports::attach(room, &mut m);
+    let said = word(room, &m, &pics);
     msgs(room).push(m);
     room["error"] = V::Null;
     if live.is_none() {
@@ -901,7 +1174,27 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
     }
     let usual = (!usual.is_empty()).then_some(usual);
     let mut pick = json!({"agent":room["agent"],"model":room["model"],"effort":usual});
+    let since = room["since"].clone();
+    let mut backup = None;
+    if let Source::Tool(caller) = &source {
+        if p.kind() == "chapter" {
+            backup = Some((
+                caller.key.clone(),
+                tree::card(&mut st, caller, p.chapter, kind, &since, &dispatch)?,
+            ));
+        }
+    }
+    if let Some(old) = retry {
+        let parent = (key.0.clone(), strv(old, "from").to_owned());
+        if let Ok(c) = self::room(&mut st, &parent) {
+            backup = Some((parent, c.clone()));
+            tree::update_card(c, p.chapter, &old["dispatch"], "running");
+        }
+    }
     if let Err(e) = write(&mut st, &key) {
+        if let Some((k, value)) = backup {
+            *self::room(&mut st, &k)? = value;
+        }
         let list = book(&mut st, &p.file)?["chats"].as_array_mut().unwrap();
         if let Some(i) = list.iter().position(|c| c["id"] == key.1) {
             if new {
@@ -912,7 +1205,17 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
         }
         return Err(e);
     }
+    if auto || attached {
+        st.wakes.remove(&key);
+    }
+    let inserted = live.is_some();
     if let Some(r) = live {
+        if page {
+            r.depth.store(0, Ordering::Release);
+            r.blocked.lock().unwrap().clear();
+        } else {
+            r.depth.fetch_max(depth, Ordering::AcqRel);
+        }
         r.tries.lock().unwrap().remove(id); // 人点的重发，重新算次数
         if !r.closed.load(Ordering::Acquire) {
             let _ = r.tx.send(Msg::Say(said));
@@ -920,19 +1223,27 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
     } else {
         let (tx, rx) = channel();
         let round = Arc::new(Round {
+            place: p.clone(),
+            desk: d.clone(),
+            token: Default::default(),
+            serial,
+            depth: depth.into(),
+            blocked: Default::default(),
+            files: Default::default(),
             video: p.video,
             chapter: p.chapter,
             agent: kind,
             model: model.into(),
             tx,
             stop: AtomicBool::new(false),
+            cascade: AtomicBool::new(false),
             closed: AtomicBool::new(true),
             held: Default::default(),
             tries: Default::default(),
         });
         st.rounds.insert(key.clone(), round.clone());
         pick["fast"] = speed.or(st.link.last["fast"].as_bool()).into();
-        if st.link.last != pick {
+        if page && p.kind() != "helper" && st.link.last != pick {
             st.link.last = pick;
             save_link(&st);
         }
@@ -959,11 +1270,16 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
             }
         });
     }
-    Ok(rev_only(&mut st, d, p))
+    if page {
+        Ok(rev_only(&mut st, d, p))
+    } else {
+        Ok(json!({"live":inserted,"agent":kind}))
+    }
 }
 // 记录里的一句，变成要递给 Agent 的。图跟着它走，路径现算，不写进记录。
-fn word(m: &V, pics: &Path) -> Word {
+fn word(c: &V, m: &V, pics: &Path) -> Word {
     let (mut text, images) = (strv(m, "prompt").to_owned(), pics::paths(pics, &m["show"]));
+    reports::prepend(c, m, &mut text);
     if !images.is_empty() {
         if !text.is_empty() {
             text += "\n\n"
@@ -979,34 +1295,8 @@ fn word(m: &V, pics: &Path) -> Word {
 fn rev_only(st: &mut State, d: &Desk, p: &Place) -> V {
     let key = p.chat(st).ok().flatten();
     let now = key.and_then(|k| room(st, &k).ok().cloned());
-    json!({"rev":view(&now.unwrap_or_default(),"",d,&p.dir)["rev"]})
+    json!({"rev":view(&now.unwrap_or_default(),"",d,p,st.books.get(&p.file).unwrap_or(&V::Null),false,true)["rev"]})
 }
-fn stop(d: &Arc<Desk>, p: &Place) -> Res<V> {
-    let mut st = lock();
-    let mut held = vec![];
-    let key = p.chat(&mut st)?;
-    let live = key.and_then(|k| Some((st.rounds.get(&k)?.clone(), k)));
-    if let Some((r, key)) = live {
-        r.stop.store(true, Ordering::Release);
-        let _ = r.tx.send(Msg::Stop);
-        let end = Instant::now() + Duration::from_secs(25);
-        let same = |st: &State| {
-            let now = st.rounds.get(&key);
-            now.is_some_and(|x| Arc::ptr_eq(x, &r))
-        };
-        while same(&st) {
-            if Instant::now() > end {
-                return Err(bad(504, "还没停下来，再按一次"));
-            }
-            st = wait(st, Duration::from_millis(200))
-        }
-        held = r.held.lock().unwrap().clone();
-    }
-    let mut out = rev_only(&mut st, d, p);
-    out["held"] = json!(held);
-    Ok(out)
-}
-
 // ---------- 一轮 ----------
 struct Job {
     d: Arc<Desk>,
@@ -1023,24 +1313,33 @@ struct Job {
 }
 impl Job {
     fn work(&self, rx: &Receiver<Msg>) {
+        self.round.files.lock().unwrap().scan(&self.dir);
+        let chapter = self.round.place.kind() == "chapter";
         loop {
-            let base = snapshot(&self.dir, self.root);
+            let base = if chapter {
+                snapshot(&self.dir, self.root)
+            } else {
+                V::Null
+            };
             change(&self.key, |room| {
                 room["base"] = base.clone();
             });
-            let mut end = self.run(rx, None);
+            let mut end = self.run(rx);
             if end == Err(Fail::Lost) {
                 // 会话找不到了就开新的，把这一章在哪、最近聊的几句带上。
-                let mut recap = String::new();
+                // 标记一直留到新会话收下，重开时又断网也能在重发时补回交接。
                 change(&self.key, |room| {
                     room["sessions"][self.round.agent] = V::Null;
-                    let pics = pics::dir_of(&self.key.0, room);
-                    recap = recall(room, &self.dir, &pics)
+                    room["recover"][self.round.agent] = json!(true);
                 });
-                end = self.run(rx, Some(recap));
+                end = self.run(rx);
             }
             self.saved();
-            let found = newest(&self.dir, self.root, &self.get("base"));
+            let found = if chapter {
+                newest(&self.dir, self.root, &self.get("base"))
+            } else {
+                None
+            };
             if end == Err(Fail::Auth) {
                 let mut st = lock();
                 st.link.out.insert(self.round.agent, Instant::now());
@@ -1059,7 +1358,7 @@ impl Job {
         let room = room(&mut st, &self.key).ok();
         room.map_or(V::Null, |r| r[name].clone())
     }
-    fn run(&self, rx: &Receiver<Msg>, recap: Option<String>) -> Result<End, Fail> {
+    fn run(&self, rx: &Receiver<Msg>) -> Result<End, Fail> {
         // 上一轮没停干净的先停掉，两个不能同时剪。
         while !clear_left(&self.key) {
             if self.round.stop.load(Ordering::Acquire) {
@@ -1079,21 +1378,35 @@ impl Job {
         let Ok(room) = room(&mut st, &self.key) else {
             return Err(Fail::Other);
         };
-        let session = room["sessions"][self.round.agent].as_str().map(String::from);
+        let session = room["sessions"][self.round.agent]
+            .as_str()
+            .map(String::from);
         // 存底的那句可能还写着旧路径，所以没有会话也要说一声。
-        let pics = pics::dir(&self.key.0, self.round.video, self.round.chapter);
-        let mut first: Vec<Word> = sending(room).map(|m| word(m, &pics)).collect();
+        let pics = pics::dir_of(&self.key.0, room);
+        let mut first: Vec<Word> = sending(room).map(|m| word(room, m, &pics)).collect();
         let away = !matches!(strv(room, "dir"), "") && room["dir"] != here;
         if let Some(Word { text, .. }) = first.first_mut() {
-            if let Some(r) = recap {
+            if room["recover"][self.round.agent] == true {
+                let r = recall(room, &self.dir, &pics, self.round.agent);
                 *text = format!("{r}\n\n{text}")
             } else if away {
-                *text = format!("这一章的文件夹改名了，现在在：{}\n\n{text}", self.dir.display())
+                *text = format!(
+                    "这一章的文件夹改名了，现在在：{}\n\n{text}",
+                    self.dir.display()
+                )
             }
         }
         room["dir"] = json!(here);
         drop(st);
+        let token = if self.round.place.kind() != "helper" {
+            let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+            *self.round.token.lock().unwrap() = hex_digest(&token);
+            token
+        } else {
+            String::new()
+        };
         let start = drive::Start {
+            token,
             kind: self.round.agent,
             bin: self.bin.clone(),
             cwd: self.d.root.clone(),
@@ -1104,7 +1417,7 @@ impl Job {
             first,
         };
         let end = drive::run(start, rx, &self.round.tx, self);
-        self.round.closed.store(true, Ordering::Release);
+        self.revoke();
         end
     }
 }
@@ -1126,27 +1439,32 @@ fn clear_left(key: &Key) -> bool {
     }
     clean
 }
-fn recall(room: &V, dir: &Path, pics: &Path) -> String {
+fn recall(room: &V, dir: &Path, pics: &Path, agent: &str) -> String {
     let mut lines = vec![
-        format!("接着剪这一章：{}", dir.display()),
+        match strv(room, "kind") {
+            "main" => brief::main(dir, &V::Null, agent, "", "", ""),
+            "helper" => brief::helper(dir, room, strv(room, "task")),
+            _ => format!("接着剪这一章：{}", dir.display()),
+        },
         "前面聊过，最近几句：".into(),
     ];
     let list: Vec<&V> = room["msgs"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|m| m["status"] != "sending" && m["hide"] != true && m["kind"] != "version")
+        .filter(|m| {
+            m["status"] != "sending"
+                && m["status"] != "failed"
+                && m["hide"] != true
+                && matches!(strv(m, "kind"), "me" | "agent")
+        })
         .collect();
     for m in &list[list.len().saturating_sub(20)..] {
         if m["kind"] == "me" {
-            lines.push(format!("我：{}", strv(&m["show"], "text")));
-            for n in m["show"]["notes"].as_array().into_iter().flatten() {
-                let at = n["at"].as_f64().unwrap_or(0.);
-                lines.push(format!("  {}  {at} 秒  {}", strv(n, "file"), strv(n, "text")))
-            }
-            for p in pics::paths(pics, &m["show"]) {
-                lines.push(format!("  贴的图「{}」", p.display()))
-            }
+            lines.push(format!(
+                "我：{}",
+                brief::plain(&pics::shown(pics, &m["show"]))
+            ));
         } else {
             lines.push(format!("Agent：{}", strv(m, "text")))
         }
@@ -1158,6 +1476,10 @@ impl Host for Job {
         let mut st = lock();
         st.procs.insert(proc_name(&self.key), f.record());
         store_procs(&st)
+    }
+    fn revoke(&self) {
+        self.round.closed.store(true, Ordering::Release);
+        self.round.token.lock().unwrap().clear();
     }
     fn clear(&self) {
         forget(&self.key)
@@ -1176,16 +1498,27 @@ impl Host for Job {
         })
     }
     fn accepted(&self, key: &str, session: &str) {
-        *self.had.lock().unwrap() = snapshot(&self.dir, self.root);
+        if self.round.place.kind() == "chapter" {
+            *self.had.lock().unwrap() = snapshot(&self.dir, self.root);
+        }
         *self.expect.lock().unwrap() = true;
         change(&self.key, |room| {
             if let Some(m) = msgs(room).iter_mut().find(|m| m["key"] == key) {
                 m["status"] = json!("sent");
                 m.as_object_mut().unwrap().shift_remove("prompt");
             }
+            reports::accepted(room, key);
             room["sessions"][self.round.agent] = json!(session);
+            if let Some(recover) = room.get_mut("recover").and_then(V::as_object_mut) {
+                recover.shift_remove(self.round.agent);
+            }
             room["state"] = json!("running")
         })
+    }
+    fn step(&self, icon: &str, text: &str) {
+        if !text.trim().is_empty() {
+            self.record(json!({"kind":"step","icon":icon,"text":text.trim()}));
+        }
     }
     fn say(&self, text: &str, aloud: bool) {
         let text = text.trim();
@@ -1198,14 +1531,24 @@ impl Host for Job {
         let hide = !(aloud || first && short);
         let key = Uuid::new_v4().to_string();
         *self.said.lock().unwrap() = Some(key.clone());
-        change(&self.key, |room| {
-            let m = json!({"key":key,"kind":"agent","at":stamp(room),"text":text,"agent":self.round.agent,"hide":hide});
-            msgs(room).push(m)
-        })
+        if hide && self.round.agent == "codex" {
+            // 先只算一步，确认为最后一句时再转成正文。不能把所有命令说明再存一遍。
+            self.record(json!({"kind":"step","icon":"run","text":text,"speech":key}));
+            return;
+        }
+        let mut st = lock();
+        if let Ok(c) = room(&mut st, &self.key) {
+            let m = json!({"key":key,"kind":"agent","at":stamp(c),"text":text,"agent":self.round.agent,"hide":hide});
+            msgs(c).push(m);
+        }
+        if !hide {
+            let _ = write(&mut st, &self.key);
+        }
     }
     fn saved(&self) {
         // 这一档一轮可能几个小时，存一版就说一版。别的档等结束时只说最后一版。
-        if self.effort != cli::LONG {
+        self.images();
+        if self.round.place.kind() != "chapter" || self.effort != cli::LONG {
             return;
         }
         let (old, since) = (self.get("base"), self.get("since").as_f64().unwrap_or(0.));
@@ -1233,11 +1576,11 @@ impl Host for Job {
             room["base"] = base
         })
     }
-    fn turn(&self) {
-        // 后面还排着话，这一段的最后一句现在就给。否则等整轮结束。
+    fn turn(&self, idle: bool) {
+        // 一段结束时把攒着的步骤和发言一起存。后台还有活时先别把这句当作最后一句。
         let key = self.said.lock().unwrap().clone();
         change(&self.key, |room| {
-            if sending(room).next().is_some() {
+            if idle && sending(room).next().is_some() {
                 reveal(room, key.as_deref())
             }
         })
@@ -1254,13 +1597,25 @@ impl Host for Job {
         true
     }
     fn fresh(&self) -> bool {
-        newest(&self.dir, self.root, &self.had.lock().unwrap()).is_some()
+        self.round.place.kind() == "chapter"
+            && newest(&self.dir, self.root, &self.had.lock().unwrap()).is_some()
     }
 }
 fn reveal(room: &mut V, key: Option<&str>) {
-    let said = |m: &&mut V| m["kind"] == "agent" && key.is_some_and(|k| m["key"] == k);
-    if let Some(m) = msgs(room).iter_mut().find(said) {
-        m["hide"] = json!(false)
+    let Some(key) = key else { return };
+    if let Some(m) = msgs(room)
+        .iter_mut()
+        .find(|m| m["kind"] == "agent" && m["key"] == key)
+    {
+        m["hide"] = json!(false);
+    } else if let Some(list) = room["steps"].as_array_mut() {
+        if let Some(i) = list.iter().position(|m| m["speech"] == key) {
+            let step = list.remove(i);
+            let m = json!({"key":key,"kind":"agent","at":step["at"],"text":step["text"],"agent":"codex","hide":false});
+            let list = msgs(room);
+            let i = list.partition_point(|x| x["at"].as_u64() <= m["at"].as_u64());
+            list.insert(i, m);
+        }
     }
 }
 fn explain(f: Fail) -> V {
@@ -1291,14 +1646,32 @@ fn finish(key: &Key, end: Result<End, Fail>, found: Option<V>) -> bool {
     let mut again = false;
     if let Ok(room) = room(&mut st, key) {
         if end == Ok(End::Done) {
-            let last = msgs(room).iter().rev().find(|m| m["kind"] == "agent");
-            let last = last.map(|m| strv(m, "key").to_owned());
-            // 只认这一轮说的：最后一条「我」之后的。
-            let since = msgs(room).iter().rposition(|m| m["status"] == "sent");
-            let at = msgs(room).iter().rposition(|m| m["kind"] == "agent");
-            if at > since {
-                reveal(room, last.as_deref())
-            }
+            let since = msgs(room)
+                .iter()
+                .rfind(|m| m["status"] == "sent")
+                .and_then(|m| m["at"].as_u64());
+            let speech = room["steps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .rfind(|m| m["speech"].is_string());
+            let agent = room["msgs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .rfind(|m| m["kind"] == "agent");
+            let last = agent
+                .into_iter()
+                .chain(speech)
+                .max_by_key(|m| m["at"].as_u64())
+                .filter(|m| m["at"].as_u64() > since)
+                .map(|m| {
+                    m["speech"]
+                        .as_str()
+                        .unwrap_or_else(|| strv(m, "key"))
+                        .to_owned()
+                });
+            reveal(room, last.as_deref());
         }
         add_version(room, found);
         room["base"] = V::Null;
@@ -1317,8 +1690,18 @@ fn finish(key: &Key, end: Result<End, Fail>, found: Option<V>) -> bool {
                     }
                 }
             }
+            steps::trim(room);
             if stop {
-                // 还没收下的退回给页面，不会自己接着跑。
+                let cascade = round
+                    .as_ref()
+                    .is_some_and(|r| r.cascade.load(Ordering::Acquire));
+                for m in msgs(room)
+                    .iter_mut()
+                    .filter(|m| m["status"] == "sending" && (cascade || m["by"] == "main"))
+                {
+                    m["status"] = json!("failed");
+                }
+                // 只退回当前对话的草稿，连带停的帮手保留在自己的对话里。
                 room["state"] = json!("stopped");
                 let pics = pics::dir_of(&key.0, room);
                 let back = |m: &V| {
@@ -1326,12 +1709,27 @@ fn finish(key: &Key, end: Result<End, Fail>, found: Option<V>) -> bool {
                     let _ = pics::hold(&pics, &m["show"]);
                     json!({"key":m["key"],"show":pics::shown(&pics, &m["show"])})
                 };
-                let held: Vec<V> = sending(room).map(back).collect();
+                let held: Vec<V> = sending(room)
+                    .filter(|m| m["kind"] == "me" && m["by"].is_null())
+                    .map(back)
+                    .collect();
                 msgs(room).retain(|m| m["status"] != "sending");
                 if let Some(r) = &round {
                     *r.held.lock().unwrap() = held
                 }
             }
+        }
+    }
+    if !again {
+        if let Some(r) = &round {
+            tree::completed(
+                &mut st,
+                key,
+                &r.desk,
+                &r.place,
+                r.depth.load(Ordering::Acquire),
+                &r.files.lock().unwrap().added,
+            );
         }
     }
     if let Err(e) = write(&mut st, key) {
@@ -1349,11 +1747,11 @@ pub fn keep(d: &Arc<Desk>, query: &Q, bytes: &[u8]) -> Res<V> {
     if bytes.len() > PICTURE {
         return Err(bad(413, "图片太大"));
     }
-    let p = place(d, q(query, "id"), q(query, "unit"))?;
-    pics::keep(&pics::dir(&p.file, p.video, p.chapter), bytes)
+    let p = tree::locate(d, q(query, "id"), q(query, "unit"), q(query, "room"))?;
+    pics::keep(&pics::dir(&p), bytes)
 }
 fn picture(p: &Place, name: &str) -> Res<Response> {
-    let found = pics::read(&pics::dir(&p.file, p.video, p.chapter), name);
+    let found = pics::read(&pics::dir(p), name);
     let (bytes, mime) = found.ok_or_else(|| bad(404, "图片找不到了"))?;
     let r = Response::builder()
         .header("Content-Type", mime)
@@ -1365,21 +1763,27 @@ pub fn api(d: Option<Arc<Desk>>, m: &str, path: &str, query: &Q, b: &V) -> Res<R
     if path == "/api/chat/link" && matches!(m, "GET" | "POST") {
         return Ok(json_response(link(m, b)?));
     }
+    let d = d.ok_or_else(|| bad(503, "请先选择视频素材文件夹"))?;
+    if m == "GET" && path == "/api/chat/board" {
+        return tree::board(&d, q(query, "rev")).map(json_response);
+    }
+    if m == "POST" && path == "/api/chat/seen" {
+        return tree::seen(&d, b).map(json_response);
+    }
     let post = matches!(path, "/api/chat/send" | "/api/chat/stop");
     let look = matches!(path, "/api/chat" | "/api/chat/image");
     if !(look && m == "GET" || post && m == "POST") {
         return Err(bad(404, "没有这个页面"));
     }
-    let d = d.ok_or_else(|| bad(503, "请先选择视频素材文件夹"))?;
     let v = if post {
-        let p = place(&d, strv(b, "id"), strv(b, "unit"))?;
+        let p = tree::locate(&d, strv(b, "id"), strv(b, "unit"), strv(b, "room"))?;
         if path.ends_with("send") {
             send(&d, &p, b)?
         } else {
-            stop(&d, &p)?
+            tree::stop(&d, &p)?
         }
     } else {
-        let p = place(&d, q(query, "id"), q(query, "unit"))?;
+        let p = tree::locate(&d, q(query, "id"), q(query, "unit"), q(query, "room"))?;
         if path.ends_with("image") {
             return picture(&p, q(query, "image"));
         }
@@ -1387,7 +1791,7 @@ pub fn api(d: Option<Arc<Desk>>, m: &str, path: &str, query: &Q, b: &V) -> Res<R
             "" => "",
             a => kind_of(a)?,
         };
-        let v = read(&d, &p, agent)?;
+        let v = read(&d, &p, agent, q(query, "steps") == "1")?;
         if !q(query, "rev").is_empty() && v["rev"] == q(query, "rev") {
             json!({"rev":v["rev"],"same":true})
         } else {
@@ -1409,11 +1813,16 @@ mod tests {
             let (root, data) = (base.join(name), base.join("libraries").join(name));
             fs::create_dir_all(root.join("片/1-开场")).unwrap();
             fs::create_dir_all(&data).unwrap();
-            fs::write(data.join("videos.json"), r#"[{"id":"p","title":"片","folder":"片"}]"#).unwrap();
+            fs::write(
+                data.join("videos.json"),
+                r#"[{"id":"p","title":"片","folder":"片"}]"#,
+            )
+            .unwrap();
             Arc::new(Desk::new(root, data.join("videos.json"), base.join("缓存")))
         };
         let (one, two) = (desk("甲"), desk("乙"));
-        let mut raw = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x09\0\0\0\x07\x08\x02\0\0\0crc!".to_vec();
+        let mut raw =
+            b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x09\0\0\0\x07\x08\x02\0\0\0crc!".to_vec();
         raw.extend(b"\0\0\0\0IDATcrc!\0\0\0\0IENDcrc!");
         let at = |more: &[(&str, &str)]| -> Q {
             let all = [("id", "p"), ("unit", "1-开场")];
@@ -1433,8 +1842,11 @@ mod tests {
         assert_eq!(get(&two), Err(404));
         let p = place(&two, "p", "1-开场").unwrap();
         let show = json!({"text":"看","images":[pic["id"]]});
-        let e = clean_show(&show, &pics::dir(&p.file, p.video, p.chapter)).unwrap_err();
-        assert_eq!((e.status, e.msg.as_str()), (400, "图片找不到了，重新贴一下"));
+        let e = clean_show(&show, &pics::dir(&p)).unwrap_err();
+        assert_eq!(
+            (e.status, e.msg.as_str()),
+            (400, "图片找不到了，重新贴一下")
+        );
         assert_eq!(get(&one), Ok(200));
         assert!(!base.join("libraries/乙/chat-images").exists());
         fs::remove_dir_all(base).unwrap();
@@ -1444,7 +1856,11 @@ mod tests {
         let dir = env::temp_dir().join(format!("cutable-late-{}", Uuid::new_v4()));
         let root = dir.join("root");
         fs::create_dir_all(root.join("片/1-开场")).unwrap();
-        let d = Arc::new(Desk::new(root.clone(), dir.join("videos.json"), dir.join("缓存")));
+        let d = Arc::new(Desk::new(
+            root.clone(),
+            dir.join("videos.json"),
+            dir.join("缓存"),
+        ));
         let at = root.join("片/1-开场");
         let (video, chapter) = identity(&at, false).unwrap();
         lock().swept = true;
@@ -1453,6 +1869,8 @@ mod tests {
             let (owned, dir, file) = (d.clone(), at.clone(), book_file(&d));
             let asked = thread::spawn(move || {
                 let p = Place {
+                    id: "test".into(),
+                    selector: String::new(),
                     file,
                     video,
                     chapter,
@@ -1471,26 +1889,61 @@ mod tests {
         assert!(late(&|| leave(&d).unwrap()).contains("素材目录已切换"));
         stay(&d);
         assert!(late(&quit).contains("正在退出"));
-        assert!(sign_in("claude").unwrap_err().to_string().contains("正在退出"));
+        assert!(sign_in("claude")
+            .unwrap_err()
+            .to_string()
+            .contains("正在退出"));
         QUIT.store(false, Ordering::Release);
         // 有章节在剪，不让换。
-        let (tx, _rx) = channel();
-        let round = Round {
-            video,
-            chapter,
-            agent: "claude",
-            model: "opus".into(),
-            tx,
-            stop: AtomicBool::new(false),
-            closed: AtomicBool::new(false),
-            held: Default::default(),
-            tries: Default::default(),
-        };
-        let key = (book_file(&d), "c".to_owned());
-        lock().rounds.insert(key.clone(), Arc::new(round));
-        assert!(leave(&d).unwrap_err().to_string().contains("正在剪，停下再换"));
-        assert!(!lock().left.contains(&d.instance));
-        lock().rounds.remove(&key);
+        for (selector, chapter) in [
+            ("", chapter),
+            ("main", 0),
+            ("helper", chapter),
+            ("helper", 0),
+        ] {
+            let (tx, rx) = channel();
+            let round = Round {
+                place: Place {
+                    id: "test".into(),
+                    selector: selector.into(),
+                    dir: at.clone(),
+                    file: book_file(&d),
+                    video,
+                    chapter,
+                    root: false,
+                },
+                desk: d.clone(),
+                token: Default::default(),
+                serial: Uuid::new_v4(),
+                depth: Default::default(),
+                blocked: Default::default(),
+                files: Default::default(),
+                video,
+                chapter,
+                agent: "claude",
+                model: "opus".into(),
+                tx,
+                stop: AtomicBool::new(false),
+                cascade: AtomicBool::new(false),
+                closed: AtomicBool::new(false),
+                held: Default::default(),
+                tries: Default::default(),
+            };
+            let key = (book_file(&d), "c".to_owned());
+            lock().rounds.insert(key.clone(), Arc::new(round));
+            assert!(leave(&d)
+                .unwrap_err()
+                .to_string()
+                .contains("正在剪，停下再换"));
+            assert!(!lock().left.contains(&d.instance));
+            quit();
+            assert!(lock().rounds[&key].stop.load(Ordering::Acquire));
+            assert!(matches!(rx.try_recv(), Ok(Msg::Stop)));
+            assert!(cutting());
+            assert_eq!(editing(), selector.is_empty());
+            QUIT.store(false, Ordering::Release);
+            lock().rounds.remove(&key);
+        }
         assert!(!dir.join("chats.json").exists());
         fs::remove_dir_all(dir).unwrap();
     }

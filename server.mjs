@@ -1007,8 +1007,10 @@ async function versionThumbnail(q) {
   if (!s?.isFile()) throw new Bad('本地找不到这一版成片',404)
   return shrink(file,s,false,true)
 }
+// 小图是 JPEG，存不了透明。先铺白底，不然透明的地方会露出图里藏着的颜色。
+const ON_WHITE = ',format=rgba,split[a][b];[a]drawbox=color=white:t=fill:replace=1[w];[w][b]overlay=format=auto'
 async function shrink(file, s, big, small = false) {
-  const kind = small ? 'video' : kindOf(file), out = path.join(CACHE, crypto.createHash('sha1').update(`${file}|${s.size}|${s.mtimeMs}`).digest('hex') + (small ? '.'+s.ctimeMs+'.vthumb.jpg' : big ? '.big.jpg' : '.jpg'))
+  const clear = !small && /\.(png|webp|gif)$/i.test(file), kind = small ? 'video' : kindOf(file), out = path.join(CACHE, crypto.createHash('sha1').update(`${file}|${s.size}|${s.mtimeMs}`).digest('hex') + (small ? '.'+s.ctimeMs+'.vthumb.jpg' : (big ? '.big' : '') + (clear ? '.white.jpg' : '.jpg')))
   if (small && (await stat(out))?.size) return out
   if (!converting.has(out)) converting.set(out, limited(async () => {
     if ((await stat(out))?.size) return
@@ -1023,7 +1025,7 @@ async function shrink(file, s, big, small = false) {
     for (const t of times) {
       try {
         const seek = t ? ['-ss', String(t)] : []
-        const r = await run('ffmpeg', [...input, '-nostdin', ...seek, '-i', file, '-frames:v', '1', '-vf', small ? "scale='min(320,iw)':'min(180,ih)':force_original_aspect_ratio=decrease" : `scale=${big ? 1600 : 640}:-2`, '-q:v', '3', tmp], CACHE, 30000)
+        const r = await run('ffmpeg', [...input, '-nostdin', ...seek, '-i', file, '-frames:v', '1', '-vf', small ? "scale='min(320,iw)':'min(180,ih)':force_original_aspect_ratio=decrease" : `scale=${big ? 1600 : 640}:-2${clear ? ON_WHITE : ''}`, '-q:v', '3', tmp], CACHE, 30000)
         if (small && r.missing) throw new Bad('找不到 ffmpeg',503)
         if (r.ok && (await stat(tmp))?.size) return await fsp.rename(tmp, out)
       } finally { await fsp.rm(tmp, { force: true }) }

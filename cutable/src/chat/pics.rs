@@ -1,4 +1,4 @@
-// 对话里贴的参考图。跟对话记录放在一起，一章一个文件夹，按目录编号认，改名以后还是它。
+// 对话里贴的参考图。跟对话记录放在一起，一条对话一个文件夹，按目录编号认，改名以后还是它。
 // 不放进章节和工程，不然会被 v2 存版带走。记录里只写名字和宽高，路径现算。
 use crate::*;
 
@@ -8,18 +8,30 @@ const SIDE: u32 = 2000;
 const OLD: Duration = Duration::from_secs(7 * 86400);
 const SHELF: &str = "chat-images";
 
-pub fn dir(book: &Path, video: u64, chapter: u64) -> PathBuf {
-    book.with_file_name(SHELF).join(format!("{video}-{chapter}"))
+pub(super) fn dir(p: &super::Place) -> PathBuf {
+    let suffix = if p.selector.is_empty() {
+        p.chapter.to_string()
+    } else {
+        p.selector.clone()
+    };
+    p.file.with_file_name(SHELF).join(format!("{}-{suffix}", p.video))
 }
 pub fn dir_of(book: &Path, room: &V) -> PathBuf {
     let n = |k: &str| room[k].as_u64().unwrap_or(0);
-    dir(book, n("video"), n("chapter"))
+    let suffix = match strv(room, "kind") {
+        "main" => "main".to_owned(),
+        "helper" => strv(room, "id").to_owned(),
+        _ => n("chapter").to_string(),
+    };
+    book.with_file_name(SHELF).join(format!("{}-{suffix}", n("video")))
 }
 // 上面起的那种名字。清理时别的文件夹一律不碰。
 fn ours(name: &std::ffi::OsStr) -> bool {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let pair = name.to_str().and_then(|n| n.split_once('-'));
-    pair.is_some_and(|(a, b)| digits(a) && digits(b))
+    pair.is_some_and(|(a, b)| {
+        digits(a) && (digits(b) || b == "main" || Uuid::parse_str(b).is_ok_and(|id| id.to_string() == b))
+    })
 }
 fn lost() -> ErrMsg {
     bad(400, "图片找不到了，重新贴一下")
@@ -266,6 +278,12 @@ mod tests {
     #[test]
     fn knows_its_own_names() {
         let id = Uuid::new_v4().to_string();
+        for s in ["15-main", "15-123", &format!("15-{id}")] {
+            assert!(ours(s.as_ref()))
+        }
+        for s in ["15-main2", "15-", "15-../", "15-0x23", "abc-main"] {
+            assert!(!ours(s.as_ref()))
+        }
         assert_eq!(mime(&format!("{id}.png")), Some("image/png"));
         assert_eq!(mime(&format!("{id}.jpg")), Some("image/jpeg"));
         for bad in [

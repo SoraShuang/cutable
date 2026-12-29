@@ -1379,6 +1379,9 @@ fn post_remove(d: &Desk, b: &V) -> Res<V> {
         for &i in &indices {
             let folder = strv(&items[i], "folder");
             if single_folder(folder) {
+                if chat::running_in(d, &d.root.join(folder), true) {
+                    return Err(bad(409, "正在剪，先停下再改"));
+                }
                 match fs::symlink_metadata(d.root.join(folder)) {
                     Ok(st) => {
                         inos.insert(i, st.ino());

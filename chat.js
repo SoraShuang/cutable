@@ -1,10 +1,10 @@
-// 右栏「对话」。每章一条，自己拿数据、自己更新，不进整页重画。
-// 每章的面板是同一个节点（data-keep），换页、刷新都只是搬过去，草稿和滚动位置跟着它走。
+// 右栏「对话」。主对话、章节和帮手共用面板，自己拿数据、自己更新，不进整页重画。
+// 每条对话的面板是同一个节点（data-keep），换页、刷新都只是搬过去，草稿和滚动位置跟着它走。
 const Chat = (() => {
   const secret = window.__cutableKey
-  const rooms = new Map(), icons = new Map(), lengths = new Map()
+  const rooms = new Map(), icons = new Map(), lengths = new Map(), films = new Map() // films：每个工程见过的版本，首页用
   const RUN = { starting: 1, running: 1 }
-  const REPLY = '回复要求：全用中文，用平常的文字，不用 Markdown。收到后先用一句话应一声。改完只用一两句说结果，不列步骤，不写路径，不加 v2 规定的英文结尾。存版、上传没成的，用中文说一句。没改成的、改得跟要求不一样的，必须讲。拿不准的先问我。'
+  const REPLY = '回复要求：全用中文，命令的说明也写中文，用平常的文字，不用 Markdown。收到后先用一句话应一声。改完只用一两句说结果，不列步骤，不写路径，不加 v2 规定的英文结尾。存版、上传没成的，用中文说一句。没改成的、改得跟要求不一样的，必须讲。拿不准的先问我。'
   let link = null, linkAsk = 0, linking = false, checking = null, serial = 0, timer = null, beating = false
   const bare = s => s.replace(/^```[^\n`]*\n([\s\S]*?)\n?```[ \t]*$/gm, '$1') // Agent 写了 Markdown 时，成对的 ** 和反引号不露出来，只留里面的字
     .replace(/(`+)([^`\n]+)\1|\*\*(?=\S)(.*?\S)\*\*/g, (_, tick, code, bold) => code ?? bare(bold))
@@ -118,7 +118,7 @@ const Chat = (() => {
   const modelOf = x => agentOf(x?.agent)?.models?.find(m => m.id === x.model)
   const usual = m => m?.effort || (m?.efforts?.find(e => e.id === 'medium') || m?.efforts?.[0])?.id // Claude 不说默认哪一档。它自己不设时是 Medium
   const fit = x => ({ agent: x.agent, model: x.model, effort: modelOf(x)?.efforts?.some(e => e.id === x.effort) ? x.effort : usual(modelOf(x)) })
-  const steps = x => { const l = modelOf(x)?.efforts; return l?.length > 1 ? l : null } // 只有一档的没得选
+  const steps = x => { const l = modelOf(x)?.efforts?.filter(e => !shown.room.lead || e.id !== LONG); return l?.length > 1 ? l : null } // 只有一档的没得选
   let menu, shown = null // shown：菜单开着时才有
   const closeMenu = () => { if (shown) menu.hidePopover() }
   function openMenu(room, btn, byKey) {
@@ -282,8 +282,12 @@ const Chat = (() => {
 
   const limit = 4 << 20, recent = new Map(), reading = new Map()
 
-  // ---------- 一章的对话 ----------
-  function make(id, unit) {
+  // ---------- 对话面板 ----------
+  const chapterName = unit => unit === '.' ? '原有内容' : part(unit).name
+  const stepIcon = { look: 'eye', edit: 'pencil', run: 'terminal', web: 'search', image: 'image' }
+  function make(id, unit, room) {
+    const lead = room === 'main', helper = !!room && !lead
+    let helpers = [], detailed = helper
     const nid = ++serial
     let logFile, rev = null, loaded = false, bound = false, state = 'idle', since = null, error = null
     let server = [], mine = null, was = null, pulling = null, stopping = false, lastAt = 0, chain = Promise.resolve()
@@ -301,19 +305,29 @@ const Chat = (() => {
     const go = h('button.ch-go', { type: 'button', title: '发送', 'aria-label': '发送', onclick: () => submit() }, ic('send'))
     const tray = h('div.ch-tray')
     let pics = [], queued = null, draftTop = 0, trayLeft = 0
-    const comp = h('div.ch-box', { onclick: e => { if (e.target === comp) box.focus({ preventScroll: true }) } }, tray, box, h('div.row', null, mdl, h('span.grow'), halt, go))
+    const count = h('span.num')
+    const bot = h('button.ch-crew', { type: 'button', title: '帮手', 'aria-label': '帮手', hidden: true,
+      onpointerdown: () => { wasOpen = crew.matches(':popover-open') }, onclick: e => {
+        if (e.detail ? wasOpen : crew.matches(':popover-open')) return crew.hidePopover()
+        const all = team()
+        if (all.length === 1) return enterRoom(self, all[0])
+        fillCrew(all); positionCrew(); crew.showPopover()
+        if (!e.detail) crew.firstChild?.focus()
+      } }, ic('bot'), count)
+    const crew = h('div.ctx-menu.ch-crew-list', { popover: 'auto', role: 'menu', 'aria-label': '帮手', onkeydown: walk, onbeforetoggle: e => bot.setAttribute('aria-expanded', String(e.newState === 'open')) })
+    const comp = h('div.ch-box', { onclick: e => { if (e.target === comp) box.focus({ preventScroll: true }) } }, tray, box, h('div.row', null, mdl, bot, h('span.grow'), halt, go))
     const list = h('div.ch-rows'), log = h('div.ch-log', { 'data-scroll': true, 'aria-live': 'polite' }, list)
     const down = h('button.ch-down', { type: 'button', hidden: true, title: '到最新', 'aria-label': '到最新', onclick: () => { stuck = true; follow() } }, ic('chevron-down'))
     const main = h('div.ch-main', null, log, down), gate = h('div.lk', { hidden: true })
-    const root = h('section.chat', { 'data-keep': 'chat-' + nid }, gate, main, comp)
+    const root = h('section.chat', { 'data-keep': 'chat-' + nid }, gate, main, comp, crew)
 
     const dataNow = () => { // 手上最新的那份视频和章节。整页重画可能还在等，所以不用建面板时的那份
-      const d = one?.id === id ? one : self.d
-      return { d, c: d?.chapters.find(x => x.name === self.unit) || self.c }
+      const now = route().id === id && one?.id === id && one
+      return { d: now || self.d, c: now && now.chapters.find(x => x.name === self.unit) || self.c }
     }
     async function fresh() { // 拼话用的视频和章节。刚改过名，手上那份还是旧的，就重新问
       const pick = d => { const c = d?.chapters.find(x => x.name === self.unit); return c && { d, c } }
-      const now = one?.id === id && pick(one) || !stale && pick(self.d) || pick(await call('/api/video?id=' + encodeURIComponent(id)))
+      const now = route().id === id && one?.id === id && pick(one) || !stale && pick(self.d) || pick(await call('/api/video?id=' + encodeURIComponent(id)))
       if (!now) throw new Error('找不到这一章')
       return now
     }
@@ -325,9 +339,10 @@ const Chat = (() => {
     const settled = () => loaded ? choice() : ok(mine) || null // 记录还没读回来：自己选过的才算数，别的等读回来再定
     function choice() {
       if (held()) return held()
+      if (helper) return was
       if (ok(mine) || ok(was)) return ok(mine) || ok(was)
       if (was && agentOf(was.agent)?.st !== 'ready') return null // 登录过期了，不悄悄换成另一个
-      const all = offered(), a = all.find(a => a.id === was?.agent) || all[0], last = !was && ok(link?.last)
+      const all = offered(), a = all.find(a => a.id === was?.agent) || all[0], last = !was && ok(lead ? link?.lead : link?.last)
       return last && !isOff(last.agent, last.model) ? last : a ? fit({ agent: a.id, model: shelf(a)[0].id }) : null
     }
     const fast = x => !!modelOf(x)?.fast && (x.fast ?? (live() ? null : myQuick) ?? quick ?? link.last?.fast ?? agentOf(x.agent).fast ?? false)
@@ -357,6 +372,7 @@ const Chat = (() => {
     }, { passive: true })
     let seenH = 0, seenW = 0
     new ResizeObserver(() => {
+      if (crew.matches(':popover-open')) positionCrew()
       const hNow = log.clientHeight
       if (!hNow) { seenH = 0; finish(); return }
       if ((flights.size && height !== hNow) || (seenH && seenW !== log.clientWidth)) finish()
@@ -650,7 +666,7 @@ const Chat = (() => {
       const d = h('dialog.ch-full', { 'aria-label': '参考图', onclick: () => d.close(), onkeydown: e => e.stopPropagation(), onclose: () => {
         d.remove()
         if (from.isConnected) from.focus({ preventScroll: true })
-        else if (here()?.r?.visible()) Chat.focus()
+        else if (here()?.visible()) Chat.focus()
       } }, h('img', { src, alt: '' }))
       document.body.append(d); d.showModal()
     }
@@ -733,8 +749,12 @@ const Chat = (() => {
 
     // ---------- 气泡 ----------
     const moreBtn = (label, toggle) => h('button.tx-more', { type: 'button', onclick: toggle }, label && h('span', null, label), ic('chevron-down'))
-    function textBox(key, text) { // 太长只露前几行
-      const p = h('p.tx', null, text), more = moreBtn('', () => {
+    function pathy(text) { // 长路径只在 / 后面换行
+      const cut = s => s.split('/').length < 3 ? s : s.match(/[^/]*\/|[^/]+/g).map((x, i) => [i > 0 && h('wbr'), h('span.ch-seg', null, x)])
+      return h('span', null, text.split(/([^\s，。；：、！？（）「」“”"'`]+)/).map(cut))
+    }
+    function textBox(key, text, show = text) { // 太长只露前几行
+      const p = h('p.tx', null, show), more = moreBtn('', () => {
         const open = !wide.has(key)
         open ? wide.add(key) : wide.delete(key)
         p.classList.toggle('open', open); face(open)
@@ -746,7 +766,13 @@ const Chat = (() => {
       more.hidden = !wide.has(key)
       return [p, more]
     }
-    function clamp(parent = log) { for (const p of parent.querySelectorAll('.tx:not(.open)')) p.nextElementSibling.hidden = p.scrollHeight <= p.clientHeight + 1 }
+    function clamp(parent = log) {
+      for (const s of parent.querySelectorAll('.ch-seg')) { // 一行放得下的那段不断开，放不下的照常断
+        const w = s._w ||= s.offsetWidth, line = s.parentNode.parentNode.clientWidth
+        if (w && line) s.toggleAttribute('data-long', w > line)
+      }
+      for (const p of parent.querySelectorAll('.tx:not(.open)')) p.nextElementSibling.hidden = p.scrollHeight <= p.clientHeight + 1
+    }
     const copyBtn = text => h('button.btn.ch-copy', { type: 'button', title: '复制', 'aria-label': '复制', onclick: attempt(async e => {
       const btn = e.currentTarget
       await navigator.clipboard.writeText(text)
@@ -772,13 +798,27 @@ const Chat = (() => {
       return h('div.ch-me', null, bubble, lost && h('button.ch-lost', { type: 'button', onclick: () => resend(m.key) }, '没发出去 · 重试'))
     }
     function versionOf(m) {
-      const p = dataNow().c?.projects.find(x => x.path === m.project)
-      return { p, x: p?.versions?.find(x => x.v === m.v) }
+      const p = dataNow().c?.projects?.find(x => x.path === m.project), by = x => x.v === m.v
+      const x = p && (p.versions?.find(by) || films.get(m.project)?.list?.find(by))
+      if (p && !x && route().page === 'lib') askFilms(m.project)
+      return { p, x }
+    }
+    function askFilms(project) { // 首页没问过版本。缺了补问一次，多出一版再问一次
+      const film = films.get(project) || {}, n = server.filter(m => m.kind === 'version' && m.project === project).length
+      if (film.n === n) return
+      film.n = n
+      films.set(project, film)
+      call('/api/versions?project=' + encodeURIComponent(project)).then(r => { film.list = r.versions; render() }).catch(() => { film.n = null }) // 没问到，下次再问
     }
     function versionRow(m) {
       const { p, x } = versionOf(m), url = versionThumb(p, x || {}), time = h('small.num')
       const u = h('u', null, ic('film'), url && h('img', { src: url, alt: '', decoding: 'async', onerror: e => e.currentTarget.remove() }), h('i', null, ic('play')))
-      const el = says(m.agent, h('button.bb.vid', { type: 'button', 'aria-label': `看 ${V(m.v)}`, onclick: attempt(() => showVersion(m.project, m.v)) }, u, h('p', null, h('b.num', null, V(m.v)), time)))
+      const el = says(m.agent, h('button.bb.vid', { type: 'button', 'aria-label': `看 ${V(m.v)}`, onclick: attempt(() => {
+        if (route().page !== 'lib') return showVersion(m.project, m.v)
+        const { d, c } = dataNow()
+        if (!c) return
+        location.hash = unitURL(d, c) + '?' + new URLSearchParams({ v: m.v, project: m.project, branch: p?.branch || '' })
+      }) }, u, h('p', null, h('b.num', null, V(m.v)), time)))
       if (x?.oid && x.video === 'ok') {
         const src = '/version/media?' + new URLSearchParams({ project: p.path, branch: p.branch, v: x.v, oid: x.oid })
         const put = s => { time.textContent = Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') }
@@ -802,12 +842,12 @@ const Chat = (() => {
     function wait() {
       const min = state === 'running' && since ? Math.floor((Date.now() - since) / 60000) : 0, hours = Math.floor(min / 60)
       const spent = [hours && hours + ' 小时', min % 60 && min % 60 + ' 分钟'].filter(Boolean).join(' ')
-      const text = state !== 'running' || going() && !since ? '' : '正在剪' + (spent && ' · ' + spent)
+      const text = state !== 'running' || going() && !since ? '' : (room ? '正在忙' : '正在剪') + (spent && ' · ' + spent)
       if (waitText.textContent !== text) waitText.textContent = text
     }
     const noteBtn = (label, run) => h('button.btn.outlined.sm', { type: 'button', disabled: linking, onclick: run }, label)
     const note = (text, label, run) => says(who(), h('div.bb.ch-note', null, h('span', null, text), noteBtn(label, run), relief() && noteBtn(`换 ${brand(relief().id)} 继续`, handOver)))
-    const relief = () => ['quota', 'auth'].includes(error?.code) && agents().find(a => a.id !== was?.agent && a.models.some(m => !off.has(tag(a.id, m.id)))) // 这一家用不了时，能接手的另一家。全藏掉的不算
+    const relief = () => !helper && ['quota', 'auth'].includes(error?.code) && agents().find(a => a.id !== was?.agent && a.models.some(m => !off.has(tag(a.id, m.id)))) // 这一家用不了时，能接手的另一家。全藏掉的不算
     function handOver() { // 用它在这一章上次用的那个模型
       const a = relief(), now = choice()
       if (!a) return
@@ -861,7 +901,14 @@ const Chat = (() => {
           m = { ...m, agent: m.agent || by || was?.agent }
           const { p, x } = versionOf(m)
           want.push([m.key, JSON.stringify([m.v, iconOf(m.agent), versionThumb(p, x || {})]), () => versionRow(m)])
-        } else by = m.agent, want.push([m.key, JSON.stringify([m.text, iconOf(m.agent)]), () => says(m.agent, h('div.bb', null, textBox(m.key, bare(m.text)), copyBtn(bare(m.text))))])
+        } else if (m.kind === 'cut') {
+          if (m.items.length) want.push([m.key, JSON.stringify([m.agent, m.items]), () => says(m.agent, h('div.bb.ch-cuts', null, m.items.map(taskButton)))])
+        } else if (m.kind === 'step') {
+          if (detailed) want.push([m.key, m.text, () => h('div.ch-step', null, ic(stepIcon[m.icon] || 'eye'), h('span', null, pathy(m.text)))])
+        } else if (m.kind === 'image') {
+          if (detailed) want.push([m.key, m.path, () => says(by || was?.agent, h('div.bb.ch-picture', null,
+            h('img', { src: '/thumb?path=' + encodeURIComponent(m.path), alt: m.path.split('/').pop(), onload: follow })))])
+        } else if (m.kind === 'agent') by = m.agent, want.push([m.key, JSON.stringify([m.text, iconOf(m.agent)]), () => says(m.agent, h('div.bb', null, textBox(m.key, bare(m.text), pathy(bare(m.text))), copyBtn(bare(m.text))))])
       }
       const end = stopping ? stopping.end : tail()
       if (end) want.push(['end', end[0], end[1]])
@@ -912,12 +959,77 @@ const Chat = (() => {
       }
     }
 
+    // 派活卡片和机器人弹出的名单用同一种行。章节按最新一次派活去重。
+    const helping = () => helpers.some(t => t.state === 'running')
+    const working = () => JSON.stringify([!!RUN[state], server.filter(m => m.kind === 'cut').map(m => m.items.map(t => t.state)), helpers.map(t => t.state)])
+    function team() {
+      if (!lead) return helpers
+      const cuts = new Map()
+      for (const m of server) if (m.kind === 'cut') for (const t of m.items) cuts.set(t.unit, t)
+      for (const [unit, t] of Object.entries(board.videos?.[id]?.chapters || {}))
+        if (t.state === 'running' && cuts.get(unit)?.state !== 'running') cuts.set(unit, { ...t, unit })
+      return [...cuts.values()].filter(t => t.state === 'running').concat(helpers)
+    }
+    function taskButton(task) {
+      const running = task.state === 'running', name = task.unit ? chapterName(task.unit) : task.name
+      const label = { done: '已完成', stopped: '已停止', failed: '没完成' }[task.state]
+      const status = h('span.ch-task-state', null, running ? null : task.state === 'done' ? ic('check') : label)
+      if (running) { status.dataset.since = task.since || 0; updateMinutes(status) }
+      return h('button.ch-task', { type: 'button', title: name + (label ? ' · ' + label : ''), onclick: () => enterRoom(self, task) },
+        logo(task.agent), h('span.grow', null, name), status)
+    }
+    function updateMinutes(el) {
+      const since = +el.dataset.since, n = since && Math.floor((Date.now() - since) / 60000)
+      const text = n > 0 ? n + ' 分钟' : '刚刚'
+      if (el.textContent !== text) el.textContent = text
+    }
+    function fillCrew(all) {
+      const sig = JSON.stringify(all.map(t => [t.id, t.unit, t.name, t.agent, t.state, t.since]))
+      if (crew.dataset.sig === sig) return
+      crew.dataset.sig = sig
+      const at = [...crew.children].indexOf(document.activeElement)
+      crew.replaceChildren(...all.map(taskButton))
+      for (const b of crew.children) b.role = 'menuitem'
+      crew.children[at]?.focus()
+    }
+    function walk(e) {
+      if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...crew.children]
+      if (!step) return
+      e.preventDefault()
+      const i = all.indexOf(document.activeElement)
+      all.at(i < 0 ? Math.min(step, 0) : (i + step) % all.length).focus()
+    }
+    function positionCrew() {
+      const r = comp.getBoundingClientRect()
+      if (!r.width) return crew.hidePopover()
+      Object.assign(crew.style, { left: r.left + 'px', width: r.width + 'px', bottom: innerHeight - r.top + 12 + 'px', maxHeight: r.top - 20 + 'px' })
+    }
+    function syncTeam() {
+      if (helper) return
+      const all = team(), n = all.filter(t => t.state === 'running').length
+      bot.hidden = !all.length
+      bot.toggleAttribute('data-live', !!n)
+      const label = n ? '帮手，' + n + ' 个正在忙' : '帮手，当前没有人在忙'
+      if (bot.getAttribute('aria-label') !== label) {
+        bot.setAttribute('aria-label', label)
+        count.hidden = !n
+        count.textContent = n ? String(n) : ''
+      }
+      if (crew.matches(':popover-open')) {
+        if (all.length) fillCrew(all)
+        else crew.hidePopover()
+      }
+      for (const el of root.querySelectorAll('[data-since]')) updateMinutes(el)
+    }
+
     // ---------- 输入框 ----------
     function compose() {
       const sel = choice()
       go.disabled = !sel || pics.length > 4 || !pics.length && !box.value.trim()
-      halt.hidden = !live() && !stopping; halt.disabled = !!stopping
-      const hint = !loaded && !out.size ? '' : live() ? '接着说…' : server.length || out.size ? '还想改哪里？' : '想怎么剪？'
+      halt.hidden = !live() && !stopping && !helping(); halt.disabled = !!stopping
+      const hint = !loaded && !out.size ? '' : helper ? '跟 ' + (names.get(tag(was?.agent, was?.model)) || brand(was?.agent)) + ' 说…' :
+        lead ? '说说整支视频…' : detailed ? '跟' + chapterName(self.unit) + '说…' : live() ? '接着说…' : server.length || out.size ? '还想改哪里？' : '想怎么剪？'
       if (box.placeholder !== hint) box.placeholder = hint
       const a = agentOf((sel || was)?.agent), m = sel && a?.models?.find(m => m.id === sel.model), name = m?.name || a?.name
       const sig = JSON.stringify([a?.id, name]), eff = m?.efforts?.find(x => x.id === (ahead || sel.effort))?.name || ''
@@ -927,28 +1039,33 @@ const Chat = (() => {
       const quickly = !!sel && fast(sel)
       zap.toggleAttribute('hidden', !quickly)
       mdl.hidden = !name || !loaded // 记录还没读回来，先空着，免得写的和发的不是一个
-      mdl.disabled = !!held()
+      mdl.disabled = helper || !!held()
       if (name) mdl.title = [name, quickly && '快速', eff].filter(Boolean).join(' · ')
-      sync(self)
+      sync(self); syncTeam()
     }
-    box.addEventListener('input', () => { closeMenu(); compose() }) // 接着打字了，菜单就收起，回车直接发
+    box.addEventListener('input', () => { closeMenu(); self.closeCrew(); compose() }) // 接着打字了，菜单就收起，回车直接发
     box.addEventListener('compositionstart', () => { composing = true })
     box.addEventListener('compositionend', () => { composing = false; putBack(); compose() })
     box.addEventListener('blur', () => { composing = false; queueMicrotask(putBack) }) // 面板被搬动时只有这一下，没有 compositionend。等搬完、光标放回去再说
     box.addEventListener('keydown', e => {
       if (typing(e)) return
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
+      if (crew.matches(':popover-open')) { // 名单开着：↑↓ 走进去，Esc 只收名单
+        if (/^Arrow(Up|Down)$/.test(e.key)) return walk(e)
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return crew.hidePopover() }
+        if (e.key === 'Enter') crew.hidePopover()
+      }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!e.repeat) submit() } // 按着回车进来的，不把草稿发出去
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.blur() }
     })
-    root.addEventListener('mousedown', e => { if (e.target.closest('.ch-go,.ch-stop,.mdl,.ch-down,.ch-copy,.ch-photo,.ch-remove')) e.preventDefault() }) // 点按钮不把光标从输入框带走
+    root.addEventListener('mousedown', e => { if (e.target.closest('.ch-go,.ch-stop,.mdl,.ch-crew,.ch-down,.ch-copy,.ch-photo,.ch-remove')) e.preventDefault() }) // 点按钮不把光标从输入框带走
 
     // ---------- 动作 ----------
-    const where = () => ({ id, unit: self.unit })
+    const where = () => room ? { id, room } : { id, unit: self.unit }
     const newId = () => crypto.randomUUID?.() || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('')
     const plain = ({ text, notes, images }) => [text, ...(notes || []).map(n => '  ' + (n.file ? n.file + '  ' : '') + rawTime(n.at) + '  ' + n.text.replaceAll('\n', '\n    ')),
       ...(images || []).map(p => '  贴的图「' + p.path + '」')].join('\n')
     const nameOf = a => agentOf(a)?.name || { claude: 'Claude', codex: 'Codex' }[a] || 'Agent'
-    const talked = key => server.filter(m => m.key !== key && m.status !== 'failed')
+    const talked = key => server.filter(m => ['me', 'agent', 'version'].includes(m.kind) && m.key !== key && m.status !== 'failed')
     function quote(title, all) { // title(名字)：开头那句。后面照原样写谁说了什么、存了哪一版、最后一轮做没做完
       const list = all.slice(-20), said = list.filter(m => m.kind === 'agent').map(m => m.agent)
       if (!list.length) return ''
@@ -961,7 +1078,7 @@ const Chat = (() => {
         all.length > 20 && logFile && '更早的在 ' + logFile].filter(Boolean).join('\n')
     }
     const past = key => quote(who => `这一章前面是 ${who} 剪的，下面是当时的对话，做完的已经在工程里：`, talked(key)) // 换了一个 Agent 接手：把最近聊的带给它
-    function missed(agent, key) { // 换走又换回来：它上次说完以后，小双和别的 Agent 聊的那几句
+    function missed(agent, key) { // 换走又换回来：它上次说完以后，用户和别的 Agent 聊的那几句
       const all = talked(key), rest = all.slice(all.findLastIndex(m => m.kind === 'agent' && m.agent === agent) + 1)
       while (rest[0]?.kind === 'version') rest.shift() // 它自己存的那版
       const other = rest.findLastIndex(m => m.kind === 'agent')
@@ -1002,7 +1119,7 @@ const Chat = (() => {
           while (!loaded) { await pull(true); if (gone()) return }
           const cutting = live(), sel = o.sel = pinned(cutting && was || o.sel || choice()) // 前一条已经开剪，这一条就是插话
           if (!sel) throw new Error('没有能用的 Agent')
-          if (o.words && o.for !== sel.agent) {
+          if (!room && o.words && o.for !== sel.agent) {
             const known = await knows(sel.agent), now = !gone() && await fresh()
             const text = !gone() && await o.words(known, known ? '' : past(key), now)
             if (gone()) return
@@ -1018,10 +1135,10 @@ const Chat = (() => {
           was = { agent: sel.agent, model: sel.model, effort: sel.effort }
           const chose = !cutting && modelOf(sel)?.fast // 插话、没有快速的模型，都不算选过
           if (chose) { quick = sel.fast; myQuick = null }
-          if (link) link.last = { ...was, effort: was.effort === LONG ? usual(modelOf(was)) : was.effort, fast: chose ? sel.fast : link.last?.fast }
+          if (link && !helper) link.last = { ...was, effort: was.effort === LONG ? usual(modelOf(was)) : was.effort, fast: chose ? sel.fast : link.last?.fast }
           if (!live() && (rev === asked || !server.some(m => m.key === key))) { state = 'starting'; since = null; error = null } // 确认来得晚，后来怎样已经问到了，就不改
           lastAt = Date.now(); rev = null
-          render(); chatDots(); wake()
+          render(); chatDots(); wake(); readBoard()
           await pull(true).catch(() => {})
           return
         } catch (e) {
@@ -1048,7 +1165,7 @@ const Chat = (() => {
       const lost = merged().filter(m => m.kind === 'me').at(-1)
       if (lost && (out.get(lost.key)?.m.status || lost.status) === 'failed') return resend(lost.key)
       error = null; state = 'idle'
-      send({ text: '接着剪' }, whole('接着剪'))
+      send({ text: room ? '继续' : '接着剪' }, whole('接着剪'))
     }
     async function submit() {
       const text = box.value.trim()
@@ -1109,7 +1226,7 @@ const Chat = (() => {
     function pull(force) {
       if (pulling && !force) return pulling
       const my = ++turn, unitNow = self.unit
-      const job = api('/api/chat?' + new URLSearchParams({ id, unit: unitNow, ...(rev != null && { rev }) })).then(now => {
+      const job = api('/api/chat?' + new URLSearchParams({ ...where(), ...(detailed && { steps: 1 }), ...(rev != null && { rev }) })).then(now => {
         if (my !== turn || unitNow !== self.unit) return
         lastAt = Date.now()
         if (!now.same) take(now)
@@ -1117,8 +1234,9 @@ const Chat = (() => {
       return pulling = job
     }
     function take(now) {
-      const busyBefore = !!RUN[state], versions = server.filter(m => m.kind === 'version').length, first = !loaded
+      const busyBefore = !!RUN[state], versions = server.filter(m => m.kind === 'version').length, first = !loaded, jobs = working()
       rev = now.rev; loaded = true; logFile = now.log
+      helpers = now.helpers || []
       bound = !!now.bound; state = now.state || 'idle'; since = now.since || null; error = now.error || null
       ended = ['stopped', 'failed'].includes(state) ? state : ''
       if (now.agent) {
@@ -1138,7 +1256,12 @@ const Chat = (() => {
       if (error?.code === 'auth' && agentOf(was?.agent)?.st === 'ready') askLink()
       const earlier = server.length > 1 && !rows.has(server[0].key) && rows.has(server.at(-1).key)
       face(first || earlier); chatDots(); Player.hand()
-      if (!first && (busyBefore && !RUN[state] || server.filter(m => m.kind === 'version').length > versions)) refresh() // 剪完了，新版本马上出来
+      if (here() === self && trail.length > 1) syncHeader(self)
+      if (!first && jobs !== working()) readBoard()
+      if (!first && (busyBefore && !RUN[state] || server.filter(m => m.kind === 'version').length > versions)) { // 剪完了，新版本马上出来
+        if (!room) seenAgain()
+        refresh()
+      }
     }
 
     // ---------- 都没登录时 ----------
@@ -1154,9 +1277,15 @@ const Chat = (() => {
     }
 
     const self = {
-      unit, root, d: null, c: null, face, render, pull, send, choice, finish, fast,
+      id, unit, root, lead, d: null, c: null, face, render, pull, send, choice, finish, fast, syncTeam,
+      detail(on) { detailed = helper || on },
+      closeCrew() {
+        if (crew.matches(':popover-open')) crew.hidePopover()
+        bot.setAttribute('aria-expanded', 'false')
+      },
       settle() {
         settle(true); reveal()
+        if (bot.getAttribute('aria-expanded') === 'true' && !crew.matches(':popover-open') && self.visible()) { positionCrew(); crew.showPopover() } // 整页重画会把开着的名单收掉
         const view = rect(log)
         for (const g of photos()) if (!g._on && rect(g).bottom > view.top && rect(g).top < view.bottom) g._photo(true)
       },
@@ -1164,7 +1293,14 @@ const Chat = (() => {
       pick(next) { mine = next; ahead = null; render() },
       quicken(on) { myQuick = on; compose() },
       peek(effort) { ahead = effort; compose() },
-      at(d, c) { self.d = d; self.c = c; stale = false },
+      at(d, c) { // 首页列表里的章只有名字：小图接着用上次的工程，拼话前重新问
+        stale = !!c && !c.projects
+        self.d = d; self.c = stale && self.c ? { ...c, projects: self.c.projects } : c
+        for (const { path, versions } of c?.projects || []) {
+          const film = films.get(path) || {}
+          if (versions && versions.length >= (film.list?.length || 0)) films.set(path, Object.assign(film, { list: versions }))
+        }
+      },
       move(unit) { // 章节改了名。没发出去的话里写着旧路径，重新拼
         self.unit = unit; moves++; stale = true
         for (const o of out.values()) o.prompt = o.for = null
@@ -1173,10 +1309,10 @@ const Chat = (() => {
       visible: () => root.isConnected && root.clientHeight > 0,
       busy: () => composing || document.activeElement === box && (!!box.value || !!pics.length),
       get agent() { return was?.agent },
-      get state() { return RUN[state] ? 'running' : null },
-      get active() { return !!RUN[state] || !!going() },
+      get state() { return RUN[state] || helping() ? 'running' : null },
+      get active() { return !!RUN[state] || !!going() || helping() || lead && team().some(t => t.state === 'running') },
       fresh: () => Date.now() - lastAt < 4000,
-      tick() { if (live()) wait() },
+      tick() { if (live()) wait(); syncTeam() },
       sent: n => { // 这一轮已经交出去、还在剪的那几条，不再重复算
         if (!RUN[state]) return false
         const from = since ? since - 60000 : 0
@@ -1186,18 +1322,82 @@ const Chat = (() => {
     return self
   }
 
-  const keyOf = (id, unit) => JSON.stringify([id, unit])
-  function room(d, c) {
-    const k = keyOf(d.id, c.name)
+  // 同一章从首页和工作台进去都复用原来的面板。room 单独占一格，避免与章名重名。
+  const keyOf = (id, unit, room) => JSON.stringify([id, unit, room])
+  function room(d, c, target) {
+    const k = keyOf(d.id, c?.name, target)
     let r = rooms.get(k)
-    if (!r) rooms.set(k, r = make(d.id, c.name))
+    if (!r) rooms.set(k, r = make(d.id, c?.name, target))
     r.at(d, c)
     return r
   }
   const find = (d, c) => d && c && rooms.get(keyOf(d.id, c.name))
-  const here = () => { // 正开着的这一章
-    const sc = $('main.desk-shell .side-col'), c = one && one.id === route().id && one.chapters.find(x => x.name === one.activeChapter)
-    return sc && c ? { c, r: find(one, c) } : null
+  let trail = [], atHome = false
+  const here = () => {
+    const r = trail.at(-1)
+    return r?.root.isConnected ? r : null
+  }
+  function latest(r) { // 只有最近看的三条对话留着图，别的回来再取
+    for (const [k, x] of rooms) if (x === r) { rooms.delete(k); rooms.set(k, r); break }
+    for (const x of [...rooms.values()].slice(0, -3)) x.rest()
+  }
+  function mount(base, ms, home = false) {
+    if (trail[0] !== base || !here() || home !== atHome) { trail.at(-1)?.closeCrew(); trail = [base] } // 首页和工作台各从头开始
+    atHome = home
+    const r = trail.at(-1)
+    latest(r)
+    r.detail(trail.length > 1)
+    if (r.root.isConnected) r.finish()
+    r.face(); wake(ms)
+    if (r.root.isConnected) return h('div', { 'data-keep': r.root.dataset.keep, 'data-same': true })
+    return r.root
+  }
+  function enterRoom(parent, task) {
+    if (parent !== here()) return
+    const d = parent.d
+    const c = task.unit && (d.chapters.find(c => c.name === task.unit) || { name: task.unit, projects: [] })
+    const child = room(d, c, task.id)
+    child.label = task.name
+    child.icon = task.agent
+    parent.closeCrew()
+    trail.push(child)
+    exchange(parent)
+    child.focus()
+  }
+  function back() {
+    if (trail.length > 1 && here()) exchange(trail.pop())
+  }
+  function exchange(old) {
+    closeMenu()
+    old.finish()
+    const next = trail.at(-1)
+    latest(next)
+    next.detail(trail.length > 1)
+    next.face()
+    old.root.replaceWith(next.root)
+    next.pull().catch(() => {})
+    wake()
+    settle()
+  }
+  function settle() {
+    const r = here()
+    if (!r) return
+    syncHeader(r)
+    r.settle()
+  }
+  function syncHeader(r) {
+    const top = r.root.closest('main').querySelector('.topside'), crumb = top.querySelector('.ch-path')
+    if (trail.length === 1) crumb?.remove()
+    else {
+      const title = trail.at(-2).lead ? '主对话' : '对话'
+      const name = r.unit ? chapterName(r.unit) : r.label, icon = r.agent || r.icon
+      const sig = JSON.stringify([title, name, icon])
+      if (crumb?.dataset.sig !== sig) {
+        crumb?.remove()
+        top.prepend(h('div.ch-path', { 'data-sig': sig }, h('button', { type: 'button', onclick: () => { back(); here()?.focus() } }, ic('chevron-left'), title),
+          logo(icon), h('span', { title: name }, name)))
+      }
+    }
   }
 
   // 只在「对话」开着，或这一章正在剪时才问。页面看不见就停
@@ -1207,42 +1407,55 @@ const Chat = (() => {
     if (beating || document.hidden || !has()) return
     beating = true
     let next = 0
+    const r = here()
     try {
-      const at = here(), r = at?.r, seen = r?.visible()
+      const seen = r?.visible()
       if (seen && link.agents.some(a => a.st === 'signing' || a.st === 'login' && (!ready() || r.agent === a.id))) { next = 3000; await askLink() } // 在浏览器里登录完，这边自己跟上
-      if (r && (seen || r.active || at.c.chat)) {
+      if (r && (seen || r.active || r.c?.chat)) {
         r.tick()
         try { await r.pull() } catch { next = 5000 }
+        if (trail[0] !== r && route().page === 'desk') await trail[0].pull().catch(() => {}) // 人在帮手页，这一章自己剪完了也要知道
         next = r.active ? 1500 : next || 5000
       }
     } finally { beating = false }
-    if (next && !timer) wake(next)
+    // 旧对话网络慢时，换过去的那一条也要马上拉到记录。
+    if (!timer) r !== here() ? wake() : next && wake(next)
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (link?.state === 'checking' || link?.agents?.some(a => a.st === 'login' || a.st === 'signing')) askLink(); wake() } })
 
   return {
     has, linked: ready, wake, picker,
     init: () => askLink(),
-    mount(d, c) {
-      const r = room(d, c), k = keyOf(d.id, c.name)
-      rooms.delete(k); rooms.set(k, r)
-      for (const x of [...rooms.values()].slice(0, -3)) x.rest() // 只有最近看的三章留着图，别的回来再取
-      if (r.root.isConnected) r.finish()
-      r.face(); wake()
-      if (r.root.isConnected) return h('div', { 'data-keep': r.root.dataset.keep, 'data-same': true })
-      return r.root
+    mount: (d, c) => mount(room(d, c)),
+    mountMain: (d, ms) => mount(d.mode === 'single' ? room(d, d.chapters[0]) : room(d, null, 'main'), ms, true),
+    updateMain(d) {
+      if (!here() || trail[0].id !== d.id) return
+      for (const r of trail) {
+        const c = r.unit && d.chapters.find(x => x.name === r.unit)
+        if (r.unit && !c) { while (trail.length > 1) back(); break }
+        r.at(d, c)
+      }
+      here().render()
     },
+    boardChanged() { if (here()?.lead) here().syncTeam() },
+    reset() { while (trail.length > 1 && here()) back() },
     send: (d, c, show, words) => room(d, c).send(show, words),
     sent: (d, c, n) => !!find(d, c)?.sent(n),
     mark(d, c) { const r = find(d, c); return !!(r?.fresh() ? r.state : c.chat) }, // 正在剪，页签上有个点
-    settle() { here()?.r?.settle() },
-    focus() { here()?.r?.focus() },
-    refreshed() { const at = here(); if (!at?.r) return; at.r.render(); if (at.c.chat && !timer && !beating) wake() }, // 新版本到手了，小图补上
-    busy: () => !!here()?.r?.busy(),
+    settle,
+    focus() { here()?.focus() },
+    refreshed() {
+      const r = here()
+      if (!r) return
+      if (r.unit && route().id === r.id && one?.id === r.id) r.at(one, one.chapters.find(c => c.name === r.unit))
+      r.render() // 新版本到手了，小图补上
+      if (r.c?.chat && !timer && !beating) wake()
+    },
+    busy: () => !!here()?.busy(),
     remap(id, pairs) { // 章节改了名，对话和草稿跟着走
       const moved = []
       for (const [k, r] of rooms) {
-        const [rid, unit] = JSON.parse(k), hit = rid === id && pairs.find(x => x.from === unit)
+        const [rid, unit] = JSON.parse(k), hit = rid === id && unit && pairs.find(x => x.from === unit)
         if (!hit) continue
         r.finish()
         rooms.delete(k)

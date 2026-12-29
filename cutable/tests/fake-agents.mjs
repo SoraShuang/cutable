@@ -8,7 +8,7 @@
 //   演慢      一直剪，每 2 秒看一次插话。停得下来
 //   演扣住    一直剪，插话始终不收
 //   演没新版  只说话，不存新版本
-//   演额度  演没登录  演断网  演崩溃
+//   演额度  演没登录  演断网  演崩溃  演联网超时、演命令超时（Codex）
 //   演停不下  不理会中断，也不理会 SIGTERM
 //   演子进程  带着几个子进程，其中一个自成一组，一个已经脱离父进程
 //   演后台    先说一句，渲染留在后台。Claude 跑完自己接着说，Codex 跑完不再说话
@@ -30,6 +30,7 @@ import {createHash, randomUUID} from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
+import net from 'node:net'
 import {fileURLToPath} from 'node:url'
 
 const self = fileURLToPath(import.meta.url)
@@ -115,7 +116,11 @@ function play(name, argv) {
   const quiet = () => {timers.forEach(clearTimeout); timers = []}
   const known = () => session && readJson(sessionFile(session),{})
   const remember = o => fs.writeFileSync(sessionFile(session),JSON.stringify({...known(),...o}))
-  function begin() {log({turn:true,argv,cwd:process.cwd(),env:process.env,session})}
+  function begin() {
+    const {CUTABLE_TOKEN:token,...env} = process.env
+    const leaked = !!token && argv.some(a=>a.includes(token))
+    log({turn:true,argv:leaked ? [] : argv,leaked,cwd:process.cwd(),env,session})
+  }
   function hear(m) { // 收下一句
     log({heard:m.text,id:m.id,session,...(m.images?.length && {images:m.images})})
     let best = ''
@@ -148,6 +153,8 @@ function play(name, argv) {
   const has = w => live.words.includes('演'+w)
   function turn(m, act) { // act：两种 CLI 各自怎么说话
     live = {words:m.text,act}
+    if (conf.tree && conf.offline===name) return act.offline()
+    if (conf.tree) return controlled(m,act)
     deaf ||= has('停不下')
     if (deaf) process.on('SIGTERM',()=>{})
     if (has('没登录')) {fs.writeFileSync(dir+'/'+name+'.out',''); return later(300,act.auth)}
@@ -156,6 +163,7 @@ function play(name, argv) {
     act.accept(m)
     later(600,()=>{
       act.say('收到，马上改。')
+      if (act.timeout && (has('联网超时') || has('命令超时'))) return act.timeout(has('联网超时'))
       if (has('额度')) return later(900,act.quota)
       if (has('崩溃')) return later(900,()=>{log({crash:true}); process.exit(1)})
       if (has('子进程') || has('停不下')) family()
@@ -192,6 +200,46 @@ function play(name, argv) {
         })
       })
       later(4300,finish)
+    })
+  }
+  // tree 测试通过临时 HOME 里的套接字安排每一步。插话照常走 CLI，工具由假 CLI 真发请求。
+  function controlled(m,act) {
+    act.accept(m)
+    const token = process.env.CUTABLE_TOKEN
+    const url = argv.join(' ').match(/http:\/\/127\.0\.0\.1:\d+\/agent\/mcp/)?.[0]
+    const socket = net.connect(dir+'/tree.sock')
+    const reply = o => socket.write(JSON.stringify(o)+'\n')
+    reply({pid:process.pid,url,token,session,text:m.text,name})
+    const pump = setInterval(take,30)
+    timers.push(pump)
+    socket.on('error',()=>process.exit(1))
+    socket.on('close',()=>clearInterval(pump))
+    readline.createInterface({input:socket}).on('line',async line=>{
+      const {id,rpc,steps,finish,crash} = JSON.parse(line)
+      try {
+        if (rpc) {
+          if (!url || url!==conf.tree+'/agent/mcp' || !token) throw Error('CLI 没拿到预期工具地址或口令')
+          const r = await fetch(url,{method:'POST',redirect:'error',headers:{authorization:'Bearer '+token,
+            'content-type':'application/json',accept:'application/json, text/event-stream'},body:JSON.stringify(rpc)})
+          return reply({id,status:r.status,data:await r.json()})
+        }
+        if (crash) return socket.end(JSON.stringify({id})+'\n',()=>process.exit(1))
+        if (steps) {
+          for (let i=1;i<=steps;i++) {
+            if (act.files) act.tool('echo hidden_command','检查素材 '+i)
+            else act.say('检查素材 '+i)
+          }
+          if (act.files) act.files()
+          else act.tool('echo hidden_command')
+        }
+        if (finish) {
+          clearInterval(pump)
+          take()
+          act.say(finish)
+          act.done()
+        }
+        reply({id})
+      } catch (e) {reply({id,error:e.message})}
     })
   }
   function finish() {
@@ -237,9 +285,12 @@ function claude(argv, io) {
   const act = {
     accept(m) {mine.push(m.id); io.hear(m); if (!m.text.includes('演不回执')) ev({type:'user',message:{role:'user',content:[{type:'text',text:m.text}]},parent_tool_use_id:null,uuid:m.id,isReplay:true})},
     say(text) {last = text; assistant({type:'text',text})},
-    tool(command) {
+    files() {
+      for (const name of ['Read','Edit']) assistant({type:'tool_use',id:'toolu_'+uid(),name,input:{file_path:process.cwd()+'/脚本.md'}})
+    },
+    tool(command,description=command) {
       const id = 'toolu_'+uid()
-      assistant({type:'tool_use',id,name:'Bash',input:{command,description:command}})
+      assistant({type:'tool_use',id,name:'Bash',input:{command,description}})
       assistant({type:'text',text:'（子任务的话，不该出现）'},{parent_tool_use_id:id})
       ev({type:'rate_limit_event',rate_limit_info:{status:'allowed',resetsAt:Math.floor(Date.now()/1000)+7200,rateLimitType:'five_hour'}})
       ev({type:'system',subtype:'task_started',task_id:uid().slice(0,8),tool_use_id:id,description:command,is_backgrounded:false,task_type:'local_bash'})
@@ -334,6 +385,10 @@ function codex(argv, io) {
       item({type:'commandExecution',command:"/bin/zsh -lc '"+command+"'",status:'completed',exitCode:0})
       note('account/rateLimits/updated',{rateLimits:{limitId:'codex',primary:{usedPercent:12,windowDurationMins:300,resetsAt:Math.floor(Date.now()/1000)+7200}}})
     },
+    timeout(network) {
+      const message = network ? 'workspace routing discovery timed out' : 'command timed out after 30000 ms'
+      completed('failed',{message,codexErrorInfo:'other',additionalDetails:null})
+    },
     done() {completed('completed')},
     sub(on) { // 子 Agent 自己的那一段
       if (on) side = uid()
@@ -414,7 +469,7 @@ function codex(argv, io) {
         io.log({params:{...p,input:undefined}}); io.begin()
         ok({turn:{id:turnId,items:[],status:'inProgress',error:null}})
         note('turn/started',{threadId:io.session,turn:{id:turnId,items:[],status:'inProgress',error:null}})
-        return p.effort==='persistent' ? long(first) : io.turn(first,act)
+        return !io.conf.tree && p.effort==='persistent' ? long(first) : io.turn(first,act)
       case 'turn/steer':
         if (!turnId || text().includes('演没赶上')) return err(id,-32600,'no active turn to steer')
         if (p.expectedTurnId!==turnId) return err(id,-32600,'expected active turn id mismatch')

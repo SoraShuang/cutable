@@ -64,4 +64,5 @@
 <symbol id="swap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.75 8.25h16.5m-4.5-4.5 4.5 4.5-4.5 4.5M20.25 15.75H3.75m4.5-4.5-4.5 4.5 4.5 4.5"/></symbol>
 <symbol id="into" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h15m-5.25-5.25L19.5 12l-5.25 5.25"/></symbol>
 <symbol id="bolt" viewBox="0 0 24 24" stroke-linejoin="round"><path d="M13.8 2.7L5.1 13.65h5.85l-.9 7.65 8.85-11.1h-6z"/></symbol>
+<symbol id="terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m4 5 7 7-7 7m9 0h7"/></symbol>
 </svg>

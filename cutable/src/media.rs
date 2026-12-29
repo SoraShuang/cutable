@@ -348,16 +348,31 @@ struct Thumb<'a> {
     missing_is_503: bool,
 }
 
+// 小图是 JPEG，存不了透明。先铺白底，不然透明的地方会露出图里藏着的颜色。
+const ON_WHITE: &str =
+    ",format=rgba,split[a][b];[a]drawbox=color=white:t=fill:replace=1[w];[w][b]overlay=format=auto";
+
 fn shrink(d: &Desk, file: &Path, stat: &fs::Metadata, big: bool) -> Res<PathBuf> {
     let key = file_key(file, stat);
+    let clear = matches!(extension(file).as_str(), "png" | "webp" | "gif");
+    let scale = format!(
+        "scale={}:-2{}",
+        if big { 1600 } else { 640 },
+        if clear { ON_WHITE } else { "" }
+    );
     shrink_with(
         d,
         file,
         &Thumb {
             key: &key,
-            suffix: if big { "big.jpg" } else { "jpg" },
+            suffix: match (big, clear) {
+                (true, true) => "big.white.jpg",
+                (true, false) => "big.jpg",
+                (false, true) => "white.jpg",
+                (false, false) => "jpg",
+            },
             formats: MEDIA_FORMATS,
-            scale: if big { "scale=1600:-2" } else { "scale=640:-2" },
+            scale: &scale,
             video: media_type(&extension(file)).is_some_and(|mime| mime.starts_with("video/")),
             missing_is_503: false,
         },

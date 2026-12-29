@@ -110,11 +110,11 @@ bool confirm_stop(bool installing) {
     return [alert runModal] == NSAlertSecondButtonReturn;
 }
 
-// 有章节正在剪时退出才问。默认接着剪。
-bool confirm_cutting(void) {
+// 有对话还在忙，退出前先问。
+bool confirm_cutting(bool editing) {
     NSAlert *alert = [[NSAlert alloc] init];
-    alert.messageText = @"正在剪，退出会停下";
-    [alert addButtonWithTitle:@"接着剪"];
+    alert.messageText = editing ? @"正在剪，退出会停下" : @"正在忙，退出会停下";
+    [alert addButtonWithTitle:editing ? @"接着剪" : @"继续任务"];
     [alert addButtonWithTitle:@"停下并退出"];
     return [alert runModal] == NSAlertSecondButtonReturn;
 }

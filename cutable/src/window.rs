@@ -10,7 +10,7 @@ extern "C" {
     fn configure_webview(view: *mut libc::c_void);
     fn show_initial_window(view: *mut libc::c_void, loaded: bool) -> bool;
     fn confirm_stop(installing: bool) -> bool;
-    fn confirm_cutting() -> bool;
+    fn confirm_cutting(editing: bool) -> bool;
     fn pick_folder() -> *mut libc::c_char;
     fn align_buttons(view: *mut libc::c_void, inset: f64, extra: f64);
     fn accept_plain_plus();
@@ -170,7 +170,7 @@ fn shutdown(app: &Arc<App>) {
         WAIT.store(false, Ordering::Release);
         return;
     }
-    if chat::cutting() && !unsafe { confirm_cutting() } {
+    if chat::cutting() && !unsafe { confirm_cutting(chat::editing()) } {
         WAIT.store(false, Ordering::Release);
         return;
     }

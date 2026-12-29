@@ -106,7 +106,7 @@ impl App {
         if !cfg!(test) {
             let desk = self.desk.read();
             let desk = desk.unwrap_or_else(std::sync::PoisonError::into_inner);
-            chat::begin(desk.as_deref())
+            chat::begin(desk.as_deref(), self.port, self.setup.clone())
         }
         Ok(true)
     }

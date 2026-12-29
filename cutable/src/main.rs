@@ -124,6 +124,28 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
     }
     let path = parts.uri.path().to_owned();
     let method = parts.method.as_str().to_owned();
+    // MCP 只给本机 CLI。浏览器即使从自己的页面发来，也不能用这一轮的口令。
+    if path == "/agent/mcp" {
+        if headers.contains_key("origin")
+            || headers.contains_key("sec-fetch-site")
+            || headers.contains_key("sec-fetch-dest")
+            || headers.get_all("host").iter().count() != 1
+            || headers.get_all("authorization").iter().count() != 1
+        {
+            return Err(bad(403, "只供本机 Agent 使用"));
+        }
+        let permit = chat::permit(hdr("authorization"))?;
+        if method != "POST" {
+            return Err(bad(405, "只收 POST"));
+        }
+        let body = parse_body(body, 500_000).await?;
+        return tokio::task::spawn_blocking(move || chat::mcp(permit, body))
+            .await
+            .map_err(|_| bad(500, "工具调用失败"))?;
+    }
+    if path.starts_with("/api/") && hdr("authorization").starts_with("Bearer ") {
+        return Err(bad(403, "这里只供工作台使用"));
+    }
     // 无窗口时不开放安装，非测试应用不开放驱动。先于读取请求体判断。
     let setup = path == "/api/app/setup";
     if setup && (app.window.get().is_none() || !matches!(method.as_str(), "GET" | "POST")) {

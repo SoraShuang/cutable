@@ -10,6 +10,7 @@ import {setTimeout as wait} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 import {crc32, deflateSync} from 'node:zlib'
 import {fakeAgents} from './fake-agents.mjs'
+import {tree,reports} from './tree.mjs'
 
 const exe = process.env.CUTABLE_EXE || fileURLToPath(new URL('../target/release/cutable',import.meta.url))
 const KEY = 'test-key-'+uid(), OPUS = {agent:'claude',model:'opus'}, GPT = {agent:'codex',model:'gpt-6.3-astra',effort:'low'}
@@ -45,6 +46,15 @@ async function desk(name, {pace=.12, only, env={}, shell='export PATH=/fake/bin:
     for (const s of [t.child.stdout,t.child.stderr]) s.on('data',d=>t.noise+=d)
     await until(()=>fetch(origin+'/api/app').then(r=>r.ok,()=>false),'启动 '+t.noise)
     return t
+  }
+  t.crash = async () => {
+    const child = t.child
+    if (!child?.pid || child.exitCode!==null || child.signalCode!==null) return
+    const cmd = execFileSync('/bin/ps',['-ww','-p',String(child.pid),'-o','command='],{encoding:'utf8'}).trim()
+    assert.ok(cmd===exe+' --headless' || cmd===fs.realpathSync(exe)+' --headless','进程不对，不能停 '+child.pid)
+    const exited = once(child,'exit')
+    child.kill('SIGKILL')
+    await exited
   }
   t.raw = (url,{body,key=KEY,headers={}}={}) => fetch(origin+url,{method:body ? 'POST' : 'GET',headers:{origin,'content-type':'application/json',...(key && {'x-cutable-key':key}),...headers},body:body && JSON.stringify(body)})
   t.api = async (url,body,status=200) => {const r=await t.raw(url,{body}), j=await r.json(); assert.equal(r.status,status,url+' '+JSON.stringify(j)); if (status!==200) assert.match(j.error,/[\u4e00-\u9fff]/); return j}
@@ -142,7 +152,7 @@ async function stopping(who, unit) {
     }
     for (const p of [other.pid,...aside]) assert.ok(alive(p),'误停了旁边的 '+p)
     const under = aside.flatMap(p=>spawnSync('/usr/bin/pgrep',['-P',p],{encoding:'utf8'}).stdout.split('\n').filter(Boolean).map(Number))
-    other.kill('SIGKILL'); for (const p of [...aside,...under]) try {process.kill(p,'SIGKILL')} catch {}
+    for (const p of [other.pid,...aside,...under]) if (mine(p)) try {process.kill(p,'SIGKILL')} catch {}
   }
 
 // 说完话以后，后台还留着命令。安静时间调到 1.2 秒。
@@ -194,6 +204,8 @@ async function hanging(who) {
 }
 
 const groups = {
+  tree: () => tree({desk,until,alive,KEY,OPUS,GPT}),
+  回报: () => reports({desk,until,OPUS,GPT}),
   async 口令和环境() {
     const t = await (await desk('key')).up()
     for (const key of ['', 'wrong', KEY+'x']) for (const [url,body] of [['/api/chat/link'],['/api/chat?id=many&unit=1-开场'],['/api/chat/link',{action:'login',agent:'claude'}],['/api/chat/send',{id:'many'}],['/api/chat/stop',{id:'many',unit:'1-开场'}],['/api/chat/其他']])
@@ -222,7 +234,11 @@ const groups = {
       const run = t.fake.starts(who.agent).at(-1)
       assert.equal(run.cwd,t.root)
       assert.ok(!JSON.stringify(run.argv).includes('第二行') && !JSON.stringify(run.argv).includes('abc'))
-      assert.equal(run.env.https_proxy,'http://127.0.0.1:9'); assert.equal(run.env.no_proxy,'localhost')
+      assert.equal(run.env.https_proxy,'http://127.0.0.1:9')
+      for (const proxy of ['NO_PROXY','no_proxy']) {
+        const list = run.env[proxy]?.split(',')
+        assert.ok(list?.includes('localhost') && list.includes('127.0.0.1'),proxy)
+      }
       const path = run.env.PATH.split(':')
       for (const p of ['/fake/bin',t.home+'/.local/bin','/opt/homebrew/bin','/usr/bin']) assert.ok(path.includes(p),p)
       assert.equal(run.env.USER,'someone')
@@ -270,7 +286,10 @@ const groups = {
       const saved = JSON.parse(fs.readFileSync(t.home+'/chats.json','utf8')), room = saved.chats.find(r=>r.agent===who.agent)
       const dir = fs.statSync(t.path(unit))
       assert.deepEqual([saved.version,room.kind,room.parent,room.video,room.chapter],[1,'chapter',null,fs.statSync(t.root+'/分章').ino,dir.ino]); assert.match(room.id,/^[0-9a-f-]{36}$/)
-      assert.ok(room.msgs.some(m=>m.hide && m.text?.startsWith('正在渲染')))
+      if (who===GPT) {
+        assert.ok(room.steps.some(m=>m.kind==='step' && m.text?.startsWith('正在渲染')))
+        assert.ok(!room.msgs.some(m=>m.text?.startsWith('正在渲染')))
+      } else assert.ok(room.msgs.some(m=>m.hide && m.text?.startsWith('正在渲染')))
       assert.ok(!JSON.stringify(saved).includes('子任务的话'))
       assert.ok(!JSON.stringify(saved).includes(text),'收下以后还留着整段说明')
       // 只说话、没存新版本：没有版本气泡
@@ -317,10 +336,15 @@ const groups = {
   async 后台() {
     const t = await (await desk('back',{pace:.4})).up()
     await t.ready()
+    // 只看这一章真正说的话，别把同文的步骤或别章的话也算进来。
+    const replied = unit=>{
+      const book = JSON.parse(fs.readFileSync(t.home+'/chats.json','utf8'))
+      const c = book.chats.find(c=>c.chapter===fs.statSync(t.path(unit)).ino)
+      return c && [...c.msgs,...(c.steps || [])].some(m=>(m.kind==='agent' || m.speech) && m.text.includes('在后台渲染'))
+    }
     for (const [who,unit] of [[OPUS,'1-开场'],[GPT,'2-展示']]) {
       await t.say('演后台 '+t.path(unit),{unit,who})
-      const saved = () => JSON.stringify(JSON.parse(fs.readFileSync(t.home+'/chats.json','utf8')))
-      await until(()=>saved().includes('在后台渲染') && (who===OPUS || saved().split('在后台渲染').length===3),'先回的那句')
+      await until(()=>replied(unit),'先回的那句')
       await wait(600) // 已经说完，渲染还在后台
       const mid = await t.look(unit)
       assert.equal(mid.state,'running'); assert.deepEqual(kinds(mid),['me','agent'])
@@ -334,7 +358,7 @@ const groups = {
     }
     // 后台还有活时插话：照样收下，还是同一个进程
     await t.say('演后台 演没新版',{unit:'3-结尾'})
-    await until(()=>fs.readFileSync(t.home+'/chats.json','utf8').split('在后台渲染').length>=4,'先回的那句')
+    await until(()=>replied('3-结尾'),'先回的那句')
     const pid = t.fake.starts('claude').at(-1).pid, key = await t.say('演没新版',{unit:'3-结尾'})
     const c = await t.done('3-结尾')
     assert.equal(c.messages.find(m=>m.key===key).status,'sent')
@@ -383,7 +407,7 @@ const groups = {
     // 睡着的时候 CuTable 被强杀：重开后停干净，说过的版本不再说一次
     await sleep('3-结尾')
     const last = t.fake.starts('codex').at(-1).pid
-    t.child.kill('SIGKILL'); await once(t.child,'exit')
+    await t.crash()
     await t.up()
     await until(()=>fs.readFileSync(t.home+'/Library/Application Support/cutable/chat-procs.json','utf8').trim()==='{}','清理')
     c = await t.look('3-结尾')
@@ -484,11 +508,14 @@ const groups = {
     for (const [who,unit,text] of [[OPUS,'1-开场','演停不下 '],[GPT,'2-展示','演子进程 '],[OPUS,'3-结尾','演扣住 ']]) await t.say(text+t.path(unit),{unit,who})
     for (const unit of ['1-开场','2-展示','3-结尾']) await t.when('running',unit)
     const late = await t.say('没来得及收',{unit:'3-结尾'})
-    const runs = t.fake.starts()
-    assert.equal(runs.length,3)
+    // 并发启动时 CLI 回执可能乱序，按各章第一句核对进程。
+    const starts=t.fake.starts(), heard=t.fake.heard()
+    assert.equal(starts.length,3)
+    const runs=['演停不下','演子进程','演扣住'].map(text=>starts.find(r=>heard.some(m=>m.pid===r.pid && m.heard.startsWith(text))))
+    assert.ok(runs.every(Boolean))
     const kids = await until(()=>{const k=runs.map(r=>t.fake.log().filter(e=>e.kids && e.pid===r.pid).at(-1)?.kids); return k[0]?.length===3 && k[1]?.length===3 && k.flat().filter(Boolean)},'子进程')
     await wait(1500)
-    t.child.kill('SIGKILL'); await once(t.child,'exit')
+    await t.crash()
     await wait(300)
     const left = [...runs.map(r=>r.pid),...kids].filter(alive)
     assert.ok(left.includes(runs[0].pid) && left.includes(runs[2].pid),'强行退出后，手上有活的 claude 应该还在')
@@ -527,6 +554,10 @@ const groups = {
       const q = await fail('演额度','quota')
       assert.ok(q.c.error.resetAt>Date.now()+3600e3 && q.me.status==='sent')
       await fail('演崩溃','crash')
+      if (who===GPT) {
+        assert.equal((await fail('演联网超时','network')).c.error.text,'连不上网络')
+        await fail('演命令超时','other')
+      }
       const n = await fail('演断网','network')
       if (who===OPUS) { // 没连上就没收下：同一个编号重发
         assert.equal(n.me.status,'failed')
@@ -558,7 +589,7 @@ const groups = {
 
   async 快速() {
     const t = await desk('fast')
-    const again = async tier => {if (t.child) {t.child.kill('SIGKILL'); await once(t.child,'exit')} t.fake.set({tier}); await t.up(); return t.ready()}
+    const again = async tier => {if (t.child) {await t.crash()} t.fake.set({tier}); await t.up(); return t.ready()}
     const last = async () => (await t.api('/api/chat/link')).last.fast
     // 真的递给 Codex 的是哪一档。没提就是 undefined
     const cut = async (more={},unit='2-展示',text='演没新版') => {
@@ -625,7 +656,7 @@ const groups = {
     await t.say('演没新版',{key,who:haiku}); await t.done()
     assert.deepEqual(await mine(),[...all,['演没新版','claude','haiku']])
     // 以前存下的没有这两样：不给，也不猜
-    t.child.kill('SIGKILL'); await once(t.child,'exit')
+    await t.crash()
     const file = t.home+'/chats.json', saved = JSON.parse(fs.readFileSync(file,'utf8'))
     const first = saved.chats[0].msgs.find(m=>m.kind==='me')
     delete first.agent; delete first.model
@@ -761,6 +792,23 @@ const groups = {
     for (const s of [a.id,'chat-images']) assert.ok(!t.noise.includes(s))
   },
 
+  async 丢会话又断网() {
+    const t = await (await desk('recap',{env:{DESK_CHAT_OFFLINE:'1200'}})).up()
+    await t.ready()
+    const ref = await t.paste(png(16,18))
+    await t.say('第一条 演没新版',{show:{text:'原来的要求',images:[ref.id]}})
+    await t.done()
+    for (const f of fs.readdirSync(t.fake.dir+'/sessions')) fs.unlinkSync(t.fake.dir+'/sessions/'+f)
+    const key = await t.say('第一次重开 演断网',{show:{text:'继续改'}})
+    assert.equal((await t.done()).state,'failed')
+    await t.crash(); await t.up(); await t.ready()
+    await t.say('重新递 演没新版',{key,show:{text:'继续改'}})
+    assert.equal((await t.done()).state,'idle')
+    const last = t.fake.heard().at(-1).heard
+    assert.ok(last.includes('原来的要求') && last.includes(ref.path) && last.includes('重新递'),last)
+    await t.say('再说一句 演没新版'); await t.done()
+    assert.ok(!t.fake.heard().at(-1).heard.includes(ref.path))
+  },
   async 清旧图() {
     const t = await (await desk('tidy')).up()
     await t.ready()
@@ -799,7 +847,7 @@ const groups = {
     const moved = copy(one,30)
     await reopen(()=>{fs.renameSync(libs,t.home+'/搬走'); fs.symlinkSync(t.home+'/搬走',libs)})
     assert.ok(fs.existsSync(moved))
-    // 话太多，旧的从记录里挤掉了：发过的图还在
+    // 换 Agent 时能看完整记录，超过 3000 条后最早的图和话仍在
     await reopen(()=>{
       const f = t.home+'/chats.json', v = JSON.parse(fs.readFileSync(f,'utf8')), list = v.chats[0].msgs, at = list.at(-1).at
       for (let i=1; list.length<3000; i++) list.push({key:'k'+i,kind:'agent',at:at+i,text:'嗯',agent:'claude',hide:true})
@@ -807,7 +855,8 @@ const groups = {
     })
     await t.say('再看 演没新版'); await t.done()
     const msgs = () => JSON.parse(fs.readFileSync(t.home+'/chats.json','utf8')).chats[0]
-    assert.ok(msgs().msgs.length===3000 && !JSON.stringify(msgs().msgs).includes(used.id)); assert.deepEqual(msgs().pics,[used.id])
+    assert.ok(msgs().msgs.length>3000 && JSON.stringify(msgs().msgs).includes(used.id))
+    assert.ok(fs.readFileSync((await t.look()).log,'utf8').includes('  贴的图「'+used.path+'」'))
     const extra = await t.paste(png(12,12))
     await reopen(()=>{age(used.path,30); age(extra.path,30)})
     await until(()=>!fs.existsSync(extra.path),'清掉')
@@ -821,7 +870,7 @@ const groups = {
     let l = await t.ready()
     assert.deepEqual(l.agents.map(a=>a.st),['ready','login']); assert.equal(l.agents[1].models,undefined)
     await t.say('演没新版'); await t.done()
-    t.child.kill('SIGKILL'); await once(t.child,'exit')
+    await t.crash()
     // 第二次打开：登录 shell 卡住，也马上给出上次的结果，页面照常
     fs.writeFileSync(t.home+'/shell','#!/bin/sh\ntrap "" TERM\nsleep 71\nsleep 72\n',{mode:0o755})
     t.fake.signIn('codex'); t.fake.signOut('claude')
@@ -851,7 +900,7 @@ await Promise.all(Object.entries(groups).filter(([n])=>!want.length || want.incl
 }))
 // 只收拾这里自己起的那些
 for (const t of all) {
-  t.child?.kill('SIGKILL')
+  await t.crash()
   for (const p of t.fake.log().flatMap(e=>[e.turn && e.pid,...(e.kids||[])]).filter(Boolean)) if (alive(p) && mine(p)) {if (!failed) console.log('留下了进程 '+p); try {process.kill(p,'SIGKILL')} catch {}}
   if (!failed) fs.rmSync(t.home,{recursive:true,force:true,maxRetries:5,retryDelay:200})
 }

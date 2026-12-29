@@ -1,5 +1,5 @@
 // 停进程。只认自己启动的那一个和它的子孙，每个都用 pid 加启动时间核对，绝不按名字找。
-// 小双电脑上同时开着别的 claude、codex，认错一个就会断掉 TA 的活。
+// 用户电脑上同时开着别的 claude、codex，认错一个就会断掉 TA 的活。
 use crate::*;
 use std::thread;
 
@@ -91,7 +91,7 @@ fn in_app(pid: i32) -> bool {
 enum Sign {
     None,
     Ours,
-    Opened, // 用 open 打开的程序，也带着记号，但已经是小双在用的了
+    Opened, // 用 open 打开的程序，也带着记号，但已经是用户在用的了
 }
 // 只读环境变量那一段，跳过参数，免得把别人命令行里的同一串字当成记号。
 fn sign(pid: i32, mark: &str, buf: &mut [u8]) -> Sign {
@@ -242,7 +242,7 @@ impl Family {
         }
         self.known != before
     }
-    // 往上找，是不是从 open 打开的程序里起的，比如小双在那个终端里自己开的 claude。说不准的也不碰。
+    // 往上找，是不是从 open 打开的程序里起的，比如用户在那个终端里自己开的 claude。说不准的也不碰。
     fn apart(
         &self,
         mut pid: i32,
@@ -432,7 +432,7 @@ mod tests {
     }
     #[test]
     fn spares_opened_apps() {
-        // Agent 用 open 打开的程序，和小双在那里面再开的，都不能停。替身没有窗口。
+        // Agent 用 open 打开的程序，和用户在那里面再开的，都不能停。替身没有窗口。
         let mark = Uuid::new_v4().to_string();
         let dir = env::temp_dir().join(format!("cutable-nap-{mark}"));
         let app = dir.join("nap.app/Contents");

@@ -43,6 +43,7 @@ pub enum End {
     Stopped,
 }
 pub struct Start {
+    pub token: String,
     pub kind: &'static str,
     pub bin: PathBuf,
     pub cwd: PathBuf,
@@ -54,13 +55,15 @@ pub struct Start {
 }
 pub trait Host {
     fn family(&self, f: &Family) -> bool; // 名单变了，落盘。返回存上没有
+    fn revoke(&self); // 收尾前作废工具口令
     fn clear(&self); // 全停干净了，记录可以删了
     fn may(&self, key: &str) -> bool; // 还能不能再递。同一句自动递的次数有上限
     fn accepted(&self, key: &str, session: &str);
     fn doubt(&self, key: &str); // 说不准它收没收到，标成没发出去
+    fn step(&self, icon: &str, text: &str);
     fn say(&self, text: &str, aloud: bool); // aloud：专门跟人说的，不是自言自语
     fn saved(&self); // 该看看有没有存出新版本了
-    fn turn(&self); // 说完了一段，手上没有别的活
+    fn turn(&self, idle: bool); // 说完了一段，后台可能还有活
     fn close(&self) -> bool; // 想收尾。还有没递进去的话就返回 false
     fn fresh(&self) -> bool; // 最后一句被收下以后，有没有存出新版本
 }
@@ -137,8 +140,8 @@ impl Io<'_> {
     }
     fn rested(&mut self) {
         self.rest = Some(Instant::now());
-        if self.tasks == 0 && !self.stopping && self.fail.is_none() {
-            self.host.turn()
+        if !self.stopping && self.fail.is_none() {
+            self.host.turn(self.tasks == 0)
         }
     }
 }
@@ -148,6 +151,28 @@ trait Talk {
     fn pump(&mut self, io: &mut Io); // 把还没递的话递进去
     fn line(&mut self, io: &mut Io, v: &V);
     fn interrupt(&mut self, io: &mut Io);
+}
+
+// 只检查 CLI 自己的错误。命令跑得太久或工具超时，不能算成掉线。
+fn network_timeout(message: &str) -> bool {
+    let text = message.to_ascii_lowercase();
+    (text.contains("timed out") || text.contains("timeout"))
+        && !["command", "shell", "tool execution", "subprocess"]
+            .iter()
+            .any(|s| text.contains(s))
+        && [
+            "workspace routing discovery",
+            "request",
+            "connect",
+            "network",
+            "http",
+            "websocket",
+            "dns",
+            "api error",
+            "tls handshake",
+        ]
+        .iter()
+        .any(|s| text.contains(s))
 }
 
 // ---------- Claude Code ----------
@@ -174,6 +199,7 @@ impl Claude {
             _ if has(&["hit your", "reached your"]) => Fail::Quota(self.reset),
             _ if has(&["Unable to connect", "Connection error"]) => Fail::Network,
             _ if has(&["Prompt is too long"]) => Fail::Long,
+            _ if network_timeout(text) => Fail::Network,
             _ => Fail::Other,
         }
     }
@@ -191,6 +217,8 @@ impl Talk for Claude {
             "--dangerously-skip-permissions",
             "--disallowedTools",
             "AskUserQuestion",
+            "Agent",
+            "Task", // Claude 旧名，部分版本在工具清单中仍用这个名字
             "--model",
             &self.model,
         ]
@@ -260,6 +288,8 @@ impl Talk for Claude {
                 for c in v["message"]["content"].as_array().into_iter().flatten() {
                     if c["type"] == "text" {
                         io.host.say(strv(c, "text"), false)
+                    } else if c["type"] == "tool_use" {
+                        super::steps::claude(io.host, c)
                     }
                 }
             }
@@ -331,6 +361,12 @@ impl Codex {
             ("serverOverloaded" | "internalServerError", _) | (_, Some(Some(500..))) => Fail::Busy,
             ("modelNotFound", _) => Fail::Model,
             ("contextWindowExceeded" | "sessionBudgetExceeded", _) => Fail::Long,
+            ("other" | "", _)
+                if network_timeout(strv(e, "message"))
+                    || network_timeout(strv(e, "additionalDetails")) =>
+            {
+                Fail::Network
+            }
             _ => Fail::Other,
         }
     }
@@ -360,7 +396,13 @@ fn input(p: &Pending) -> V {
 }
 impl Talk for Codex {
     fn args(&self) -> Vec<String> {
-        vec!["app-server".into()]
+        // 内置帮手不在 CuTable 的进程和对话名单中。只关本次进程，帮手自己也不能再派活。
+        // Ultra 就是最高思考加自动分派，关了就不是 Ultra，所以留着。
+        let mut a = vec!["app-server"];
+        if self.effort != "ultra" {
+            a.extend(["-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"]);
+        }
+        a.into_iter().map(String::from).collect()
     }
     fn hello(&mut self, io: &mut Io) {
         let who = json!({"clientInfo":{"name":"cutable","title":"CuTable","version":"1"}});
@@ -423,7 +465,11 @@ impl Talk for Codex {
             match method {
                 "thread/start" | "thread/resume" if failed => {
                     let lost = method == "thread/resume" && v["error"]["code"] == -32600;
-                    io.fail = Some(if lost { Fail::Lost } else { Fail::Other })
+                    io.fail = Some(if lost {
+                        Fail::Lost
+                    } else {
+                        self.judge(&v["error"])
+                    })
                 }
                 "thread/start" | "thread/resume" => {
                     io.session = strv(&v["result"]["thread"], "id").into();
@@ -433,7 +479,7 @@ impl Talk for Codex {
                 "turn/start" => {
                     self.starting = false;
                     if failed {
-                        io.fail = Some(Fail::Other)
+                        io.fail = Some(self.judge(&v["error"]))
                     } else if self.turn.is_none() && io.rest.is_none() {
                         self.turn = v["result"]["turn"]["id"].as_str().map(String::from)
                     }
@@ -580,8 +626,10 @@ pub fn run(s: Start, rx: &Receiver<Msg>, tx: &Sender<Msg>, host: &dyn Host) -> R
             reset: None,
         })
     };
-    let mut child = cli::command(&s.bin, &mark)
-        .args(talk.args())
+    let mut command = cli::command(&s.bin, &mark);
+    command.args(talk.args());
+    super::tools::connect(&mut command, s.kind, &s.token);
+    let mut child = command
         .current_dir(&s.cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -611,6 +659,17 @@ pub fn run(s: Start, rx: &Receiver<Msg>, tx: &Sender<Msg>, host: &dyn Host) -> R
     let me = SERIAL.fetch_add(1, Ordering::Relaxed);
     thread::spawn(move || {
         for line in io::BufReader::new(out).split(b'\n').map_while(Result::ok) {
+            let line = if !s.token.is_empty()
+                && line
+                    .windows(s.token.len())
+                    .any(|s1| s1 == s.token.as_bytes())
+            {
+                String::from_utf8_lossy(&line)
+                    .replace(&s.token, "[已隐藏]")
+                    .into_bytes()
+            } else {
+                line
+            };
             if let Ok(v) = serde_json::from_slice::<V>(&line) {
                 let _ = feed.send(Msg::Line(me, v));
             }
@@ -741,6 +800,7 @@ pub fn run(s: Start, rx: &Receiver<Msg>, tx: &Sender<Msg>, host: &dyn Host) -> R
             }
         }
     };
+    host.revoke();
     // 话已经说完：关掉 stdin 让它自己退。
     io.pipe = None;
     if end == Ok(End::Done) {
@@ -778,6 +838,65 @@ mod tests {
             error: error.into(),
         }
     }
+    fn codex() -> Codex {
+        Codex {
+            model: String::new(),
+            effort: String::new(),
+            fast: None,
+            cwd: String::new(),
+            thread: None,
+            ready: false,
+            turn: None,
+            starting: false,
+            calls: HashMap::new(),
+            next: 0,
+            lead: None,
+            open: HashSet::new(),
+            subs: HashSet::new(),
+            reset: Some(9),
+        }
+    }
+
+    #[test]
+    fn only_ultra_keeps_its_own_agents() {
+        for (effort, off) in [("", true), ("high", true), ("persistent", true), ("ultra", false)] {
+            let mut c = codex();
+            c.effort = effort.into();
+            let args = c.args().join(" ");
+            assert!(args.starts_with("app-server"));
+            assert_eq!(args.contains("features.multi_agent=false"), off, "{effort}");
+            assert_eq!(args.contains("features.multi_agent_v2=false"), off, "{effort}");
+        }
+    }
+
+    #[test]
+    fn network_and_command_timeouts_are_different() {
+        let c = codex();
+        let failure =
+            |message: &str| c.judge(&json!({"codexErrorInfo":"other", "message":message}));
+        assert_eq!(
+            failure("workspace routing discovery timed out"),
+            Fail::Network
+        );
+        assert_eq!(failure("Connection Timeout"), Fail::Network);
+        assert_eq!(
+            c.judge(&json!({"message":"Reconnecting...", "additionalDetails":"request timed out"})),
+            Fail::Network
+        );
+        assert_eq!(failure("command timed out after 30000 ms"), Fail::Other);
+        assert_eq!(
+            failure("shell command timeout: curl https://example.test"),
+            Fail::Other
+        );
+        assert_eq!(failure("timeout"), Fail::Other);
+        let a = claude("", None);
+        assert_eq!(
+            a.judge(&json!({"result":"API Error: Request timed out"})),
+            Fail::Network
+        );
+        assert_eq!(a.judge(&json!({"result":"command timeout"})), Fail::Other);
+    }
+
     // 这些都是录下来的，或者 Codex 接口里写明的。
     #[test]
     fn tells_failures_apart() {
@@ -797,22 +916,7 @@ mod tests {
         );
         assert_eq!(j("", json!({"api_error_status":529})), Fail::Busy);
         assert_eq!(j("", json!({"result":"别的"})), Fail::Other);
-        let c = Codex {
-            model: String::new(),
-            effort: String::new(),
-            fast: None,
-            cwd: String::new(),
-            thread: None,
-            ready: false,
-            turn: None,
-            starting: false,
-            calls: HashMap::new(),
-            next: 0,
-            lead: None,
-            open: HashSet::new(),
-            subs: HashSet::new(),
-            reset: Some(9),
-        };
+        let c = codex();
         let j = |i: V| c.judge(&json!({"codexErrorInfo":i}));
         assert_eq!(j(json!("usageLimitExceeded")), Fail::Quota(Some(9)));
         assert_eq!(j(json!("projectSpendLimitExceeded")), Fail::Quota(Some(9)));
