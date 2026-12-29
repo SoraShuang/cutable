@@ -672,6 +672,7 @@ pub fn start(d: &Arc<Desk>, files: Vec<PathBuf>, id: &str, unit: &str) -> Res<V>
     if files.is_empty() {
         return Err(bad(400, "没有选中文件"));
     }
+    folders::waiting(d, id)?;
     let files: Vec<_> = files
         .iter()
         .map(|p| (name(p).to_owned(), inspect(p, false)))

@@ -329,7 +329,7 @@ pub(super) fn chapter(
 ) -> String {
     let known = room["sessions"][agent].is_string();
     let past = quote(room, agent, known, log);
-    if known {
+    if known && room["sorted"][agent] != true {
         let place = if strv(ctx, "branch").is_empty() {
             "还没有工程。".into()
         } else {
@@ -356,7 +356,7 @@ pub(super) fn main(
     let known = room["sessions"][agent].is_string();
     let past = quote(room, agent, known, log);
     let place = format!("视频文件夹：{}/", dir.display());
-    let intro = if known {
+    let intro = if known && room["sorted"][agent] != true {
         place
     } else {
         let title = dir.file_name().unwrap_or_default().to_string_lossy();
@@ -367,6 +367,17 @@ pub(super) fn main(
 用 call_agent 指定名字和任务，请帮手分析或制作素材。派活后不用等，完成时 CuTable 会通知你。")
     };
     join(&[&intro, &past, words, reply])
+}
+
+// 编排文件夹。规矩和方案每句都带，见 folders/brief.rs。
+pub(super) fn folder(plan: &str, room: &V, agent: &str, words: &str, log: &str, reply: &str) -> String {
+    let past = quote(room, agent, room["sessions"][agent].is_string(), log);
+    let said = if words.is_empty() {
+        "用户刚把这个文件夹拖进来，还没说别的。照上面的规矩看完，交一份方案。".into()
+    } else {
+        format!("用户说：\n{words}")
+    };
+    join(&[plan, &past, &said, reply])
 }
 
 pub(super) fn helper(dir: &Path, room: &V, words: &str, lang: &str) -> String {

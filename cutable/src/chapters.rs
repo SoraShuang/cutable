@@ -850,6 +850,7 @@ pub fn edit(d: &Arc<Desk>, b: &V) -> Res<V> {
     {
         return Err(bad(400, "请检查章节操作"));
     }
+    folders::waiting(d, id)?;
     let _edit = d.chapters.try_write().map_err(|_| busy())?;
     if imports::busy(d) {
         return Err(busy());

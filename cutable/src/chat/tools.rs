@@ -101,6 +101,58 @@ pub fn permit(auth: &str) -> Res<Permit> {
 
 const INSTRUCTIONS: &str = "用户让你叫别的 Agent 或模型帮忙，只用 call_agent，不用自带的子 Agent。用户要能看见它、直接跟它说话。";
 
+// ---------- 编排文件夹 ----------
+// 这一轮只有这两样，都改不了硬盘上的东西。
+const SORTING: &str = "用 look_files 看，用 arrange_files 交方案。路径和复制都由 CuTable 管。";
+
+fn sort_schema() -> V {
+    let text = |s: &str| json!({"type":"string","description":s});
+    let object = |p: V, must: &[&str]| json!({"type":"object","properties":p,"required":must});
+    let files = text("编号，比如 \"1-12,15\"");
+    let kind = json!({"type":"string","enum":["原片","素材","BGM","封面","稿子","工程"]});
+    let chapter = text("章名。没分章、整支共用的不写");
+    let list = |s: &str, item: V| json!({"type":"array","description":s,"items":item});
+    let place = object(json!({"as":kind,"chapter":chapter}), &["as"]);
+    json!({"tools":[
+        {"name":"look_files", "description":"看文件夹里有什么。写 sheet 看第几张拼图，一张最多 20 格，每格写着编号；写 file 放大看一个。",
+            "annotations":{"readOnlyHint":true}, "inputSchema":object(json!({"sheet":{"type":"integer"},"file":text("一个编号")}), &[])},
+        {"name":"arrange_files", "description":"交方案，用户马上看得到。头一次每个编号都要说到，以后只写要改的。有一处不对，整张都不收。",
+            "inputSchema":object(json!({
+                "chapters":list("章名，照先后写，不带编号。不分章就不写。以后再写就是换次序、加章、去掉没写的章", text("章名")),
+                "put":list("放哪", object(json!({"files":files,"as":kind,"chapter":chapter}), &["files","as"])),
+                "skip":list("不带", object(json!({"files":files,"why":text("为什么，不超过 10 个字")}), &["files","why"])),
+                "ask":list("拿不准的，最多 30 个", object(json!({"files":files,"options":list("一到三个能放的地方，「不带」会自动加上", place)}), &["files","options"])),
+                "private":text("有密钥、账号、私人聊天的编号，照样要写放哪"),
+                "rename":list("给章改名", object(json!({"from":chapter,"to":chapter}), &["from","to"])),
+                "merge":list("把一章合进另一章", object(json!({"from":chapter,"into":chapter}), &["from","into"]))
+            }), &[])}
+    ]})
+}
+fn sort(p: &Permit, x: &Arc<folders::Draft>, name: &str, args: &V) -> Res<Vec<V>> {
+    match name {
+        "look_files" => {
+            let seen = x.view(args)?;
+            for step in [steps::saw(&seen.saw, false), steps::saw(&seen.heard, true)].into_iter().flatten() {
+                steps::record(&p.key, &p.round, step)
+            }
+            let images = seen.images.iter();
+            let images = images.map(|i| json!({"type":"image","data":pics::base64(i),"mimeType":"image/jpeg"}));
+            Ok([json!({"type":"text","text":seen.text})].into_iter().chain(images).collect())
+        }
+        "arrange_files" => {
+            // 用户再说一句，才重新数交了几次。
+            let said = {
+                let mut st = lock();
+                p.check(&st)?;
+                let mut all = room(&mut st, &p.key)?["msgs"].as_array().into_iter().flatten();
+                all.rfind(|m| m["kind"] == "me").map_or(String::new(), |m| strv(m, "key").into())
+            };
+            Ok(vec![json!({"type":"text","text":x.submit(args, &said)?})])
+        }
+        _ => Err(bad(400, "这条对话不能用这个工具")),
+    }
+}
+
 fn schema(main: bool) -> V {
     let dir = if main { "视频文件夹下" } else { "这一章" };
     let description = format!("{INSTRUCTIONS}帮手只往{dir}的 素材/ 放新文件，不要让它写进剪辑工程。要用的话，你自己从素材里拿。默认叫另一家。马上返回，做完会发消息给你，不要等。");
@@ -128,12 +180,14 @@ pub fn mcp(p: Permit, b: V) -> Res<Response> {
     }
     let mut response = json!({"jsonrpc":"2.0","id":b["id"]});
     let main = p.round.place.kind() == "main";
+    let folder = p.round.folder.as_ref();
     let params = &b["params"];
     let result = match strv(&b, "method") {
         "initialize" => {
-            json!({"protocolVersion":params["protocolVersion"],"capabilities":{"tools":{}},"instructions":INSTRUCTIONS,"serverInfo":{"name":"cutable","version":"1"}})
+            json!({"protocolVersion":params["protocolVersion"],"capabilities":{"tools":{}},"instructions":if folder.is_some(){SORTING}else{INSTRUCTIONS},"serverInfo":{"name":"cutable","version":"1"}})
         }
         "ping" => json!({}),
+        "tools/list" if folder.is_some() => sort_schema(),
         "tools/list" => schema(main),
         "tools/call" => {
             let args = &params["arguments"];
@@ -141,12 +195,14 @@ pub fn mcp(p: Permit, b: V) -> Res<Response> {
             let secret = args.to_string().contains(&p.token);
             let result = if secret {
                 Err(denied())
+            } else if let Some(x) = folder {
+                sort(&p, x, strv(params, "name"), args)
             } else {
-                call(&p, strv(params, "name"), args)
+                call(&p, strv(params, "name"), args).map(|s| vec![json!({"type":"text","text":s})])
             };
             let failed = result.is_err();
-            let text = result.unwrap_or_else(|e| e.msg);
-            json!({"content":[{"type":"text","text":text}],"isError":failed})
+            let content = result.unwrap_or_else(|e| vec![json!({"type":"text","text":e.msg})]);
+            json!({"content":content,"isError":failed})
         }
         _ => {
             response["error"] = json!({"code":-32601,"message":"没有这个方法"});
@@ -337,7 +393,7 @@ pub(super) fn choose(
         }
         return Ok(json!({"agent":prev["agent"],"model":prev["model"],"effort":prev["effort"]}));
     }
-    if matches!(source, Source::Wake(..)) || p.kind() == "helper" && !prev.is_null() {
+    if matches!(source, Source::Wake(..) | Source::Placed(_)) || p.kind() == "helper" && !prev.is_null() {
         if p.kind() == "helper"
             && (b["agent"].is_string() && b["agent"] != prev["agent"]
                 || b["model"].is_string() && b["model"] != prev["model"])

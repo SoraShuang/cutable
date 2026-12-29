@@ -5,6 +5,8 @@ pub(super) enum Source<'a> {
     Page,
     Tool(&'a tools::Permit),
     Wake(&'a Key, Uuid),
+    Folder,          // 刚拖进来的文件夹，CuTable 替用户说的
+    Placed(&'a str), // 文件都放好了
 }
 
 impl Place {
@@ -114,7 +116,7 @@ pub(super) fn locate(d: &Arc<Desk>, id: &str, unit: &str, selector: &str) -> Res
         video,
     };
     if selector == "main" {
-        if !chapters::divided(d, folder)? {
+        if !folders::led(d, id) && !chapters::divided(d, folder)? {
             return Err(missing());
         }
     } else {

@@ -1,5 +1,12 @@
 // 打开、拖进一个文件夹：认出是什么，列清单，原样复制一份进素材库。原来的文件夹只读。
 // 每个文件先写成带编号的临时名，落盘、记账，再换成原名。断在哪一步都能接上，也不会盖掉东西。
+mod brief;
+mod drafts;
+mod scan;
+mod table;
+mod tools;
+pub use drafts::{act as sort, find, get as sorting, hush, led, pic, waiting, Draft};
+
 use crate::*;
 use imports::{check, copy_metadata, cstr, Dir};
 use std::{
@@ -21,6 +28,7 @@ const CHANGING: &str = "还在变，没带";
 const MANY: usize = 20_000; // 工程里的不算，一个工程自带几万个小文件很平常
 const ALL: usize = 300_000;
 const DEEP: usize = 12;
+const DATALESS: u32 = 0x4000_0000; // 还没从 iCloud 下载
 const FRESH: Duration = Duration::from_secs(5); // 刚改过的先等等，可能还在录、还在拷
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -148,21 +156,22 @@ pub fn look(d: &Arc<Desk>, path: &Path) -> Res<V> {
     if fs::read_dir(&src).is_err() {
         return Err(bad(403, "没有权限读这个文件夹"));
     }
+    // 正在复制、正在编排的那一份又拖了一遍，就打开它。
+    let again = jobs(d)
+        .into_iter()
+        .find(|j| !j.is_done() && j.plan.root == src);
+    let again = again.map(|j| j.id.clone());
+    if let Some(id) = again.or(drafts::from(d, &src).map(|x| x.id.clone())) {
+        return Ok(json!({"kind":"open","id":id}));
+    }
     match shape(&src) {
         Shape::Library => return Ok(json!({"kind":"library","name":name})),
-        Shape::Unknown => return Ok(json!({"kind":"unknown","name":name})),
+        Shape::Unknown => return drafts::look(d, src.clone(), &name),
         Shape::Video => (),
     }
     // 单拖一个工程进来，它要用的原片在外面那一层。
     if archive::project_name(&name) {
         return Err(bad(400, "请拖它外面那一层文件夹"));
-    }
-    // 正在复制的那一份又拖了一遍，就打开它。
-    let again = jobs(d)
-        .into_iter()
-        .find(|j| !j.is_done() && j.plan.root == src);
-    if let Some(j) = again {
-        return Ok(json!({"kind":"open","id":j.id}));
     }
     let plan = thread::spawn(move || {
         stay_local();
@@ -237,6 +246,12 @@ struct Item {
     size: u64,
     unit: usize,
     to: String, // 快捷方式里写的地址，照抄
+    from: Option<String>, // 原来在哪。没写就是同一个位置
+}
+impl Item {
+    fn source(&self) -> &str {
+        self.from.as_deref().unwrap_or(&self.path)
+    }
 }
 struct Plan {
     root: PathBuf,
@@ -246,6 +261,7 @@ struct Plan {
     units: Vec<String>, // 第一个是 "."，不属于哪一章的都算它的
     items: Vec<Item>,
     skipped: Vec<(String, String)>,
+    tell: bool, // Agent 编排的，放好以后让它说一句
 }
 struct Walk<'a> {
     src: &'a Path,
@@ -282,6 +298,11 @@ fn stays_inside(dir: &str, to: &Path) -> bool {
         _ => false,
     })
 }
+// 记录坏了也不能跑到别处去。
+fn safe(path: &str) -> bool {
+    let normal = |c| matches!(c, std::path::Component::Normal(_));
+    !path.is_empty() && Path::new(path).components().all(normal)
+}
 fn join(dir: &str, name: &str) -> String {
     if dir.is_empty() {
         name.into()
@@ -292,7 +313,26 @@ fn join(dir: &str, name: &str) -> String {
 fn split(path: &str) -> (&str, &str) {
     path.rsplit_once('/').unwrap_or(("", path))
 }
-impl Walk<'_> {
+impl<'a> Walk<'a> {
+    fn new(src: &'a Path) -> Res<Self> {
+        let name = src.file_name().unwrap_or_default();
+        Ok(Self {
+            src,
+            dev: src.metadata()?.dev(),
+            end: Instant::now() + Duration::from_secs(20),
+            outside: 0,
+            plan: Plan {
+                root: src.into(),
+                volume: library::volume(src),
+                inner: mount(src).and_then(|m| src.strip_prefix(m).ok().map(PathBuf::from)),
+                name: name.to_string_lossy().into(),
+                units: vec![".".into()],
+                items: vec![],
+                skipped: vec![],
+                tell: false,
+            },
+        })
+    }
     fn skip(&mut self, path: &str, why: &str) {
         self.plan.skipped.push((path.into(), why.into()))
     }
@@ -306,6 +346,7 @@ impl Walk<'_> {
             size,
             unit,
             to,
+            from: None,
         });
     }
     fn visit(&mut self, at: &str, deep: usize, project: bool) -> Res<()> {
@@ -392,38 +433,22 @@ impl Walk<'_> {
 }
 impl Plan {
     fn read(src: &Path) -> Res<Self> {
-        let mut all = vec![".".to_owned()];
-        all.extend(units(src));
-        let mut walk = Walk {
-            src,
-            dev: src.metadata()?.dev(),
-            end: Instant::now() + Duration::from_secs(20),
-            outside: 0,
-            plan: Plan {
-                root: src.into(),
-                volume: library::volume(src),
-                inner: mount(src).and_then(|m| src.strip_prefix(m).ok().map(PathBuf::from)),
-                name: src
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into(),
-                units: all,
-                items: vec![],
-                skipped: vec![],
-            },
-        };
+        let mut walk = Walk::new(src)?;
+        walk.plan.units.extend(units(src));
         walk.visit("", 0, false)?;
         let mut plan = walk.plan;
+        plan.order();
+        Ok(plan)
+    }
+    fn order(&mut self) {
         // 稿子这些最先，再一章一章来，整支共用的最后。有 .v2 才算工程，所以它排在自己那一章的末尾。
-        let chaptered = plan.units.len() > 1;
-        plan.items.sort_by_key(|x| {
+        let chaptered = self.units.len() > 1;
+        self.items.sort_by_key(|x| {
             let shared = chaptered && x.unit == 0;
             let last = shared && (x.kind == Kind::Dir || x.path.contains('/'));
             let sealed = x.path.split('/').any(|s| s == ".v2");
             (if last { usize::MAX } else { x.unit }, sealed)
         });
-        Ok(plan)
     }
     fn files(&self) -> usize {
         self.items.iter().filter(|x| x.kind != Kind::Dir).count()
@@ -447,11 +472,11 @@ impl Plan {
                     Kind::File => "f",
                     Kind::Link => "l",
                 };
-                json!([kind, x.path, x.size, x.unit, x.to])
+                json!([kind, x.path, x.size, x.unit, x.to, x.from])
             })
             .collect();
         let all = json!({"root":self.root, "volume":self.volume, "inner":self.inner, "name":self.name,
-            "units":self.units, "items":items, "skipped":self.skipped});
+            "units":self.units, "items":items, "skipped":self.skipped, "tell":self.tell});
         save_bytes(file, &serde_json::to_vec(&all)?)
     }
     fn load(file: &Path) -> Res<Self> {
@@ -461,12 +486,9 @@ impl Plan {
         let list = v["items"].as_array().ok_or_else(broken)?;
         let items = list.iter().map(|x| {
             let path = x[1].as_str().ok_or_else(broken)?;
-            // 记录坏了也不能写到别处去。
-            let safe = Path::new(path)
-                .components()
-                .all(|c| matches!(c, std::path::Component::Normal(_)));
+            let from = x[5].as_str().map(String::from);
             let unit = x[3].as_u64().unwrap_or(0) as usize;
-            if !safe || path.is_empty() || unit >= units.len() {
+            if !safe(path) || !from.as_deref().is_none_or(safe) || unit >= units.len() {
                 return Err(broken());
             }
             Ok(Item {
@@ -480,6 +502,7 @@ impl Plan {
                 size: x[2].as_u64().ok_or_else(broken)?,
                 unit,
                 to: x[4].as_str().unwrap_or_default().into(),
+                from,
             })
         });
         Ok(Self {
@@ -489,6 +512,7 @@ impl Plan {
             inner: v["inner"].as_str().map(PathBuf::from),
             name: strv(&v, "name").into(),
             skipped: serde_json::from_value(v["skipped"].clone())?,
+            tell: v["tell"] == true,
             units,
         })
     }
@@ -574,6 +598,7 @@ struct Job {
     base: PathBuf,
     library: (PathBuf, (u64, u64)),
     instance: Uuid,
+    desk: Arc<Desk>,
     plan: Plan,
     now: Mutex<Now>,
     flag: AtomicU8,
@@ -593,7 +618,7 @@ fn jobs(d: &Desk) -> Vec<Arc<Job>> {
         .collect()
 }
 impl Job {
-    fn new(d: &Desk, dir: PathBuf, plan: Plan, info: &V) -> Self {
+    fn new(d: &Arc<Desk>, dir: PathBuf, plan: Plan, info: &V) -> Self {
         let folder = strv(info, "folder").to_owned();
         Self {
             id: strv(info, "id").into(),
@@ -608,6 +633,7 @@ impl Job {
             dir,
             library: (d.root.clone(), d.identity),
             instance: d.instance,
+            desk: d.clone(),
             now: Mutex::new(Now {
                 done: vec![false; plan.items.len()],
                 ..Default::default()
@@ -617,7 +643,7 @@ impl Job {
             running: AtomicBool::new(false),
         }
     }
-    fn load(d: &Desk, dir: PathBuf) -> Res<Self> {
+    fn load(d: &Arc<Desk>, dir: PathBuf) -> Res<Self> {
         let info = read_json(&dir.join("state.json"))?;
         let plan = Plan::load(&dir.join("plan.json"))?;
         let job = Self::new(d, dir, plan, &info);
@@ -816,6 +842,7 @@ impl Job {
             }
             self.show("wait", "");
         };
+        let lost = matches!(end, Ok(())).then(|| lock(&self.now).bad.len());
         let kept = match end {
             // 一个不少，就没什么要说的了，从单子上去掉。
             Ok(()) if lock(&self.now).bad.is_empty() => {
@@ -840,6 +867,9 @@ impl Job {
         };
         if let Err(e) = kept {
             eprintln!("复制进度没存上：{e}")
+        }
+        if let (Some(lost), true) = (lost, self.plan.tell) {
+            chat::placed(&self.desk, &self.id, &brief::placed(&self.plan, lost))
         }
     }
     // 素材库整个不在，多半是它那块硬盘拔了，当成换库，下次打开自己接着。
@@ -1097,7 +1127,7 @@ impl Run<'_> {
     fn bad(&self, i: usize, why: &str) {
         let x = &self.job.plan.items[i];
         let mut now = lock(&self.job.now);
-        now.bad.push((x.path.clone(), why.into()));
+        now.bad.push((x.source().into(), why.into()));
         if x.kind != Kind::Dir {
             now.units[x.unit].bad += 1
         }
@@ -1229,7 +1259,7 @@ impl Run<'_> {
     }
     // 抄好的回 Some(算过的字节)。不带、晚点再看的回 None。
     fn file(&mut self, i: usize, to: &File, part: &str, last: bool) -> Result<Option<u64>, Halt> {
-        let path = self.src.join(&self.job.plan.items[i].path);
+        let path = self.src.join(self.job.plan.items[i].source());
         let mut open = fs::OpenOptions::new();
         let open = open
             .read(true)
@@ -1262,7 +1292,7 @@ impl Run<'_> {
             }
             self.job.nap(Duration::from_millis(250))?
         };
-        if before.st_flags() & 0x4000_0000 != 0 {
+        if before.st_flags() & DATALESS != 0 {
             self.bad(i, "还在 iCloud，没下载");
             return Ok(None);
         }
@@ -1495,7 +1525,10 @@ fn create(d: &Arc<Desk>, ticket: &str) -> Res<V> {
     let info = made.inspect_err(|_: &ErrMsg| {
         let _ = fs::remove_dir_all(&dir);
     })?;
-    let job = Arc::new(Job::new(d, dir, plan, &info));
+    launch(d, dir, plan, &info)
+}
+fn launch(d: &Arc<Desk>, dir: PathBuf, plan: Plan, info: &V) -> Res<V> {
+    let job = Arc::new(Job::new(d, dir, plan, info));
     job.tally(&mut lock(&job.now));
     lock(&JOBS).push(job.clone());
     job.start()?;
@@ -1507,6 +1540,10 @@ pub fn begin(d: &Arc<Desk>) {
     for e in fs::read_dir(store(d)).into_iter().flatten().flatten() {
         let dir = e.path();
         if !real_dir(&dir) || Uuid::parse_str(&e.file_name().to_string_lossy()).is_err() {
+            continue;
+        }
+        // 还没点开始的，接着编排。
+        if !dir.join("state.json").exists() && drafts::resume(d, &dir, &all) {
             continue;
         }
         let job = match Job::load(d, dir.clone()) {
@@ -1534,6 +1571,7 @@ pub fn begin(d: &Arc<Desk>) {
     }
 }
 pub fn leave(d: &Desk) {
+    drafts::leave(d);
     for job in jobs(d) {
         let _ = job.halt(QUIT);
     }
@@ -1641,6 +1679,11 @@ impl Job {
 // 从视频库删掉以后。没抄完的把自己抄进来的收走，抄完的和平时一样留着。
 pub fn removed(d: &Arc<Desk>, ids: &V) -> V {
     let mut out = json!({});
+    for id in ids.as_array().into_iter().flatten().filter_map(V::as_str) {
+        if let Some(how) = drafts::drop_out(d, id) {
+            out[id] = json!(how)
+        }
+    }
     for job in jobs(d) {
         let mut ids = ids.as_array().into_iter().flatten();
         if !ids.any(|id| *id == job.id) {
@@ -1746,7 +1789,7 @@ mod tests {
         let root = t.0.join("库");
         let base = root.join("源");
         fs::create_dir_all(&base).unwrap();
-        let d = Desk::new(root, t.0.join("videos.json"), t.0.join("cache"));
+        let d = Arc::new(Desk::new(root, t.0.join("videos.json"), t.0.join("cache")));
         let dir = store(&d).join(Uuid::new_v4().to_string());
         fs::create_dir_all(&dir).unwrap();
         let plan = Plan::read(&src).unwrap();

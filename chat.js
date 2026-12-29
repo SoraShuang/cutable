@@ -316,10 +316,11 @@ const Chat = (() => {
 
   // ---------- 对话面板 ----------
   const chapterName = unit => unit === '.' ? zh('原有内容') : part(unit).name
-  const stepIcon = { look: 'eye', edit: 'pencil', run: 'terminal', web: 'search', image: 'image' }
+  const stepIcon = { look: 'eye', edit: 'pencil', run: 'terminal', web: 'search', image: 'image', hear: 'mic' }
   function make(id, unit, room) {
     const lead = room === 'main', helper = !!room && !lead
     let helpers = [], detailed = helper
+    const sorting = () => lead && sorts.has(id) // 正在编排文件夹：忙的时候也写看了什么
     const nid = ++serial
     let logFile, rev = null, loaded = false, bound = false, state = 'idle', since = null, error = null
     let server = [], mine = null, was = null, pulling = null, stopping = false, lastAt = 0, chain = Promise.resolve()
@@ -817,7 +818,7 @@ const Chat = (() => {
       const images = m.show.images || [], single = images.length === 1
       const bubble = h('div.bb.me', null,
         images.length > 0 && h('div.ch-pics', null, images.map(p => photo(p))),
-        (!images.length || m.show.text) && textBox(m.key + '#', told(m.show), undefined, !stock(m.show)),
+        m.show.folder ? h('span.ch-dir', { translate: 'no' }, ic('folder'), m.show.text) : (!images.length || m.show.text) && textBox(m.key + '#', told(m.show), undefined, !stock(m.show)),
         notes.length > 0 && h('ol', null, notes.slice(0, cut ? 6 : undefined).map(item)),
         cut && moreBtn(zh`还有 ${notes.length - 6} 条`, () => { wide.add(m.key); rows.get(m.key).sig = ''; stuck = false; render() }))
       if (images.length) {
@@ -917,7 +918,7 @@ const Chat = (() => {
         if (differ(sel, to)) { const from = sel; want.push([key, JSON.stringify([from, to].flatMap((x, i, l) => [iconOf(x.agent), called(x, l[1 - i])])), () => swapRow(from, to)]) }
         sel = to
       }
-      const messages = merged()
+      const messages = merged(), latest = sorting() && live() ? messages.findLastIndex(m => m.kind === 'me') : Infinity // 编排时只写最后一句之后的步骤，说完就收起
       // 停止期间只把原来的行留在屏幕上，不参与发送和交接。
       const display = stopping ? [...stopping.messages, ...messages.filter(m => !stopping.keys.has(m.key))] : messages
       for (let m of display) {
@@ -938,7 +939,7 @@ const Chat = (() => {
           if (m.items.length) want.push([m.key, JSON.stringify([m.agent, m.items]), () => says(m.agent, h('div.bb.ch-cuts', null, m.items.map(taskButton)))])
         } else if (m.kind === 'step') {
           const text = m.icon === 'run' ? m.text : Words.said(m.text) // 看了、改了、查了是 CuTable 写的，命令的说明是 Agent 写的
-          if (detailed) want.push([m.key, text, () => h('div.ch-step', null, ic(stepIcon[m.icon] || 'eye'), h('span', null, pathy(text)))])
+          if (detailed || messages.indexOf(m) > latest) want.push([m.key, text, () => h('div.ch-step', null, ic(stepIcon[m.icon] || 'eye'), h('span', null, pathy(text)))])
         } else if (m.kind === 'image') {
           if (detailed) want.push([m.key, m.path, () => says(by || was?.agent, h('div.bb.ch-picture', null,
             h('img', { src: '/thumb?path=' + encodeURIComponent(m.path), alt: m.path.split('/').pop(), onload: follow })))])
@@ -1262,7 +1263,7 @@ const Chat = (() => {
     function pull(force) {
       if (pulling && !force) return pulling
       const my = ++turn, unitNow = self.unit
-      const job = api('/api/chat?' + new URLSearchParams({ ...where(), ...(detailed && { steps: 1 }), ...(rev != null && { rev }) })).then(now => {
+      const job = api('/api/chat?' + new URLSearchParams({ ...where(), ...((detailed || sorting()) && { steps: 1 }), ...(rev != null && { rev }) })).then(now => {
         if (my !== turn || unitNow !== self.unit) return
         lastAt = Date.now()
         if (!now.same) take(now)
@@ -1294,6 +1295,7 @@ const Chat = (() => {
       face(first || earlier); chatDots(); Player.hand()
       if (here() === self && trail.length > 1) syncHeader(self)
       if (!first && jobs !== working()) readBoard()
+      if (sorting() && busyBefore !== !!RUN[state]) readSorts()
       if (!first && (busyBefore && !RUN[state] || server.filter(m => m.kind === 'version').length > versions)) { // 剪完了，新版本马上出来
         if (!room) seenAgain()
         refresh()
@@ -1465,7 +1467,7 @@ const Chat = (() => {
     has, linked: ready, wake, picker,
     init: () => askLink(),
     mount: (d, c) => mount(room(d, c)),
-    mountMain: (d, ms) => mount(d.mode === 'single' ? room(d, d.chapters[0]) : room(d, null, 'main'), ms, true),
+    mountMain: (d, ms, main) => mount(d.mode === 'single' && !main ? room(d, d.chapters[0]) : room(d, null, 'main'), ms, true),
     updateMain(d) {
       if (!here() || trail[0].id !== d.id) return
       for (const r of trail) {

@@ -379,6 +379,13 @@ impl App {
                     ("POST", "/api/app/folder/copy") => {
                         return folders::act(d, b).map(json_response)
                     }
+                    ("GET", "/api/app/folder/sort") => {
+                        return folders::sorting(d, query).map(json_response)
+                    }
+                    ("POST", "/api/app/folder/sort") => {
+                        return folders::sort(d, b).map(json_response)
+                    }
+                    ("GET", "/api/app/folder/pic") => return folders::pic(d, query),
                     _ => (),
                 }
                 let _view = chapters::view(d)?;

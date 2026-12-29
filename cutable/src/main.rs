@@ -303,6 +303,7 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
         if method == "POST" && path == "/api/remove" {
             let d = d.clone();
             drop(guard);
+            folders::hush(&d, &b["ids"]);
             let view = chapters::view(&d)?;
             let mut v = archive::api(&d, &method, &path, &query, &b)?;
             drop(view);
@@ -328,6 +329,9 @@ fn dispatch(
     headers: &HeaderMap,
 ) -> Res<Response> {
     if m == "POST" {
+        if matches!(p, "/api/chapter" | "/api/raw") {
+            folders::waiting(d, strv(b, "id"))?
+        }
         let at = match p {
             "/api/comments" | "/api/push" => strv(b, "project").to_owned(),
             "/api/raw" => {

@@ -187,7 +187,7 @@ pub fn block(path: &Path) -> Option<V> {
     let (bytes, mime) = load(path)?;
     Some(json!({"type":"image","source":{"type":"base64","media_type":mime,"data":base64(&bytes)}}))
 }
-fn base64(bytes: &[u8]) -> String {
+pub(super) fn base64(bytes: &[u8]) -> String {
     const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for c in bytes.chunks(3) {

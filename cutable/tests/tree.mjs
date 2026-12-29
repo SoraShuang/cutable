@@ -9,7 +9,7 @@ import readline from 'node:readline'
 import {setTimeout as wait} from 'node:timers/promises'
 import {saveVersion} from './fake-agents.mjs'
 
-function controller(t,rounds) {
+export function controller(t,rounds) {
   return net.createServer(socket=>{
     const replies = new Map()
     const run = cmd => new Promise((resolve,reject)=>{
@@ -41,7 +41,7 @@ function controller(t,rounds) {
     lines.on('line',line=>{
       const msg = JSON.parse(line)
       if (msg.id) return replies.get(msg.id)?.(msg)
-      rounds.push({...msg,run,rpc,call,socket,finish:finish=>run({finish})})
+      rounds.push({...msg,run,rpc,call,socket,finish:finish=>run({finish}),crash:()=>run({crash:true})})
     })
     socket.on('error',()=>{})
     socket.on('close',()=>{for (const reply of replies.values()) reply({error:'假 CLI 已退出'})})

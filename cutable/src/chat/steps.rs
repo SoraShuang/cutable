@@ -61,27 +61,41 @@ impl Job {
         files.added.extend(added);
     }
 
-    pub(super) fn record(&self, mut m: V) {
-        // 在内存合并，随下一条回执、正文或收尾一起落盘。
-        let mut st = lock();
-        let Ok(c) = room(&mut st, &self.key) else {
-            return;
-        };
-        m["key"] = json!(Uuid::new_v4().to_string());
-        m["at"] = json!(stamp(c));
-        m["round"] = json!(self.round.serial.to_string());
-        let entries = list(c);
-        let cap = if m["kind"] == "step" { 60 } else { 12 };
-        let mut matching = entries
-            .iter()
-            .enumerate()
-            .rev()
-            .filter(|(_, x)| x["round"] == m["round"] && x["kind"] == m["kind"]);
-        if let Some((i, _)) = matching.nth(cap - 1) {
-            entries.remove(i);
-        }
-        entries.push(m);
+    pub(super) fn record(&self, m: V) {
+        record(&self.key, &self.round, m)
     }
+}
+// 编排时一次看、听好几个，只写一句。
+pub(super) fn saw(list: &[String], heard: bool) -> Option<V> {
+    let (one, n) = (list.first()?, list.len());
+    let (icon, text) = match (heard, n) {
+        (false, 1) => ("look", format!("看了 {one}")),
+        (false, _) => ("look", format!("看了 {one} 等 {n} 个")),
+        (true, 1) => ("hear", format!("听了 {one}")),
+        (true, _) => ("hear", format!("听了 {one} 等 {n} 个")),
+    };
+    Some(json!({"kind":"step","icon":icon,"text":text}))
+}
+pub(super) fn record(key: &Key, round: &Round, mut m: V) {
+    // 在内存合并，随下一条回执、正文或收尾一起落盘。
+    let mut st = lock();
+    let Ok(c) = room(&mut st, key) else {
+        return;
+    };
+    m["key"] = json!(Uuid::new_v4().to_string());
+    m["at"] = json!(stamp(c));
+    m["round"] = json!(round.serial.to_string());
+    let entries = list(c);
+    let cap = if m["kind"] == "step" { 60 } else { 12 };
+    let mut matching = entries
+        .iter()
+        .enumerate()
+        .rev()
+        .filter(|(_, x)| x["round"] == m["round"] && x["kind"] == m["kind"]);
+    if let Some((i, _)) = matching.nth(cap - 1) {
+        entries.remove(i);
+    }
+    entries.push(m);
 }
 
 pub(super) fn list(c: &mut V) -> &mut Vec<V> {

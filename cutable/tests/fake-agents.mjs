@@ -25,6 +25,7 @@
 // 状态都在 <home>/.fake-agents：log.jsonl 记下每次启动的参数、环境和收到的原话；
 // claude.out、codex.out 存在就是没登录；config.json 里 pace 越小越快，login:'wait' 是登录一直不完成，
 // tier 是 Codex 自己设置里的速度（priority 就是快速），tier:'old' 是老版本，不会答这个。
+// mcp 是用户在 Codex 里自己配的 MCP 名字；loose:true 是不听话的版本，说好只读却还带着别的工具。
 // version、plan 按 {claude,codex} 给：--version 说什么，是哪种套餐；key:{claude:true} 是用 API 密钥登录。
 import {execFileSync, spawn} from 'node:child_process'
 import {createHash, randomUUID} from 'node:crypto'
@@ -287,7 +288,7 @@ function claude(argv, io) {
   io.session = arg('--resume') || arg('--session-id') || uid()
   const ev = o => io.send({...o,uuid:o.uuid||uid(),session_id:io.session})
   const life = (id,state) => ev({type:'command_lifecycle',command_uuid:id,state})
-  const init = () => ev({type:'system',subtype:'init',cwd:process.cwd(),tools:['Bash'],model:'claude-'+model,permissionMode:argv.includes('--dangerously-skip-permissions')?'bypassPermissions':'default',claude_code_version:'2.1.358',capabilities:['interrupt_receipt_v1','interrupt_cancel_queued_v1']})
+  const init = () => ev({type:'system',subtype:'init',cwd:process.cwd(),tools:argv.includes('--strict-mcp-config') && arg('--tools')==='' ? ['mcp__cutable__arrange_files','mcp__cutable__look_files',...(io.conf.loose ? ['Bash'] : [])] : ['Bash'],model:'claude-'+model,permissionMode:argv.includes('--dangerously-skip-permissions')?'bypassPermissions':'default',claude_code_version:'2.1.358',capabilities:['interrupt_receipt_v1','interrupt_cancel_queued_v1']})
   const assistant = (content,more) => ev({type:'assistant',message:{model:'claude-'+model,id:'msg_'+uid(),type:'message',role:'assistant',content:[content],stop_reason:null},parent_tool_use_id:null,...more})
   const result = o => ev({type:'result',subtype:'success',is_error:false,num_turns:1,result:'',terminal_reason:'completed',queued_turn_count:0,...o})
   let mine = [], last = '', begun = false, closed = false, task = null, woke = false
@@ -450,6 +451,8 @@ function codex(argv, io) {
       io.later(2000,()=>sleep(m.text.includes('演一直睡') ? 36e5 : 50000,()=>{save(); act.tool('v2 save'); act.say('（又自言自语）'); io.later(300,()=>done('都好了，一共两版。'))}))
     })
   }
+  let sandbox = null, opts = null
+  const opened = p => {opts = p.config; sandbox = {type:p.sandbox==='read-only' ? 'readOnly' : 'dangerFullAccess'}; io.log({open:{sandbox:p.sandbox,approvalPolicy:p.approvalPolicy,config:p.config??null,resume:!!p.threadId}})}
   io.bye = () => process.exit(0) // 关掉 stdin，手上的活也一起停
   const err = (id,code,message) => io.send({error:{code,message},id})
   return ({id,method,params:p={}}) => {
@@ -465,15 +468,22 @@ function codex(argv, io) {
       case 'model/list': return ok({data,nextCursor:null})
       case 'config/read':
         if (io.conf.tier==='old') return err(id,-32601,'method not found: '+method)
-        return ok({config:{model:'gpt-6.3-astra',model_reasoning_effort:'high',profile:null,service_tier:io.conf.tier ?? null},origins:{},layers:null})
+        return ok({config:{model:'gpt-6.3-astra',model_reasoning_effort:'high',profile:null,service_tier:io.conf.tier ?? null,mcp_servers:Object.fromEntries([...(io.conf.mcp||[]),'cutable'].map(k=>[k,{}]))},origins:{},layers:null})
       case 'thread/start':
         io.session = uid()
-        ok({thread:{id:io.session,cwd:p.cwd},model:p.model,cwd:p.cwd})
+        opened(p)
+        ok({thread:{id:io.session,cwd:p.cwd},model:p.model,cwd:p.cwd,sandbox})
         return note('thread/started',{thread:{id:io.session}})
       case 'thread/resume':
         if (!io.exists(p.threadId)) return err(id,-32600,'no rollout found for thread id '+p.threadId)
         io.session = p.threadId
-        return ok({thread:{id:io.session,cwd:p.cwd},model:p.model,cwd:p.cwd})
+        opened(p)
+        return ok({thread:{id:io.session,cwd:p.cwd},model:p.model,cwd:p.cwd,sandbox})
+      case 'mcpServerStatus/list':
+        if (p.threadId!==io.session) return err(id,-32600,'thread not found')
+        return ok({data:[...(io.conf.mcp||[]),'cutable'].map(name=>{
+          const off = opts?.[`mcp_servers.${name}.enabled`]===false && !io.conf.loose
+          return {name,runtimeStatus:off ? 'disabled' : 'connected',tools:off ? {} : {some:{}}}}),nextCursor:null})
       case 'turn/start':
         if (!io.session || p.threadId!==io.session) return err(id,-32600,'thread not found')
         last = turnId = uid(); first = {id:p.clientUserMessageId,text:text(),images:images()}

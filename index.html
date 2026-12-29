@@ -635,6 +635,8 @@ li.done .n-at::before{background:#fff;box-shadow:0 0 0 1px #0005}
 .ch-step{display:flex;gap:8px;color:var(--sub);font-size:14px;padding:2px 0 2px 32px;overflow-wrap:anywhere}
 .ch-step .ic{width:14px;height:14px;flex:none;margin-top:4px}
 .ch-step>span{min-width:0}
+.ch-dir{display:flex;gap:7px}
+.ch-dir .ic{width:16px;height:16px;flex:none;margin-top:.22em}
 .ch-seg:not([data-long]){white-space:nowrap}
 .ch-step+.ch-me,.ai+.ch-step,.ch-step+.ai,.ch-me+.ch-step{margin-top:8px}
 .ai .ch-picture{padding:4px;width:196px}
@@ -775,6 +777,59 @@ main.shell.overview .bar{grid-column:1/3;--bar-pad:max(calc(116px / var(--zoom,1
 .copy-bad{margin:0;padding:0;list-style:none;font-size:14px;line-height:20px;overflow-wrap:anywhere}
 .copy-bad li+li{margin-top:10px}
 .copy-bad small{display:block;font-size:13px;color:var(--sub)}
+/* 认不出的文件夹：正在看、方案、自己勾，都在中间这一栏 */
+.sort-look,.sort-files{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;padding:8px 10px 0}
+.sort-files{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:6px;padding:0}
+.sort-t{position:relative;aspect-ratio:16/9;min-width:0;padding:0;border-radius:6px;background:var(--wash);display:grid;place-items:center;color:var(--quiet)}
+.sort-t img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:6px}
+.sort-t .ic{width:17px;height:17px}
+.sort-t em{position:absolute;right:4px;bottom:4px;padding:0 5px;border-radius:5px;background:#000a;color:#fff;font-style:normal;font-size:12px;line-height:17px;font-weight:500}
+.sort-t.pile::before{content:"";position:absolute;inset:-3px 5px auto;height:8px;border-radius:5px 5px 0 0;background:var(--stroke)}
+.sort-t .lock{position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:var(--orange);color:#fff;display:grid;place-items:center}
+.sort-t .lock .ic{width:13px;height:13px}
+.sort-t>.sort-ck~.lock{left:auto;right:4px}
+.sort-look .sort-t{transition:opacity .4s}
+.sort-t[data-wait]{opacity:.24}
+.sort-more{align-self:center;color:var(--sub);padding:0 6px}
+.sort-item{position:relative}
+.sort-item+.sort-item::before{content:"";position:absolute;inset:0 0 auto;height:1px;background:var(--thin)}
+.sort-row{display:flex;align-items:center;justify-content:flex-start;gap:16px;width:100%;height:auto;padding:12px 10px;border-radius:8px;text-align:left;white-space:normal}
+.sort-who{width:146px;flex:none;min-width:0}
+:root[lang=en] .sort-who{width:166px}
+.sort-who b{display:block;font-size:16px;line-height:24px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sort-who small{display:block;margin-top:1px}
+.sort-strip{flex:1;min-width:0;display:flex;align-items:center;gap:5px}
+.sort-strip .sort-t{flex:0 1 86px}
+.sort-strip>small{margin-left:6px;flex:none}
+.sort-item.slim .sort-row{padding:9px 10px}
+.sort-item.off .sort-who{width:auto}
+.sort-item.off b{font-weight:500;color:var(--sub)}
+.sort-in{padding:0 10px 14px}
+.sort-in h4{margin:8px 0 7px;font-size:13px;line-height:18px;font-weight:500;color:var(--sub)}
+.sort-ask{margin:4px 0 8px;padding:4px 0;border-radius:12px;background:var(--wash)}
+.sort-ask h4{display:flex;align-items:center;gap:7px;margin:8px 12px 2px;font-size:14px;line-height:20px;font-weight:700}
+.sort-ask h4::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--yellow)}
+.sort-q{display:flex;align-items:center;gap:12px;padding:7px 12px}
+.sort-q .sort-t{flex:0 0 86px}
+.sort-ask .sort-t{background:var(--paper)}
+.sort-q>.sort-name{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}
+.sort-name span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sort-q>small{flex:none;max-width:50%}
+.sort-in .sort-q{padding:5px 0}
+.sort-ask .choice{gap:3px;flex-wrap:wrap;justify-content:flex-end}
+.sort-ask .choice button{height:30px;padding:0 11px}
+.sort-ask .choice button:hover{background:var(--sel)}
+.sort-ask .choice button[aria-pressed=true]{background:var(--paper);box-shadow:0 0 0 1px var(--stroke)}
+.sort-group{display:flex;width:auto;height:auto;margin:8px 0 0 4px;padding:5px 6px 1px;gap:8px;font-size:14px;line-height:20px;font-weight:700;background:none}
+.sort-ck{width:19px;height:19px;border-radius:6px;border:1.5px solid var(--stroke);background:var(--paper);display:grid;place-items:center;flex:none;color:transparent}
+.sort-ck .ic,.sort-t .sort-ck .ic{width:12px;height:12px}
+[aria-checked=true]>.sort-ck{background:var(--button);border-color:var(--button);color:var(--on)}
+[aria-checked=mixed]>.sort-ck::after{content:"";grid-area:1/1;width:9px;height:2px;border-radius:1px;background:var(--ink)}
+.sort-ck .ic{grid-area:1/1}
+.sort-t>.sort-ck{position:absolute;left:5px;top:5px}
+.sort-t[aria-checked=false]>.sort-ck{background:#fffd;border-color:#0004}
+.sort-t[aria-checked=false] img{opacity:.42}
+.sort-t[aria-checked=false]:has(img)>.ic{opacity:0} /* 画面变淡了，底下的图标别透出来 */
 .unit-row{scroll-margin-bottom:50px;width:100%;display:flex;gap:clamp(10px,1.85cqw,22px);padding:11px 10px;text-align:left;position:relative}
 .unit-row+.unit-row::before{content:"";position:absolute;inset:0 0 auto;height:1px;background:var(--thin)}
 .unit-row+.unit-row{padding-top:12px}
@@ -797,6 +852,13 @@ main.shell.overview .bar{grid-column:1/3;--bar-pad:max(calc(116px / var(--zoom,1
   .unit-state{gap:4px}
   .lib-title[data-copy]{flex-wrap:wrap;row-gap:0} /* 标题和进度放不进一行，进度另起一行 */
   .lib-title[data-copy]>small{flex:1 1 calc(100% - 84px);min-width:0}
+  .lib-title:is([data-copy=sort],[data-copy=full]):has(>.btn:not([hidden]))>:first-child{flex:1 0 100%;justify-content:flex-start} /* 按钮跟着小字另起一行 */
+  .lib-title:is([data-copy=sort],[data-copy=full])>small{flex-basis:0}
+  .sort-row{flex-wrap:wrap;gap:8px}
+  .sort-item .sort-who{width:100%}
+  .sort-strip{flex-basis:100%}
+  .sort-q{flex-wrap:wrap;gap:8px 12px}
+  .sort-q .choice{flex-basis:100%}
 }
 @container (max-width:370px){
   .unit-row{display:grid;grid-template-columns:30% minmax(0,1fr);gap:2px 10px}
@@ -1059,7 +1121,7 @@ body:has(#toast:popover-open) .app-copy{bottom:74px}
 
 /* 空白页 / 缺目录提示 */
 .blank-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;margin:auto;padding:36px 24px;text-align:center;color:var(--sub);max-width:420px}
-.blank-card .ic{width:36px;height:36px;color:var(--quiet)}
+.blank-card>.ic{width:36px;height:36px;color:var(--quiet)}
 
 /* 响应式：紧凑中屏 / 超大屏 / 960px 以下 / 760px 以下 / 矮窗 */
 @media(max-width:1260px),(max-height:800px){
@@ -1411,6 +1473,7 @@ addEventListener('words', () => { // 字已经就地换好，这里补上按数�
   setDisk(lastFree)
   if (appScreen?.dataset.appScreen === 'setup') syncSetupScreen()
   $('.overview')?.update()
+  $('.overview')?.sorted(true)
 })
 
 // ---------- 通用小块 ----------
@@ -1855,11 +1918,12 @@ addEventListener('focus', seenChapter)
 const chapterState = c => c.state === 'empty' ? isFull(c) ? '' : zh('还没录') : zh(STATE[c.state][0])
 const progressText = v => zh`${v.done} / ${v.total} 章`
 const notRecorded = v => v.chapters.every(c => c.state === 'empty')
-const coverIcon = v => !v.exists ? 'archive' : v.finished || !notRecorded(v) || unfinished(v.id) ? 'film' : 'mic'
+const coverIcon = v => !v.exists ? 'archive' : v.finished || !notRecorded(v) || unfinished(v.id) || sorts.has(v.id) ? 'film' : 'mic'
 const rowIcon = (id, c) => isFull(c) ? 'sparkles' : unplaced(id, c.name) ? 'hourglass' : STATE[c.state][1]
 function status(v, running) {
   if (!v.exists) return zh('素材已移走')
   const j = copies.get(v.id)
+  if (sorts.has(v.id)) return sortTag(sorts.get(v.id))
   if (j && (unfinished(v.id) || !running)) return copyTag(j)
   if (running) return v.mode === 'single' ? zh('正在剪') : zh`正在剪 ${running} 章`
   if (v.mode !== 'single') return notRecorded(v) ? zh('还没录') : progressText(v)
@@ -1912,7 +1976,7 @@ function library(tab) {
   document.title = zh('视频库')
   homeTab = tab
   const place = homePlaces[tab]
-  let selected, detail, pending, asking, request = 0, late = 0, lateTimer
+  let selected, detail, sort = false, pending, asking, request = 0, late = 0, lateTimer
   const grid = h('nav.libgrid', { 'aria-label': zh('视频') })
   const total = h('small.num')
   const making = tab === 'making'
@@ -1922,14 +1986,15 @@ function library(tab) {
   const rail = h('section.library-rail', null,
     h('div.heading', null, railName, total, h('span.grow'), addButton()),
     batch, grid, foot)
-  const folder = folderBtn(() => call('/api/reveal', selected.mode === 'single' ? { id: selected.id, unit: '.' } : { path: selected.folder }))
+  const folder = folderBtn(() => call('/api/reveal', selected.mode === 'single' && !sorts.has(selected.id) ? { id: selected.id, unit: '.' } : { path: selected.folder }))
   const header = h('header.bar', null, h('b.home', null, homeMark()), h('span.grow'), disk, settingsBtn, folder)
   const heading = h('div.lib-title.card-box', { oncontextmenu: e => { if (!e.target.closest('textarea')) cardMenu(e, selected) } }) // 正在改标题时留着系统的，好粘贴
   const note = h('small.num'), act = h('button.btn.outlined.sm', { type: 'button' }), line = h('div.copy-line', null, h('i')) // 剪好几章；复制文件夹时是进度
   const rows = h('nav.unit-rows', { 'aria-label': zh('章节') })
   const add = h('button.btn.add-unit', { onclick: attempt(() => newVideo(selected)) }, ic('plus'), h('span'))
   const empty = h('div.no-video')
-  const body = h('section.content', null, heading, rows, add, empty)
+  const sorting = sortView()
+  const body = h('section.content', null, heading, sorting.el, rows, add, empty)
   const title = h('h3')
   const top = h('div.topside.row', null, title, h('span.grow'), h('button.icon.side-toggle', { onclick: toggleSide }, ic('panel-right')))
   const pane = h('div.side-pane', { 'data-pane': 'chat' })
@@ -1939,6 +2004,7 @@ function library(tab) {
   bindTrackScroll(body)
   main.update = update
   main.updateStatus = updateStatus
+  main.sorted = again => { syncNote(); sorting.sync(selected, again) }
   main.savePlace = () => { place.left = grid.scrollTop; place.top = body.scrollTop }
   function cardMenu(e, v) {
     e.preventDefault()
@@ -1993,7 +2059,7 @@ function library(tab) {
   grid.onkeydown = e => {
     const el = (e.target === document.body ? grid.querySelector('[aria-current=true]') : e.target.closest('.open'))?.parentNode
     if (!el || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
-    if (e.key === 'Enter' && !picking) { e.preventDefault(); if (!e.repeat) location.hash = go(el.video.id); return }
+    if (e.key === 'Enter' && !picking) { e.preventDefault(); if (!e.repeat && !sorts.has(el.video.id)) location.hash = go(el.video.id); return }
     if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return
     e.preventDefault()
     const next = e.key === 'ArrowDown' ? el.nextElementSibling : el.previousElementSibling
@@ -2008,8 +2074,9 @@ function library(tab) {
       const v = el.video, running = videos?.[v.id]?.running
       const sub = el.querySelector('small'), text = status(v, running)
       if (sub.textContent !== text) sub.textContent = text
-      sub.classList.toggle('copying', unfinished(v.id))
-      sub.classList.toggle('cutting', v.exists && (unfinished(v.id) ? copies.get(v.id).state === 'copy' : !!running))
+      const s = sorts.get(v.id)
+      sub.classList.toggle('copying', !!s || unfinished(v.id))
+      sub.classList.toggle('cutting', v.exists && (s ? sortLive(s) : unfinished(v.id) ? copies.get(v.id).state === 'copy' : !!running))
     }
     syncNote()
     const info = videos?.[selected?.id]?.chapters
@@ -2017,8 +2084,11 @@ function library(tab) {
     Chat.boardChanged()
   }
   function syncNote() {
-    const v = selected, j = v?.exists && copies.get(v.id)
+    const v = selected, s = v?.exists && sorts.has(v.id), j = !s && v?.exists && copies.get(v.id)
     if (!v) return
+    const look = s ? 'btn primary' : 'btn outlined sm'
+    if (act.className !== look) { act.className = look; act.disabled = false }
+    if (s) return sortNote(plans.get(v.id))
     j ? heading.dataset.copy = j.state : delete heading.dataset.copy
     const text = j ? copyText(j) : v.exists && v.mode !== 'single' ? zh`剪好 ${v.done} / ${v.total} 章` : ''
     const list = j?.state === 'done'
@@ -2033,21 +2103,32 @@ function library(tab) {
     if (line.dataset.id !== v.id) { line.dataset.id = v.id; line.replaceChildren(h('i')) } // 换了一支，不从上一支的进度滑过来
     line.firstChild.style.width = j ? j.bytes / (j.total || 1) * 100 + '%' : 0
   }
+  function sortNote(p) { // 还没开始复制：几章、多大、多久，右边是「开始复制」
+    const full = p?.enough === false, text = p ? sortText(p) : '', plan = !!p && p.state !== 'look'
+    heading.dataset.copy = full ? 'full' : 'sort'
+    note.classList.toggle('bad', full)
+    if (note.textContent !== text || note.firstElementChild) note.replaceChildren(text)
+    act.hidden = !plan
+    act.disabled = !plan || p.busy || full || !sortCount(p) || starting.has(p.id)
+    act.textContent = zh('开始复制')
+    act.onclick = attempt(() => startSort(selected.id))
+    line.hidden = true
+  }
   function updateSide() {
     if (Chat.linked()) sideOpened = true
     const on = selected?.exists && appState?.state === 'ready' && (Chat.linked() || sideOpened && Chat.has()) // 连上过，登录过期了也留着
-    const key = on ? JSON.stringify([selected.id, selected.mode]) : ''
+    const key = on ? JSON.stringify([selected.id, selected.mode, sort]) : ''
     if (key && key === side.dataset.ck) return detail && Chat.updateMain(detail)
     top.querySelector('.ch-path')?.remove()
     if (pane.firstChild) pane.replaceChildren()
     delete side.dataset.ck
     if (!on) { main.classList.add('no-side'); return }
-    const label = selected.mode === 'single' ? zh('对话') : zh('主对话')
+    const label = selected.mode === 'single' && !sort ? zh('对话') : zh('主对话')
     if (title.textContent !== label) title.textContent = label
     main.classList.remove('no-side')
     applySide(false)
     side.dataset.ck = key
-    pane.append(Chat.mountMain(detail || selected, late)) // 详情还没到，列表里的章名先够用
+    pane.append(Chat.mountMain(detail || selected, late, sort)) // 详情还没到，列表里的章名先够用
     Chat.settle()
   }
   function syncPictures() {
@@ -2119,9 +2200,10 @@ function library(tab) {
       batch.hidden = !vs.length
       batch.setAttribute('aria-pressed', String(!!picking))
     }
-    const prev = selected
+    const prev = selected, sorted = sort
     selected = now.find(v => v.id === place.id) || now[0]
-    const changed = selected?.id !== prev?.id || selected?.mode !== prev?.mode || selected?.exists !== prev?.exists
+    sort = !!selected?.exists && sorts.has(selected.id)
+    const changed = selected?.id !== prev?.id || selected?.mode !== prev?.mode || selected?.exists !== prev?.exists || sort !== sorted
     if (changed) {
       ++request
       pending = null
@@ -2138,6 +2220,8 @@ function library(tab) {
     heading.hidden = !v
     empty.hidden = !!v?.exists
     add.hidden = folder.hidden = !v?.exists
+    if (sort) add.hidden = true
+    sorting.sync(v)
     if (!v?.exists) {
       const msg = v ? zh('素材已经移走了，只剩这条记录。') : !vs.length ? zh('这里还没有视频。') :
         tab === 'finished' ? zh('还没有完成的视频。') : zh('现在没有正在做的视频。')
@@ -2155,7 +2239,7 @@ function library(tab) {
       const label = v.mode === 'single' ? zh('分章节') : zh('加一章')
       if (add.lastChild.textContent !== label) add.lastChild.textContent = label
     }
-    const units = v?.exists ? [...v.chapters].sort((a, b) => isFull(a) - isFull(b)) : []
+    const units = v?.exists && !sort ? [...v.chapters].sort((a, b) => isFull(a) - isFull(b)) : []
     matchRows(rows, units, c => unitURL(v, c), c =>
       h('a.unit-row', { href: unitURL(v, c), oncontextmenu: rowMenu }, h('span.ch-pic.shot', null, ic(rowIcon(v.id, c))),
         h('span.grow', null, h('b'), h('span.agent-line', { hidden: true })), h('span.unit-state')),
@@ -2165,6 +2249,7 @@ function library(tab) {
       if (el.title !== label) { el.title = label; el.querySelector('b').textContent = label }
     })
     updateStatus()
+    if (changed && sort) readSorts()
     if (fresh) grid.scrollTop = place.left || 0 // 字都写上了，高度才对
     if (place.reveal) { grid.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' }); delete place.reveal }
     updateSide()
@@ -2282,15 +2367,15 @@ async function finish(all, on) {
 }
 async function remove(vs) {
   const ids = vs.map(v => v.id)
-  const half = vs.filter(v => unfinished(v.id)).length // 没复制完的，抄进来的会一起收走
+  const some = vs.filter(v => unfinished(v.id)), half = some.length // 没复制完的，抄进来的会一起收走
   const ok = await ask(vs.length > 1 ? zh`从视频库拿掉 ${vs.length} 支视频？` : zh`从视频库拿掉《${vs[0].title}》？`, [ // 真的动文件的是 trash()，两边的说法和按钮颜色要分得开
-    half < vs.length && h('p', null, zh('只从视频库拿掉，电脑里的文件和 V2 Video 上的视频都不动。')),
-    half > 0 && h('p', null, zh('已经复制进来的会移到废纸篓，原来的文件夹不动。')),
+    half > 0 && h('p', null, vs.length === 1 ? zh('已经复制进来的会移到废纸篓，原来的文件夹不动。') : half === 1 ? zh`《${some[0].title}》还没复制完，已经复制进来的会移到废纸篓，原来的文件夹不动。` : zh`${half} 支还没复制完，已经复制进来的会移到废纸篓，原来的文件夹不动。`),
+    half < vs.length && h('p', null, half ? zh('其余的只从视频库拿掉，文件都不动。') : zh('只从视频库拿掉，电脑里的文件和 V2 Video 上的视频都不动。')),
     vs.length > 1 && h('pre', { style: 'max-height:200px' }, vs.map(v => `${v.date || ''}  ${v.title}`).join('\n')),
   ], half ? zh('移到废纸篓') : zh('只拿掉卡片'), half > 0)
   if (!ok) return
   const { copied = {} } = await call('/api/remove', { ids }), back = ids.filter(id => !copied[id]) // 收走了的不能撤销
-  for (const id of ids) copies.delete(id)
+  for (const id of ids) { copies.delete(id); sorts.delete(id); plans.delete(id) }
   if (ids.includes(one?.id)) one = null
   if (lastDesk && ids.includes(parseHash(lastDesk.hash).id)) clearDesk()
   await reload()
@@ -3402,7 +3487,7 @@ async function fetchPage() {
 }
 async function refresh(force, pickedProject = false) {
   if (appState && appState.state !== 'ready') return
-  if (route().page === 'lib') readBoard()
+  if (route().page === 'lib') { readBoard(); if (sorts.size) readSorts() }
   if (loading && !force) return // 上一次还没回来就不再问，免得一直互相作废
   const my = ++seq
   if (route().page === 'lib') $('.overview')?.supplement()
@@ -3461,6 +3546,10 @@ async function visit() {
     const v = list && (shown().find(x => x.id === localStorage.last && x.exists) || current() || shown().find(x => x.exists))
     if (v) { history.replaceState(null, '', go(v.id)); r = route() }
     else { history.replaceState(null, '', '#/lib'); r = route() }
+  }
+  if (r.page === 'desk' && sorts.has(r.id)) { // 还没开始复制，工作台里没东西看
+    Object.assign(homePlaces.making, { id: r.id, reveal: true })
+    history.replaceState(null, '', '#/lib'); r = route()
   }
   picking = false; picked.clear()
   document.querySelectorAll('video,audio').forEach(m => m.pause())
@@ -3843,7 +3932,7 @@ function applyApp(data) {
     if (mountedLib && data.libraryId && mountedLib !== data.libraryId) return reloadLibrary()
     if (data.libraryId) mountedLib = data.libraryId
     noteMissingTools(data.tools)
-    if (prev && prev !== 'ready') readCopies()
+    if (prev && prev !== 'ready') { readCopies(); readSorts() }
     if (prev === 'web') { (list || one) ? refresh() : visit() }
   }
 }
@@ -3857,7 +3946,7 @@ async function probeApp(left = 2) {
     if (j?.app) {
       if (j.state !== 'web') await fetchInitialSetup()
       applyApp(j); tellLang()
-      await readCopies() // 画第一屏之前就知道哪几章还没放好
+      await Promise.all([readCopies(), readSorts()]) // 画第一屏之前就知道哪几章还没放好
       if (setupSupported && setupState) applySetup(setupState)
     }
     try {
@@ -4196,10 +4285,10 @@ async function openFolder(ticket) { // 没有 ticket 就由 CuTable 弹窗口选
   try {
     const r = await call('/api/app/folder', ticket ? { ticket } : {})
     if (r.kind === 'open') await showVideo(r.id, r.unit)
+    else if (r.kind === 'unknown') await sortFolder(r.ticket)
     else if (r.kind === 'copy' && r.enough) await copyFolder(r)
     clearTimeout(timer); removeEventListener('focus', slow)
     if (said) toast('')
-    if (r.kind === 'unknown') toast(zh('还认不出这个文件夹'), 7000)
     if (r.kind === 'copy' && !r.enough) toast(zh`要 ${roomGB(r.need, Math.ceil)}，磁盘只剩 ${roomGB(r.free, Math.floor)}`, 7000)
     if (r.kind === 'library' && await ask(zh`把素材库换成「${r.name}」？`, [], zh('换'))) {
       const now = await call('/api/app/pick', { ticket: r.ticket })
@@ -4209,8 +4298,12 @@ async function openFolder(ticket) { // 没有 ticket 就由 CuTable 弹窗口选
 }
 async function copyFolder(r) {
   const { id } = await call('/api/app/folder/copy', { ticket: r.ticket })
-  // 同一块盘一眨眼就好，等它好了再给看，进度就不会闪一下。
-  const end = performance.now() + (r.clone ? 1000 : 250)
+  await settleCopy(id, r.clone)
+  await showVideo(id)
+  readCopies()
+}
+async function settleCopy(id, clone) { // 同一块盘一眨眼就好，等它好了再给看，进度就不会闪一下。
+  const end = performance.now() + (clone ? 1000 : 250)
   let items = []
   do {
     await new Promise(ok => setTimeout(ok, 60))
@@ -4218,8 +4311,270 @@ async function copyFolder(r) {
   } while (performance.now() < end && copyLive(items.find(j => j.id === id)))
   ++copyTurn
   copies = new Map(items.map(j => [j.id, j]))
+}
+
+// ---------- 认不出的文件夹：Agent 编排，或者自己勾 ----------
+// 点「开始复制」之前都在 sorts 里，中间那一栏由 sortView 画：正在看、方案、自己勾。点了以后就是上面那套复制。
+const SORT = '/api/app/folder/sort', starting = new Set()
+let sorts = new Map(), sortTimer = 0, sortTurn = 0, sortJob = Promise.resolve(), acting = 0, acted = 0
+const plans = new Map() // 每支最近一次拿到的中间那一栏，换回来马上就有
+const inside = new Map(), unfolded = new Set() // 点开的章里有什么；哪几章开着
+const sortLive = s => s.state === 'look' || s.busy
+const sortSeen = s => !s.busy ? zh('正在看…') : s.files > 99 || innerWidth <= 730 ? zh`正在看 ${share(s.seen, s.files)}%` : zh`正在看 ${s.seen} / ${s.files}` // 还不忙是 CuTable 自己先过一遍文件。卡片窄，三位数写不下
+const sortTag = s => s.state === 'look' || s.state === 'pick' && s.busy ? sortSeen(s) : s.busy ? zh('正在改') : zh('等你看')
+const sortCount = p => p.state === 'pick' ? p.files > 0 : p.files > 0 && (p.chapters.length > 0 || !!p.shared)
+function sortText(p) { // 标题后面
+  if (p.enough === false) return zh`要 ${roomGB(p.need, Math.ceil)}，磁盘只剩 ${roomGB(p.free, Math.floor)}`
+  const size = roomGB(p.bytes, Math.round), m = p.left >= 60 ? Math.round(p.left / 60) : 0
+  const time = m && (m < 60 ? zh`大约 ${m} 分钟` : m % 60 ? zh`大约 ${Math.floor(m / 60)} 小时 ${m % 60} 分钟` : zh`大约 ${m / 60} 小时`)
+  const n = p.chapters?.filter(c => c.unit !== '.').length
+  return (p.state === 'pick' ? [zh('哪些是原片？'), time && size, time] :
+    [n > 0 && zh`${n} 章`, (!n || p.files >= 200 && !time) && zh`${p.files} 个`, size, time]).filter(Boolean).join(' · ')
+}
+async function readSorts() {
+  clearTimeout(sortTimer)
+  if (appState?.state !== 'ready' || document.hidden) return
+  const my = ++sortTurn, d = await call(SORT).catch(() => null)
+  if (my !== sortTurn) return
+  if (d) {
+    const next = new Map(d.items.map(s => [s.id, s]))
+    for (const id of starting) if (sorts.has(id)) next.set(id, sorts.get(id)) // 正在换成复制，等新的列表到了一起换
+    const same = next.size === sorts.size && [...next.keys()].every(id => sorts.has(id))
+    sorts = next
+    for (const id of plans.keys()) if (!sorts.has(id)) plans.delete(id)
+    const at = homePlaces[homeTab].id
+    await Promise.all([...sorts.keys()].filter(id => id === at || !plans.has(id)).map(askPlan)) // 后问，拿到的不会比单子旧
+    if (my !== sortTurn) return
+    same ? $('.overview')?.updateStatus() : $('.overview')?.update()
+  }
+  if ([...sorts.values()].some(sortLive)) sortTimer = setTimeout(readSorts, 1000)
+}
+async function askPlan(id) {
+  const v = plans.get(id)?.v, n = acted, d = await call(SORT + '?' + new URLSearchParams({ id, ...(v && { v }) })).catch(() => null)
+  if (d && !d.same && (!plans.has(id) || !acting && n === acted)) keepPlan(d) // 问的时候正好在改，这份可能是改之前的
+}
+function keepPlan(d) {
+  plans.set(d.id, d)
+  $('.overview')?.sorted()
+}
+async function sortAct(id, body) { // 一个接一个发。全回来了才照后端的画，连着点的时候不会来回跳
+  const job = sortJob.then(() => call(SORT, { id, ...body }))
+  sortJob = job.catch(() => {})
+  acting++
+  let d
+  try { d = await job } finally {
+    acting--; acted++
+    if (!d && plans.has(id)) plans.get(id).v = '' // 没改成，要一份全的盖回来
+    if (!acting) d ? d.state && keepPlan(d) : askPlan(id)
+  }
+}
+const sortSoon = (id, body) => { // 手上那份已经先改了，先画出来
+  $('.overview')?.sorted(true)
+  attempt(sortAct)(id, body)
+}
+async function sortFolder(ticket) {
+  const { id } = await call(SORT, { ticket, lang: Words.lang }), end = performance.now() + 1000
+  while (true) { // 文件少的一眨眼就过完一遍，等过完再给看，不会闪一下
+    await askPlan(id)
+    const p = plans.get(id)
+    if (!p || p.state !== 'look' || p.busy || performance.now() > end) break
+    await new Promise(ok => setTimeout(ok, 60))
+  }
+  sorts.set(id, { state: 'look', busy: true, seen: 0, files: 0, ...plans.get(id), id })
   await showVideo(id)
-  readCopies()
+  readSorts()
+}
+async function startSort(id) {
+  if (starting.has(id)) return
+  const p = plans.get(id)
+  starting.add(id)
+  $('.overview')?.sorted()
+  try {
+    await sortAct(id, { action: 'start' })
+    await settleCopy(id, p.need < p.bytes / 2) // 占不了多少地方，就是在同一块盘上
+    const d = await call('/api/videos')
+    starting.delete(id); sorts.delete(id); plans.delete(id); ++sortTurn; seq++; list = d
+    if (route().page === 'lib') { sig = sign(d); paint(true) }
+  } finally {
+    starting.delete(id)
+    $('.overview')?.sorted()
+    readCopies(); readSorts()
+  }
+}
+const SORT_ICON = { video: 'film', audio: 'mic', music: 'music', image: 'image', project: 'folder' }
+const sortName = t => h('span.sort-name', { translate: 'no' }, h('span', { title: t.name }, t.name), t.secs > 0 && h('small.num', null, Math.floor(t.secs / 60) + ':' + String(Math.floor(t.secs % 60)).padStart(2, '0')))
+function sortTile(id, t, box) { // 一张小图。box：能打勾的
+  const el = h((box ? 'button' : 'span') + '.sort-t', box && { type: 'button', role: 'checkbox', onclick: () => box(el.tile) }, ic(SORT_ICON[t.kind] || 'file'), box && h('span.sort-ck', null, ic('check')))
+  syncTile(el, t, id)
+  return el
+}
+function syncTile(el, t, id) {
+  el.tile = t
+  if (el.title !== t.name) { el.title = t.name; if (el.localName === 'button') el.ariaLabel = t.name }
+  if (t.pic && !el.dead && !el.querySelector('img')) el.querySelector('.ic').after(h('img', { src: '/api/app/folder/pic?' + new URLSearchParams({ id, n: parseInt(t.ids) }), alt: '', loading: 'lazy', decoding: 'async', draggable: false, onerror: e => { el.dead = true; e.target.remove() } }))
+  el.classList.toggle('pile', t.count > 1)
+  let n = el.querySelector('em')
+  if (t.count > 1) { if (!n) el.append(n = h('em.num')); if (n.textContent !== String(t.count)) n.textContent = t.count } else n?.remove()
+  const lock = el.querySelector('.lock')
+  if (t.private && !lock) el.append(h('span.lock', { title: zh('有隐私') }, ic('eye-off')))
+  else if (!t.private) lock?.remove()
+  if (el.localName === 'button') el.ariaChecked = String(!!t.on)
+}
+function sortTiles(parent, id, tiles, more, box) {
+  matchRows(parent, more > 0 ? [...tiles, { ids: 'more' }] : tiles, t => t.ids, t => t.ids === 'more' ? h('small.num.sort-more') : sortTile(id, t, box), (el, t) => {
+    if (t.ids !== 'more') return syncTile(el, t, id)
+    if (el.textContent !== '+' + more) el.textContent = '+' + more
+  })
+}
+function sortView() { // 首页中间那一栏
+  const el = h('div.sort', { hidden: true })
+  let id, v, sync
+  return { el, sync(video, again) {
+    const p = video?.exists && sorts.has(video.id) && plans.get(video.id)
+    el.hidden = !p
+    if (!p) return
+    if (id !== video.id || el.dataset.state !== p.state) {
+      if (id === video.id) el.parentNode.scrollTop = 0 // 从小图换成方案，从头看
+      id = video.id; v = null; el.dataset.state = p.state
+      el.replaceChildren()
+      sync = { look: lookView, ready: planView, pick: pickView }[p.state](el, id)
+    }
+    if (v !== p || again) sync(v = p)
+  } }
+}
+function lookView(el, id) { // 看过的亮起来，不挪位置
+  const grid = h('div.sort-look')
+  el.append(grid)
+  return p => {
+    sortTiles(grid, id, p.tiles, p.more)
+    for (const x of grid.children) if (x.tile) x.toggleAttribute('data-wait', !x.tile.seen)
+  }
+}
+function planView(el, id) {
+  const ask = h('section.sort-ask', { hidden: true }, h('h4'), h('div')), rows = h('div')
+  el.append(ask, rows)
+  const kinds = () => [['raw', zh('原片')], ['clip', zh('素材')], ['project', zh('剪辑工程')]], shares = () => [['bgm', 'BGM'], ['cover', zh('封面')], ['doc', zh('稿子')], ['clip', zh('素材')]]
+  const counts = (x, list) => list.filter(([k]) => x[k] > 0).map(([k, label]) => label + '\u00a0' + x[k]).join('\u00a0· ')
+  let plan
+  const choose = (q, option) => {
+    q.pick = q.pick === option ? null : option
+    sortSoon(id, { action: 'choose', ids: q.ids, option: q.pick })
+  }
+  const act = body => sortAct(id, body), change = attempt(act)
+  function chapterMenu(e, c, first) {
+    e.preventDefault()
+    if (c.unit === '.') return
+    const m = $('#card-menu')
+    m.replaceChildren(menuItem('pencil', zh('改名'), () => renameSort(c, act)),
+      ...first ? [] : [menuItem('into', zh('合到上一章'), () => change({ action: 'merge', unit: c.unit }))],
+      menuItem('x', zh('不带这一章', '菜单'), () => change({ action: 'drop', unit: c.unit })))
+    placeMenu(m, e.clientX, e.clientY)
+  }
+  function fileMenu(e, t, as, unit) {
+    e.preventDefault()
+    const put = as => () => change({ action: 'put', ids: t.ids, as })
+    const kids = [
+      as !== 'raw' && unit !== 'shared' && ['video', 'audio', 'music'].includes(t.kind) && !t.fixed && menuItem('film', zh('当原片'), put('raw')),
+      as !== 'clip' && t.kind !== 'project' && !t.fixed && menuItem('image', zh('当素材'), put('clip')),
+      as !== 'skip' && menuItem('x', zh('不带'), put('skip'))].filter(Boolean)
+    if (!kids.length) return
+    $('#card-menu').replaceChildren(...kids)
+    placeMenu($('#card-menu'), e.clientX, e.clientY)
+  }
+  const look = async unit => { // 点开的那一章里有什么。方案变了重新问，旧的先留着
+    const key = JSON.stringify([id, unit]), at = plan.v
+    if (inside.get(key)?.v === at) return
+    const d = await call(SORT + '?' + new URLSearchParams({ id, unit })).catch(() => null)
+    if (!d) return
+    inside.set(key, { ...d, v: at })
+    if (plan.v !== at) return look(unit)
+    if (el.isConnected) sync(plan)
+  }
+  function toggle(unit) {
+    const key = JSON.stringify([id, unit])
+    unfolded.has(key) ? unfolded.delete(key) : unfolded.add(key)
+    sync(plan)
+  }
+  function item(x) {
+    const strip = h('span.sort-strip'), row = h('button.sort-row', { type: 'button', onclick: () => toggle(x.unit) }, h('span.sort-who', null, h('b'), h('small.num')), strip)
+    return h('div.sort-item' + (x.unit === 'skip' ? '.slim.off' : x.unit === 'shared' ? '.slim' : ''), null, row, h('div.sort-in', { hidden: true }))
+  }
+  function syncItem(el, x) {
+    const [row, box] = el.children, [who, strip] = row.children, key = JSON.stringify([id, x.unit]), want = unfolded.has(key), d = want && inside.get(key), open = !!d
+    if (who.firstChild.textContent !== x.name) who.firstChild.textContent = who.firstChild.title = x.name
+    who.firstChild.translate = !!x.ours
+    if (who.lastChild.textContent !== x.small) who.lastChild.textContent = x.small
+    row.oncontextmenu = x.chapter ? e => chapterMenu(e, x.chapter, x.first) : null
+    row.ariaExpanded = String(open)
+    strip.hidden = open || !x.tiles
+    box.hidden = !open
+    if (x.tiles) sortTiles(strip, id, x.tiles, x.more)
+    if (want) look(x.unit)
+    if (!open) return
+    if (x.unit === 'skip') return matchRows(box, d.more?.skip > 0 ? [...d.skip, { ids: 'more' }] : d.skip, t => t.ids, t => t.ids === 'more' ? h('small.num.sort-more') : h('div.sort-q', null, sortTile(id, t), sortName(t), h('small')), (el, t) => {
+      if (t.ids === 'more') { el.textContent = '+' + d.more.skip; return }
+      syncTile(el.firstChild, t, id)
+      const why = Words.said(t.why) || ''
+      if (el.lastChild.textContent !== why) el.lastChild.textContent = why
+      el.oncontextmenu = e => fileMenu(e, t, 'skip')
+    })
+    matchRows(box, (x.unit === 'shared' ? shares() : kinds()).filter(([k]) => d[k]?.length), ([k]) => k, ([k, label]) => h('section', null, h('h4', null, label), h('div.sort-files')), (el, [k]) => {
+      sortTiles(el.lastChild, id, d[k], d.more?.[k])
+      for (const x2 of el.lastChild.children) x2.oncontextmenu = x2.tile ? e => fileMenu(e, x2.tile, k, x.unit) : null
+    })
+  }
+  function sync(p) {
+    plan = p
+    ask.hidden = !p.ask.length
+    const label = zh`拿不准 ${p.ask.length}`
+    if (ask.firstChild.textContent !== label) ask.firstChild.textContent = label
+    matchRows(ask.lastChild, p.ask, q => q.ids, q => h('div.sort-q', null, sortTile(id, q), sortName(q), h('div.choice')), (el, q) => {
+      syncTile(el.firstChild, q, id)
+      matchRows(el.lastChild, q.options.map((o, i) => ({ ...o, i })), o => o.i + o.label, o => h('button', { type: 'button', translate: o.own && 'no', onclick: () => choose(el.q, o.i) }, o.own ? o.label : Words.said(o.label)), (b, o) => { b.ariaPressed = String(o.i === q.pick) })
+      el.q = q
+    })
+    const big = p.enough === false || p.left >= 60 // 大的时候，每章写多大
+    matchRows(rows, [
+      ...p.chapters.map((c, i) => ({ ...c, chapter: c, first: !i, small: big ? roomGB(c.bytes, Math.round) : counts(c, kinds()) })),
+      ...p.shared ? [{ ...p.shared, unit: 'shared', name: zh('整支共用'), ours: true, small: counts(p.shared, shares()) }] : [],
+      ...p.skip?.count ? [{ unit: 'skip', name: zh`没带进来 ${p.skip.count}`, ours: true, small: p.skip.what.map(x => Words.said(x)).join(' · ') }] : [],
+    ], x => x.unit, item, syncItem)
+  }
+  return sync
+}
+function renameSort(c, act) {
+  const input = h('input', { type: 'text', name: 'name', value: c.name, required: true, autofocus: true, autocomplete: 'off' })
+  formDialog(zh('重命名章节'), h('label', null, zh('名字'), input), h('button.btn.hot', { type: 'submit' }, zh('确定')), async dlg => {
+    const name = input.value.trim()
+    if (!name) throw new Error(zh('请输入章节名字'))
+    if (name !== c.name) await act({ action: 'rename', unit: c.unit, name })
+    dlg.close()
+  })
+  input.select()
+}
+function pickView(el, id) { // 自己勾哪些是原片
+  const flip = (g, t) => {
+    t.on = !t.on; g.on += (t.count || 1) * (t.on ? 1 : -1)
+    sortSoon(id, { action: 'tick', ids: t.ids, on: t.on })
+  }
+  const flipAll = g => {
+    const on = g.on < g.files
+    g.on = on ? g.files : 0
+    for (const t of g.tiles) t.on = on
+    sortSoon(id, { action: 'tick', group: g.name, on })
+  }
+  return p => {
+    matchRows(el, p.groups, g => g.name, g => {
+      const box = h('section', null, h('button.sort-group', { type: 'button', role: 'checkbox', onclick: () => flipAll(box.group) }, h('span.sort-ck', null, ic('check')), h('span', { translate: 'no' }, g.name), h('small.num')), h('div.sort-look'))
+      return box
+    }, (box, g) => {
+      box.group = g
+      const [head, grid] = box.children
+      head.ariaChecked = g.on >= g.files ? 'true' : g.on > 0 ? 'mixed' : 'false'
+      if (head.lastChild.textContent !== String(g.files)) head.lastChild.textContent = g.files
+      sortTiles(grid, id, g.tiles, g.more, t => flip(box.group, t))
+    })
+  }
 }
 
 function setCopyCard(show, text = '', pct = 0) {
@@ -4346,7 +4701,7 @@ function scheduleRefresh() {
   }, jobRunning() ? 2000 : 5000)
 }
 scheduleRefresh()
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); readCopies() } })
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); readCopies(); readSorts() } })
 </script>
 </body>
 </html>

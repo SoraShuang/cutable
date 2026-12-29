@@ -10,8 +10,12 @@ fn main() {
             vec!["-fobjc-arc", "-c", "download.m", "-o", "download.o"],
         ),
         (
+            "clang",
+            vec!["-fobjc-arc", "-c", "peek.m", "-o", "peek.o"],
+        ),
+        (
             "ar",
-            vec!["rcs", "libcutable_native.a", "native.o", "download.o"],
+            vec!["rcs", "libcutable_native.a", "native.o", "download.o", "peek.o"],
         ),
     ] {
         let mut args: Vec<_> = args
@@ -35,9 +39,19 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=native.m");
     println!("cargo:rerun-if-changed=download.m");
+    println!("cargo:rerun-if-changed=peek.m");
     println!("cargo:rustc-link-search=native={out}");
     println!("cargo:rustc-link-lib=static=cutable_native");
-    for f in ["WebKit", "JavaScriptCore", "Cocoa", "CoreGraphics"] {
+    for f in [
+        "WebKit",
+        "JavaScriptCore",
+        "Cocoa",
+        "CoreGraphics",
+        "ImageIO",
+        "AVFoundation",
+        "CoreMedia",
+        "SoundAnalysis",
+    ] {
         println!("cargo:rustc-link-lib=framework={f}")
     }
     tauri_build::build()

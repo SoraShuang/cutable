@@ -52,6 +52,7 @@ pub struct Start {
     pub fast: Option<bool>, // 这个模型没有快速，或者不知道，就是 None
     pub session: Option<String>,
     pub first: Vec<Word>,
+    pub look: bool, // 只许用 CuTable 给的工具，硬盘上什么都改不了
 }
 pub trait Host {
     fn family(&self, f: &Family) -> bool; // 名单变了，落盘。返回存上没有
@@ -176,7 +177,9 @@ fn network_timeout(message: &str) -> bool {
 }
 
 // ---------- Claude Code ----------
+const OURS: &str = "mcp__cutable__";
 struct Claude {
+    look: bool,
     model: String,
     effort: String,
     resume: bool,
@@ -214,16 +217,33 @@ impl Talk for Claude {
             "stream-json",
             "--verbose",
             "--replay-user-messages",
-            "--dangerously-skip-permissions",
-            "--disallowedTools",
-            "AskUserQuestion",
-            "Agent",
-            "Task", // Claude 旧名，部分版本在工具清单中仍用这个名字
             "--model",
             &self.model,
         ]
         .map(String::from)
         .to_vec();
+        let more: &[&str] = if self.look {
+            // 自带的工具一个都不给，别的 MCP 和技能也不带。
+            &[
+                "--tools",
+                "",
+                "--strict-mcp-config",
+                "--disable-slash-commands",
+                "--permission-mode",
+                "dontAsk",
+                "--allowedTools",
+                "mcp__cutable__look_files,mcp__cutable__arrange_files",
+            ]
+        } else {
+            &[
+                "--dangerously-skip-permissions",
+                "--disallowedTools",
+                "AskUserQuestion",
+                "Agent",
+                "Task", // Claude 旧名，部分版本在工具清单中仍用这个名字
+            ]
+        };
+        a.extend(more.iter().map(|s| s.to_string()));
         if !self.effort.is_empty() {
             a.extend(["--effort".into(), self.effort.clone()])
         }
@@ -253,7 +273,14 @@ impl Talk for Claude {
     fn line(&mut self, io: &mut Io, v: &V) {
         match (strv(v, "type"), strv(v, "subtype")) {
             // 它自己开始下一段：后台的活做完了，或者收下了排着的话。
-            ("system", "init") => io.rest = None,
+            ("system", "init") => {
+                io.rest = None;
+                // 动手之前它会报一遍手上有哪些工具。多出一样就不让它干。
+                let ours = |t: &V| t.as_str().is_some_and(|t| t.starts_with(OURS));
+                if self.look && !v["tools"].as_array().is_some_and(|t| t.iter().all(ours)) {
+                    io.fail = Some(Fail::Other)
+                }
+            }
             ("system", "background_tasks_changed") => {
                 io.tasks = v["tasks"].as_array().map_or(0, Vec::len);
                 // 刚做完，它通常马上会接着说。
@@ -314,7 +341,26 @@ impl Talk for Claude {
     }
 }
 // ---------- Codex app-server ----------
+// 编排文件夹时全部关掉的。命令行也关，只读的沙盒再挡一层。
+const OFF: [&str; 15] = [
+    "plugins",
+    "apps",
+    "multi_agent",
+    "multi_agent_v2",
+    "hooks",
+    "browser_use",
+    "browser_use_external",
+    "computer_use",
+    "in_app_browser",
+    "image_generation",
+    "memories",
+    "shell_tool",
+    "unified_exec",
+    "view_image",
+    "tool_suggest",
+];
 struct Codex {
+    look: bool,
     model: String,
     effort: String,
     fast: Option<bool>,
@@ -344,6 +390,20 @@ impl Codex {
         self.next += 1;
         self.calls.insert(self.next, format!("{method} {tag}"));
         io.put(json!({"id":self.next,"method":method,"params":params}))
+    }
+    fn open(&mut self, io: &Io, sandbox: &str, config: V) {
+        let mut p = json!({"cwd":self.cwd,"approvalPolicy":"never","sandbox":sandbox});
+        if !config.is_null() {
+            p["config"] = config
+        }
+        if let Some(t) = self.thread.clone() {
+            p["threadId"] = json!(t);
+            p["excludeTurns"] = json!(true);
+            self.call(io, "thread/resume", p, "")
+        } else {
+            p["model"] = json!(self.model);
+            self.call(io, "thread/start", p, "")
+        }
     }
     fn judge(&self, e: &V) -> Fail {
         let i = &e["codexErrorInfo"];
@@ -399,6 +459,18 @@ impl Talk for Codex {
         // 内置帮手不在 CuTable 的进程和对话名单中。只关本次进程，帮手自己也不能再派活。
         // Ultra 就是最高思考加自动分派，关了就不是 Ultra，所以留着。
         let mut a = vec!["app-server"];
+        if self.look {
+            let off = OFF.iter().flat_map(|f| ["-c".into(), format!("features.{f}=false")]);
+            let more = [
+                "-c",
+                "web_search=\"disabled\"",
+                "-c",
+                "mcp_servers.cutable.default_tools_approval_mode=\"approve\"",
+                "-c",
+                "mcp_servers.cutable.tool_timeout_sec=300",
+            ];
+            return ["app-server".into()].into_iter().chain(off).chain(more.map(String::from)).collect();
+        }
         if self.effort != "ultra" {
             a.extend(["-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"]);
         }
@@ -408,15 +480,12 @@ impl Talk for Codex {
         let who = json!({"clientInfo":{"name":"cutable","title":"CuTable","version":"1"}});
         self.call(io, "initialize", who, "");
         io.put(json!({"method":"initialized"}));
-        let mut p = json!({"cwd":self.cwd,"approvalPolicy":"never","sandbox":"danger-full-access"});
-        if let Some(t) = self.thread.clone() {
-            p["threadId"] = json!(t);
-            p["excludeTurns"] = json!(true);
-            self.call(io, "thread/resume", p, "")
-        } else {
-            p["model"] = json!(self.model);
-            self.call(io, "thread/start", p, "")
+        if self.look {
+            // 用户自己配的 MCP 不归沙盒管，先问有哪些，开对话时一个个关掉。
+            let ask = json!({"cwd":self.cwd,"excludeOrigins":true});
+            return self.call(io, "config/read", ask, "");
         }
+        self.open(io, "danger-full-access", V::Null)
     }
     fn pump(&mut self, io: &mut Io) {
         if !self.ready || self.starting || io.stopping {
@@ -471,11 +540,39 @@ impl Talk for Codex {
                         self.judge(&v["error"])
                     })
                 }
+                "config/read" if !failed => {
+                    let all = v["result"]["config"]["mcp_servers"].as_object();
+                    let others = all.into_iter().flatten().map(|x| x.0).filter(|n| *n != "cutable");
+                    let off = others.map(|n| (format!("mcp_servers.{n}.enabled"), json!(false)));
+                    self.open(io, "read-only", V::Object(off.collect()))
+                }
+                "thread/start" | "thread/resume" if self.look => {
+                    io.session = strv(&v["result"]["thread"], "id").into();
+                    if v["result"]["sandbox"]["type"] != "readOnly" {
+                        io.fail = Some(Fail::Other);
+                        return;
+                    }
+                    let ask = json!({"threadId":io.session});
+                    self.call(io, "mcpServerStatus/list", ask, "")
+                }
                 "thread/start" | "thread/resume" => {
                     io.session = strv(&v["result"]["thread"], "id").into();
                     self.ready = true;
                     self.pump(io)
                 }
+                // 关没关掉，再看一眼。看不清楚也不让它干。
+                "mcpServerStatus/list" => {
+                    let idle = |s: &V| s["tools"].as_object().is_some_and(serde_json::Map::is_empty);
+                    let fine = |s: &V| s["name"] == "cutable" || idle(s);
+                    let all = v["result"]["data"].as_array();
+                    if failed || !v["result"]["nextCursor"].is_null() || !all.is_some_and(|a| a.iter().all(fine)) {
+                        io.fail = Some(Fail::Other);
+                        return;
+                    }
+                    self.ready = true;
+                    self.pump(io)
+                }
+                "config/read" => io.fail = Some(Fail::Other),
                 "turn/start" => {
                     self.starting = false;
                     if failed {
@@ -601,6 +698,7 @@ pub fn run(s: Start, rx: &Receiver<Msg>, tx: &Sender<Msg>, host: &dyn Host) -> R
     let mark = Uuid::new_v4().to_string();
     let mut talk: Box<dyn Talk> = if s.kind == "claude" {
         Box::new(Claude {
+            look: s.look,
             model: s.model,
             effort: s.effort,
             resume: s.session.is_some(),
@@ -610,6 +708,7 @@ pub fn run(s: Start, rx: &Receiver<Msg>, tx: &Sender<Msg>, host: &dyn Host) -> R
         })
     } else {
         Box::new(Codex {
+            look: s.look,
             model: s.model,
             effort: s.effort,
             fast: s.fast,
@@ -830,6 +929,7 @@ mod tests {
     use super::*;
     fn claude(error: &str, reset: Option<u64>) -> Claude {
         Claude {
+            look: false,
             model: "haiku".into(),
             effort: String::new(),
             resume: false,
@@ -840,6 +940,7 @@ mod tests {
     }
     fn codex() -> Codex {
         Codex {
+            look: false,
             model: String::new(),
             effort: String::new(),
             fast: None,
