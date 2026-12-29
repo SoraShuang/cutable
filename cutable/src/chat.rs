@@ -576,26 +576,30 @@ fn snapshot(dir: &Path, root: bool) -> V {
     });
     V::Object(list.collect())
 }
+// 每个工程比 base 里多出来的版本，新的在前。
+fn added(dir: &Path, root: bool, base: &V) -> Vec<(String, PathBuf, Versions)> {
+    let more = |(sub, p): (String, PathBuf)| {
+        let old: Versions = match base.get(&sub) {
+            None => vec![],
+            // 动手前没读出来的，说不准
+            Some(v) => serde_json::from_value(v.clone()).ok()?,
+        };
+        let mut now = versions::saved(&p).ok()?;
+        if old.contains(now.first()?) {
+            return None;
+        }
+        now.retain(|v| !old.contains(v));
+        Some((sub, p, now))
+    };
+    projects(dir, root).into_iter().filter_map(more).collect()
+}
 // 比动手前新的最后一版。
 fn newest(dir: &Path, root: bool, base: &V) -> Option<V> {
     let mut best: Option<(f64, V)> = None;
-    for (sub, p) in projects(dir, root) {
-        let old: Versions = match base.get(&sub) {
-            None => vec![],
-            Some(v) => match serde_json::from_value(v.clone()) {
-                Ok(l) => l,
-                Err(_) => continue, // 动手前没读出来，说不准
-            },
-        };
-        let Some(top) = versions::saved(&p).ok().and_then(|l| l.into_iter().next()) else {
-            continue;
-        };
-        if old.contains(&top) {
-            continue;
-        }
-        let at = versions::saved_at(&p, &top);
+    for (sub, p, more) in added(dir, root, base) {
+        let at = versions::saved_at(&p, &more[0]);
         if best.as_ref().is_none_or(|b| at >= b.0) {
-            best = Some((at, json!({"v":top.0,"sub":sub})))
+            best = Some((at, json!({"v":more[0].0,"sub":sub})))
         }
     }
     best.map(|b| b.1)
@@ -787,6 +791,8 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
         _ => return Err(bad(400, "没有要说的话")),
     };
     let live = known.as_ref().and_then(|k| st.rounds.get(k).cloned());
+    let mut effort = effort.to_owned();
+    let mut usual = String::new();
     let bin = if let Some(r) = &live {
         if r.stop.load(Ordering::Acquire) {
             return Err(bad(409, "正在停下，等一会儿再发"));
@@ -809,6 +815,12 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
         if !effort.is_empty() && !levels.any(|e| e["id"] == effort) {
             return Err(bad(400, "没有这一档思考强度"));
         }
+        // 不说用哪一档，Codex 会沿用上一轮的，可能还是要剪几个小时的那种。
+        if effort.is_empty() {
+            effort = strv(m, "effort").into()
+        }
+        // 要剪几个小时的那一档只留在选了它的这一章，不当成别的章的默认。
+        usual = if effort == cli::LONG { strv(m, "effort").into() } else { effort.clone() };
         a.bin.clone()
     };
     // 先落盘再动手。存不上就当没发过。
@@ -831,11 +843,12 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
     if live.is_none() {
         room["agent"] = json!(kind);
         room["model"] = json!(model);
-        room["effort"] = (!effort.is_empty()).then_some(effort).into();
+        room["effort"] = (!effort.is_empty()).then_some(effort.clone()).into();
         room["state"] = json!("starting");
         room["since"] = json!(now());
     }
-    let pick = json!({"agent":room["agent"],"model":room["model"],"effort":room["effort"]});
+    let usual = (!usual.is_empty()).then_some(usual);
+    let pick = json!({"agent":room["agent"],"model":room["model"],"effort":usual});
     if let Err(e) = write(&mut st, &key) {
         let list = book(&mut st, &p.file)?["chats"].as_array_mut().unwrap();
         if let Some(i) = list.iter().position(|c| c["id"] == key.1) {
@@ -876,7 +889,7 @@ fn send(d: &Arc<Desk>, p: &Place, b: &V) -> Res<V> {
             dir: p.dir.clone(),
             root: p.root,
             bin: bin.unwrap(),
-            effort: effort.into(),
+            effort,
             round,
             had: Mutex::new(V::Null),
             expect: Mutex::new(false),
@@ -955,7 +968,8 @@ impl Job {
                 });
                 end = self.run(rx, Some(recap));
             }
-            let found = newest(&self.dir, self.root, &base);
+            self.saved();
+            let found = newest(&self.dir, self.root, &self.get("base"));
             if end == Err(Fail::Auth) {
                 let mut st = lock();
                 st.link.out.insert(self.round.agent, Instant::now());
@@ -968,6 +982,11 @@ impl Job {
                 return;
             }
         }
+    }
+    fn get(&self, name: &str) -> V {
+        let mut st = lock();
+        let room = room(&mut st, &self.key).ok();
+        room.map_or(V::Null, |r| r[name].clone())
     }
     fn run(&self, rx: &Receiver<Msg>, recap: Option<String>) -> Result<End, Fail> {
         // 上一轮没停干净的先停掉，两个不能同时剪。
@@ -1094,19 +1113,50 @@ impl Host for Job {
             room["state"] = json!("running")
         })
     }
-    fn say(&self, text: &str) {
+    fn say(&self, text: &str, aloud: bool) {
         let text = text.trim();
         if text.is_empty() {
             return;
         }
-        // 说过的都存着，换 Agent 时交接用。页面只看第一句和最后一句。
+        // 说过的都存着，换 Agent 时交接用。页面只看第一句、最后一句，和途中专门跟人说的。
         let short = text.chars().count() <= 60;
-        let hide = !(std::mem::take(&mut *self.expect.lock().unwrap()) && short);
+        let first = std::mem::take(&mut *self.expect.lock().unwrap());
+        let hide = !(aloud || first && short);
         let key = Uuid::new_v4().to_string();
         *self.said.lock().unwrap() = Some(key.clone());
         change(&self.key, |room| {
             let m = json!({"key":key,"kind":"agent","at":stamp(room),"text":text,"agent":self.round.agent,"hide":hide});
             msgs(room).push(m)
+        })
+    }
+    fn saved(&self) {
+        // 这一档一轮可能几个小时，存一版就说一版。别的档等结束时只说最后一版。
+        if self.effort != cli::LONG {
+            return;
+        }
+        let (old, since) = (self.get("base"), self.get("since").as_f64().unwrap_or(0.));
+        let (mut base, mut list) = (old.clone(), vec![]);
+        for (sub, p, mut more) in added(&self.dir, self.root, &old) {
+            for v in more.iter().rev() {
+                // 换到别的分支会冒出一串旧版本，那些不算。
+                let at = versions::saved_at(&p, v);
+                if at == 0. || at + 60_000. >= since {
+                    list.push((at, json!({"v":v.0,"sub":sub})))
+                }
+            }
+            let had: Versions = serde_json::from_value(old[&sub].clone()).unwrap_or_default();
+            more.extend(had);
+            base[&sub] = json!(more)
+        }
+        if base == old {
+            return;
+        }
+        list.sort_by(|a, b| a.0.total_cmp(&b.0));
+        change(&self.key, |room| {
+            for (_, v) in list {
+                add_version(room, Some(v))
+            }
+            room["base"] = base
         })
     }
     fn turn(&self) {

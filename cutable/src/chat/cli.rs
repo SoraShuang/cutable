@@ -241,17 +241,26 @@ fn output(bin: &Path, args: &[&str], limit: Duration) -> Option<(bool, String)> 
 
 // ---------- 登录状态和模型 ----------
 const EFFORTS: [(&str, &str); 5] = [
-    ("low", "低"),
-    ("medium", "中"),
-    ("high", "高"),
-    ("xhigh", "更高"),
-    ("max", "最高"),
+    ("low", "Low"),
+    ("medium", "Medium"),
+    ("high", "High"),
+    ("xhigh", "Extra High"),
+    ("max", "Max"),
 ];
+// 一轮可能剪几个小时的那一档。
+pub const LONG: &str = "persistent";
 fn efforts<'a>(ids: impl Iterator<Item = &'a str>) -> V {
-    let have: Vec<&str> = ids.collect();
-    EFFORTS
-        .iter()
-        .filter(|(id, _)| have.contains(id))
+    let have: Vec<&str> = ids.filter(|i| !i.is_empty()).collect();
+    let known = EFFORTS.iter().filter(|(id, _)| have.contains(id)).copied();
+    // 后来才有的几档照它报的先后排在后面，不认识的用原来的名字。
+    let more = have.iter().filter(|i| !EFFORTS.iter().any(|e| e.0 == **i));
+    let more = more.map(|id| match *id {
+        "ultra" => ("ultra", "Ultra"),
+        LONG => (LONG, "Persistent"),
+        id => (id, id),
+    });
+    known
+        .chain(more)
         .map(|(id, name)| json!({"id":id,"name":name}))
         .collect()
 }

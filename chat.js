@@ -61,26 +61,163 @@ const Chat = (() => {
   }
   const logo = id => { const k = iconOf(id); return k ? h('img', { src: `/logo/models/${k}.svg`, alt: '' }) : h('span.ch-bot', null, ic('bot')) }
 
-  // ---------- 选模型 ----------
-  let menu
-  function openModels(room, btn) {
-    if (!menu) document.body.append(menu = h('div.ctx-menu.ch-models', { id: 'chat-menu', popover: 'auto', role: 'menu', 'aria-label': '选模型' }))
-    const now = room.choice(), model = now && agents().find(a => a.id === now.agent)?.models.find(m => m.id === now.model)
-    const set = next => { menu.hidePopover(); room.pick(next) }
-    const list = h('div.ch-list', null, link.agents.filter(a => a.st !== 'missing').flatMap((a, i) => [i > 0 && h('hr'), ...(a.st === 'ready' ? (a.models || []).map(m => {
-      const on = now?.agent === a.id && now.model === m.id
-      return h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(on), onclick: () => set({ agent: a.id, model: m.id, effort: on ? now.effort : m.effort }) },
-        logo(a.id), h('span', null, m.name), h('span.grow'), on && ic('check'))
-    }) : [h('button', { type: 'button', role: 'menuitem', onclick: () => { menu.hidePopover(); signIn(a) } }, logo(a.id), h('span', null, a.name), h('span.grow'), h('small', null, signWord(a)))])]).filter(Boolean))
-    menu.replaceChildren(list) // 模型自己滚，「思考强度」一直在底下
-    if (model?.efforts?.length) menu.append(h('hr'), h('div.ch-eff', { role: 'group', 'aria-label': '思考强度' }, h('small', null, '思考强度'),
-      h('div', null, model.efforts.map(x => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(x.id === now.effort), onclick: () => set({ ...now, effort: x.id }) }, x.name)))))
+  // ---------- 选模型和思考强度 ----------
+  // 两页：滑条选强度，「‹」去选模型。光标一直留在输入框里，按键由 onKey 转给菜单
+  const LONG = 'persistent' // 一轮可能剪几个小时的那一档，只留在选了它的这一章
+  const installed = () => (link?.agents || []).filter(a => a.st !== 'missing')
+  const modelOf = x => agentOf(x?.agent)?.models?.find(m => m.id === x.model)
+  const usual = m => m?.effort || (m?.efforts?.find(e => e.id === 'medium') || m?.efforts?.[0])?.id // Claude 不说默认哪一档。它自己不设时是 Medium
+  const fit = x => ({ agent: x.agent, model: x.model, effort: modelOf(x)?.efforts?.some(e => e.id === x.effort) ? x.effort : usual(modelOf(x)) })
+  const steps = x => { const l = modelOf(x)?.efforts; return l?.length > 1 ? l : null } // 只有一档的没得选
+  let menu, shown = null // shown：菜单开着时才有
+  const closeMenu = () => { if (shown) menu.hidePopover() }
+  function openMenu(room, btn, byKey) {
+    if (!menu) {
+      document.body.append(menu = h('div.ctx-menu.ch-models', { id: 'chat-menu', popover: 'auto', role: 'dialog', 'aria-label': '模型和思考强度',
+        onmousedown: e => e.preventDefault(), onbeforetoggle: e => { if (e.newState === 'closed') shut() } }))
+      addEventListener('resize', () => { if (shown) place() })
+      addEventListener('hashchange', closeMenu)
+    }
+    const now = room.choice()
+    shown = { room, btn, tab: now?.agent || room.agent }
+    turn(steps(now) ? 'level' : 'model')
+    place()
     menu.showPopover()
-    const r = btn.getBoundingClientRect(), m = menu.getBoundingClientRect()
-    menu.style.left = Math.max(8, Math.min(r.left, innerWidth - m.width - 8)) + 'px'
-    menu.style.top = Math.max(8, r.top - m.height - 6) + 'px'
-    const on = list.querySelector('[aria-checked=true]')
-    if (on) list.scrollTop = on.offsetTop - (list.clientHeight - on.offsetHeight) / 2 // 打开就看得见现在用的
+    aim()
+    if (byKey) enter()
+    btn.setAttribute('aria-expanded', 'true')
+    document.addEventListener('keydown', onKey, true)
+  }
+  function shut() { // 不管怎么关的都走这里。正拖着就停在最近的一档
+    const { btn, finish } = shown
+    shown = null
+    document.removeEventListener('keydown', onKey, true)
+    btn.setAttribute('aria-expanded', 'false')
+    finish?.()
+  }
+  function place() { // 在输入框上面往上长，两页底边是同一条。窗口太矮才盖住输入框
+    const box = shown.btn.closest('.ch-box').getBoundingClientRect()
+    shown.over ??= box.top >= 216
+    const base = Math.round(shown.over ? box.top : shown.btn.getBoundingClientRect().top)
+    menu.style.left = Math.max(8, Math.min(box.left, innerWidth - 308)) + 'px'
+    menu.style.bottom = innerHeight - base + 11 + 'px'
+    menu.style.setProperty('--room', base - 19 + 'px')
+  }
+  const sigOf = room => { const c = room.choice(); return JSON.stringify([link.agents, c?.agent, c?.model]) }
+  function turn(page) { // 换页
+    const own = menu.contains(document.activeElement)
+    Object.assign(shown, { page, sig: sigOf(shown.room), finish: null })
+    menu.replaceChildren(page === 'level' ? levelPage() : modelPage())
+    aim()
+    if (own) enter()
+  }
+  function sync(room) { // 菜单开着时，外面变了就跟上：开剪了、登录好了、输入框长高了
+    if (shown?.room !== room) return
+    if (shown.btn.disabled || shown.btn.hidden) return closeMenu()
+    place()
+    if (shown.finish || shown.sig === sigOf(room)) return
+    const y = menu.querySelector('.ch-ls')?.scrollTop
+    turn(shown.page === 'level' && steps(room.choice()) ? 'level' : 'model')
+    if (y) menu.querySelector('.ch-ls')?.scrollTo(0, y)
+  }
+  function aim() { // 打开就看得见现在用的
+    const on = menu.querySelector('.ch-ls [aria-checked=true]'), list = on?.parentNode
+    if (on) list.scrollTop = on.offsetTop - (list.clientHeight - on.offsetHeight) / 2
+  }
+  const enter = () => (menu.querySelector('.ch-sl,.ch-ls [aria-checked=true]') || menu.querySelector('.ch-ls button') || menu.querySelector('button'))?.focus({ preventScroll: true }) // 用键盘打开的，光标进菜单，读屏才念得出来
+
+  function levelPage() {
+    const me = shown, { room } = me, now = room.choice(), list = steps(now), last = list.length - 1
+    let i = list.findIndex(e => e.id === now.effort)
+    me.tab = now.agent // 再进模型页，停在现在这一家
+    const word = h('b'), dots = list.map((_, k) => h('i', { style: '--k:' + k / last }))
+    const bar = h('div.ch-sl', { role: 'slider', tabindex: '0', 'aria-label': '思考强度', 'aria-valuemin': '0', 'aria-valuemax': String(last) }, h('u'), dots, h('s'))
+    const show = (p, k) => { // p：圆钮在哪，0 到 1。k：离它最近的一档
+      bar.style.setProperty('--p', p)
+      dots.forEach((d, n) => d.toggleAttribute('data-in', n / last < p))
+      word.textContent = list[k].name
+      bar.setAttribute('aria-valuenow', k); bar.setAttribute('aria-valuetext', list[k].name)
+    }
+    const settle = k => { i = k; show(k / last, k); list[k].id === room.choice()?.effort ? room.peek(null) : room.pick({ ...now, effort: list[k].id }) }
+    me.go = move => { if (!me.finish) settle(Math.max(0, Math.min(last, move(i, last)))) }
+    bar.onpointerdown = e => {
+      if (e.button || me.finish) return
+      const r = bar.getBoundingClientRect(), wide = r.width - 32, off = e.clientX - r.left - 16 - i / last * wide, near = Math.abs(off) < 18, grab = near ? off : 0
+      let k = i
+      const follow = e => { const p = Math.max(0, Math.min(1, (e.clientX - r.left - 16 - grab) / wide)); k = Math.round(p * last); show(p, k); room.peek(list[k].id) }
+      const stick = () => bar.setAttribute('data-drag', ''), late = near ? stick() : setTimeout(stick, 160) // 点在别处时，圆钮先滑过来再跟着手走
+      me.finish = () => {
+        clearTimeout(late); bar.removeAttribute('data-drag')
+        bar.onpointermove = bar.onpointerup = bar.onpointercancel = bar.onlostpointercapture = me.finish = null
+        settle(k)
+      }
+      bar.setPointerCapture(e.pointerId)
+      bar.onpointermove = follow
+      bar.onpointerup = bar.onpointercancel = bar.onlostpointercapture = me.finish
+      follow(e)
+    }
+    show(i / last, i)
+    return h('div.ch-ef', { 'data-agent': now.agent }, h('div.ch-lv', null,
+      h('button.ch-back', { type: 'button', title: '换模型', 'aria-label': '换模型', onclick: () => turn('model') }, ic('chevron-left')),
+      word, h('button.ch-who', { type: 'button', onclick: () => turn('model') }, modelOf(now).name)), bar)
+  }
+
+  function modelPage() {
+    const { room } = shown, now = room.choice(), all = installed()
+    if (!all.some(a => a.id === shown.tab)) shown.tab = all[0]?.id
+    const list = h('div.ch-ls', { role: 'radiogroup', 'aria-label': '模型', onpointermove: () => mark() })
+    const mark = row => { for (const b of list.querySelectorAll('button')) b.toggleAttribute('data-at', b === row) }
+    const fill = () => {
+      const a = agentOf(shown.tab)
+      list.replaceChildren(h('div.ch-hd', null, '模型'), ...(a?.st === 'ready' ? (a.models || []).map(m => {
+        const on = now?.agent === a.id && now.model === m.id
+        return h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), onclick: () => {
+          const next = fit({ agent: a.id, model: m.id, effort: now?.effort })
+          room.pick(next)
+          steps(next) ? turn('level') : closeMenu()
+        } }, h('span', null, m.name), on && ic('check'))
+      }) : a ? [h('button', { type: 'button', onclick: () => { closeMenu(); signIn(a) } }, h('span', null, signWord(a)))] : []))
+    }
+    const tabs = all.map(a => h('button', { type: 'button', role: 'tab', title: a.name, 'aria-label': a.name, onclick: () => flip(a.id) }, logo(a.id)))
+    const flip = id => { // 换一家：只换右边，图标不重画
+      const own = list.contains(document.activeElement)
+      shown.tab = id; fill()
+      tabs.forEach((t, n) => t.setAttribute('aria-selected', String(all[n].id === id)))
+      list.scrollTop = 0; aim()
+      if (own) enter()
+    }
+    const rows = () => [...list.querySelectorAll('button')], at = l => { const i = l.findIndex(b => b.hasAttribute('data-at')); return i < 0 ? l.findIndex(b => b.ariaChecked === 'true') : i }
+    shown.step = way => {
+      const l = rows(), i = at(l), row = l[i < 0 ? 0 : Math.max(0, Math.min(l.length - 1, i + way))]
+      if (!row) return
+      mark(row); row.scrollIntoView({ block: 'nearest' })
+      if (menu.contains(document.activeElement)) row.focus({ preventScroll: true })
+    }
+    shown.side = way => { const to = all[all.findIndex(a => a.id === shown.tab) + way]; if (to) flip(to.id) }
+    shown.press = () => { const l = rows(); l[at(l)]?.click() }
+    flip(shown.tab)
+    return h('div.ch-mp', null, h('div.ch-rail', { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': 'Agent' }, tabs), list)
+  }
+
+  function onKey(e) { // 菜单开着时先问它。打字、选字、换行照旧归输入框
+    if (typing(e) || e.altKey || e.ctrlKey || e.metaKey) return
+    const level = shown.page === 'level', key = e.key, onBtn = menu.contains(e.target) && e.target.matches('button')
+    let mine = true
+    if (key === 'Escape') !level && steps(shown.room.choice()) ? turn('level') : closeMenu()
+    else if (key === 'Tab') {
+      const all = [...menu.querySelectorAll('button,[tabindex]')], i = all.indexOf(document.activeElement), way = e.shiftKey ? -1 : 1
+      all.at(i < 0 ? Math.min(way, 0) : (i + way) % all.length).focus()
+    } else if (e.shiftKey) mine = false
+    else if (key === 'Enter') { if (onBtn) mine = false; else if (!e.repeat) level ? closeMenu() : shown.press() }
+    else if (level && ['ArrowRight', 'ArrowUp'].includes(key)) shown.go(i => i + 1)
+    else if (level && ['ArrowLeft', 'ArrowDown'].includes(key)) shown.go(i => i - 1)
+    else if (level && key === 'Home') shown.go(() => 0)
+    else if (level && key === 'End') shown.go((_, last) => last)
+    else if (!level && ['ArrowUp', 'ArrowDown'].includes(key)) shown.step(key === 'ArrowUp' ? -1 : 1)
+    else if (!level && ['ArrowLeft', 'ArrowRight'].includes(key)) shown.side(key === 'ArrowLeft' ? -1 : 1)
+    else mine = false
+    if (mine) e.preventDefault()
+    if (mine || e.target.localName !== 'textarea') e.stopPropagation()
   }
 
   // ---------- 一章的对话 ----------
@@ -92,7 +229,10 @@ const Chat = (() => {
     const out = new Map(), rows = new Map(), wide = new Set()
 
     const box = h('textarea', { rows: 1, maxlength: 8000, 'aria-label': '跟 Agent 说' })
-    const mdl = h('button.mdl', { type: 'button', 'aria-haspopup': 'menu', onclick: () => openModels(self, mdl) })
+    let wasOpen = false, ahead = null // ahead：滑条正拖到的那一档，松手才算数
+    const mdl = h('button.mdl', { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onpointerdown: () => { wasOpen = !!shown },
+      onclick: e => { (e.detail ? wasOpen : shown) ? closeMenu() : openMenu(self, mdl, !e.detail) } }) // 点在外面它自己会关，所以按下时就得看开没开
+    const level = h('i')
     const go = h('button.ch-go', { type: 'button', onclick: () => go.hasAttribute('data-stop') ? stop() : submit() })
     const comp = h('div.ch-box', { onclick: e => { if (e.target === comp) box.focus({ preventScroll: true }) } }, box, h('div.row', null, mdl, h('span.grow'), go))
     const log = h('div.ch-log', { 'data-scroll': true, 'aria-live': 'polite' })
@@ -114,14 +254,14 @@ const Chat = (() => {
     const going = () => [...out.values()].findLast(o => o.m.status === 'sending')
     const who = () => going()?.sel?.agent || was?.agent || choice()?.agent
     const held = () => live() && was || going()?.sel // 正在剪时只能接着跟这一个说
-    const ok = x => x?.agent && agents().some(a => a.id === x.agent && a.models.some(m => m.id === x.model)) && x
+    const ok = x => x?.agent && agents().some(a => a.id === x.agent && a.models.some(m => m.id === x.model)) && fit(x)
     const settled = () => loaded ? choice() : ok(mine) || null // 记录还没读回来：自己选过的才算数，别的等读回来再定
     function choice() {
       if (held()) return held()
-      if (ok(mine) || ok(was)) return ok(mine) || was
+      if (ok(mine) || ok(was)) return ok(mine) || ok(was)
       if (was && agentOf(was.agent)?.st !== 'ready') return null // 登录过期了，不悄悄换成另一个
       const a = agents().find(a => a.id === was?.agent) || agents()[0]
-      return !was && ok(link?.last) || (a ? { agent: a.id, model: a.models[0].id, effort: a.models[0].effort } : null)
+      return !was && ok(link?.last) || (a ? fit({ agent: a.id, model: a.models[0].id }) : null)
     }
 
     // ---------- 滚动：在最底下才跟着走 ----------
@@ -207,8 +347,9 @@ const Chat = (() => {
     const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString()
     const waitText = h('span.num'), waitDots = h('div.bb.ch-wait', null, h('i'), h('i'), h('i'), waitText)
     function wait() {
-      const min = state === 'running' && since ? Math.floor((Date.now() - since) / 60000) : 0
-      const text = state !== 'running' || going() && !since ? '' : min > 0 ? `正在剪 · ${min} 分钟` : '正在剪'
+      const min = state === 'running' && since ? Math.floor((Date.now() - since) / 60000) : 0, hours = Math.floor(min / 60)
+      const spent = [hours && hours + ' 小时', min % 60 && min % 60 + ' 分钟'].filter(Boolean).join(' ')
+      const text = state !== 'running' || going() && !since ? '' : '正在剪' + (spent && ' · ' + spent)
       if (waitText.textContent !== text) waitText.textContent = text
     }
     const note = (text, label, run) => says(who(), h('div.bb.ch-note', null, h('span', null, text), h('button.btn.outlined.sm', { type: 'button', disabled: linking, onclick: run }, label)))
@@ -278,20 +419,23 @@ const Chat = (() => {
       const hint = !loaded && !out.size ? '' : live() ? '接着说…' : server.length || out.size ? '还想改哪里？' : '想怎么剪？'
       if (box.placeholder !== hint) box.placeholder = hint
       const a = agentOf((sel || was)?.agent), m = sel && a?.models?.find(m => m.id === sel.model), name = m?.name || a?.name
-      const sig = JSON.stringify([a?.id, name]), eff = m?.efforts?.find(x => x.id === sel.effort)?.name
-      if (mdl.dataset.sig !== sig) { mdl.dataset.sig = sig; mdl.replaceChildren(...(name ? [logo(a.id), h('span', null, name), ic('chevron-down')] : [])) }
-      mdl.hidden = !name
+      const sig = JSON.stringify([a?.id, name]), eff = m?.efforts?.find(x => x.id === (ahead || sel.effort))?.name || ''
+      if (mdl.dataset.sig !== sig) { mdl.dataset.sig = sig; mdl.replaceChildren(...(name ? [logo(a.id), h('span', null, name), level, ic('chevron-down')] : [])) }
+      if (level.textContent !== eff) level.textContent = eff
+      level.hidden = !eff
+      mdl.hidden = !name || !loaded && !tried // 记录还没读回来，先空着，免得写错了又变
       mdl.disabled = !!held()
       if (name) mdl.title = name + (eff ? ' · ' + eff : '')
+      sync(self)
     }
-    box.addEventListener('input', compose)
+    box.addEventListener('input', () => { closeMenu(); compose() }) // 接着打字了，菜单就收起，回车直接发
     box.addEventListener('compositionstart', () => { composing = true; compose() })
     box.addEventListener('compositionend', () => { composing = false; compose() })
     box.addEventListener('blur', () => { composing = false })
     box.addEventListener('keydown', e => {
       if (typing(e)) return
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!go.disabled && !go.hasAttribute('data-stop')) submit() }
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); menu?.matches(':popover-open') ? menu.hidePopover() : box.blur() } // 光标一直在输入框里，菜单开着就先关菜单
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.blur() }
     })
     root.addEventListener('mousedown', e => { if (e.target.closest('.ch-go,.mdl,.ch-down')) e.preventDefault() }) // 点按钮不把光标从输入框带走
 
@@ -305,7 +449,7 @@ const Chat = (() => {
       const list = all.slice(-20), said = list.filter(m => m.kind === 'agent').map(m => m.agent)
       if (!list.length) return ''
       const last = all.slice(all.findLastIndex(m => m.kind === 'me') + 1).filter(m => m.kind === 'agent')
-      const broke = ended && last.length < 2 && last.every(m => m.agent === was?.agent) && server.findLast(m => m.kind === 'me')?.status !== 'failed' // 正常剪完的，应一声之后还有一句结果
+      const broke = ended && (last.length < 2 || was?.effort === LONG) && last.every(m => m.agent === was?.agent) && server.findLast(m => m.kind === 'me')?.status !== 'failed' // 正常剪完的，应一声之后还有一句结果。能剪几个小时的那一档途中也说话，不看句数
       return [title([...new Set(said.length ? said : [was?.agent])].map(nameOf).join('、')),
         ...list.map(m => m.kind === 'me' ? '我：' + plain(m.show) : m.kind === 'version' ? `（存了 ${V(m.v)}）` : nameOf(m.agent) + '：' + m.text),
         broke && (ended === 'stopped' ? '（这一轮被我停下了，没做完）' : '（这一轮出错断了，没做完）'),
@@ -351,7 +495,7 @@ const Chat = (() => {
           if (gone()) return
           o.m.status = 'sent'; bound = true
           was = { agent: sel.agent, model: sel.model, effort: sel.effort }
-          if (link) link.last = was
+          if (link) link.last = { ...was, effort: was.effort === LONG ? usual(modelOf(was)) : was.effort }
           if (!live()) { state = 'starting'; since = null; error = null }
           lastAt = Date.now()
           render(); chatDots(); wake()
@@ -455,7 +599,7 @@ const Chat = (() => {
     }
 
     // ---------- 都没登录时 ----------
-    const installed = () => (link?.agents || []).filter(a => a.st !== 'missing'), cardSig = () => JSON.stringify(installed().map(a => [a.id, a.st, linking]))
+    const cardSig = () => JSON.stringify(installed().map(a => [a.id, a.st, linking]))
     const cards = () => installed().map(a => h('div.lk-r', null, logo(a.id), h('div', null, h('b', null, a.name), a.st === 'signing' && h('small', null, WAITING)),
       h('button.btn' + (a.st === 'signing' ? '' : '.primary'), { type: 'button', disabled: linking, onclick: () => signIn(a) }, signWord(a))))
     function face() {
@@ -463,11 +607,13 @@ const Chat = (() => {
       gate.hidden = !gated; main.hidden = comp.hidden = gated
       if ((gate.dataset.sig || '') !== sig) { gate.dataset.sig = sig; gate.replaceChildren(...(sig ? [h('h3', null, '选一个 Agent 帮你剪'), ...cards()] : [])) }
       if (!gated) render()
+      else if (shown?.room === self) closeMenu()
     }
 
     const self = {
       unit, root, d: null, c: null, face, render, pull, send, choice, settle,
-      pick(next) { mine = next; compose() },
+      pick(next) { mine = next; ahead = null; compose() },
+      peek(effort) { ahead = effort; compose() },
       at(d, c) { self.d = d; self.c = c; stale = false },
       move(unit) { // 章节改了名。没发出去的话里写着旧路径，重新拼
         self.unit = unit; moves++; stale = true

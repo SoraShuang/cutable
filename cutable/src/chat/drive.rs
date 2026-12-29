@@ -51,7 +51,8 @@ pub trait Host {
     fn may(&self, key: &str) -> bool; // 还能不能再递。同一句自动递的次数有上限
     fn accepted(&self, key: &str, session: &str);
     fn doubt(&self, key: &str); // 说不准它收没收到，标成没发出去
-    fn say(&self, text: &str);
+    fn say(&self, text: &str, aloud: bool); // aloud：专门跟人说的，不是自言自语
+    fn saved(&self); // 该看看有没有存出新版本了
     fn turn(&self); // 说完了一段，手上没有别的活
     fn close(&self) -> bool; // 想收尾。还有没递进去的话就返回 false
     fn fresh(&self) -> bool; // 最后一句被收下以后，有没有存出新版本
@@ -239,7 +240,7 @@ impl Talk for Claude {
                 io.rest = None;
                 for c in v["message"]["content"].as_array().into_iter().flatten() {
                     if c["type"] == "text" {
-                        io.host.say(strv(c, "text"))
+                        io.host.say(strv(c, "text"), false)
                     }
                 }
             }
@@ -313,6 +314,23 @@ impl Codex {
             _ => Fail::Other,
         }
     }
+}
+// 问人的话可能带着几个问题和选项，正文里没有的补在后面。
+fn spoken(item: &V) -> String {
+    let mut text = strv(item, "text").to_owned();
+    for q in item["questions"].as_array().into_iter().flatten() {
+        let title = strv(q, "title");
+        if !text.contains(title) {
+            text = format!("{text}\n\n{title}")
+        }
+        for o in q["options"].as_array().into_iter().flatten() {
+            let o = o.as_str().unwrap_or("");
+            if !text.contains(o) {
+                text = format!("{text}\n- {o}")
+            }
+        }
+    }
+    text
 }
 fn input(text: &str) -> V {
     json!([{"type":"text","text":text,"text_elements":[]}])
@@ -444,7 +462,9 @@ impl Talk for Codex {
                 let done = method == "item/completed";
                 match strv(item, "type") {
                     "userMessage" => return io.accept(strv(item, "clientId")),
-                    "agentMessage" if done => io.host.say(strv(item, "text")),
+                    "agentMessage" if done => {
+                        io.host.say(&spoken(item), item["delivery"] == "async")
+                    }
                     "commandExecution" if done => {
                         self.open.remove(strv(item, "id"));
                     }
@@ -600,7 +620,7 @@ pub fn run(s: Start, rx: &Receiver<Msg>, tx: &Sender<Msg>, host: &dyn Host) -> R
     let (mut looked, mut heard) = (Instant::now(), Instant::now());
     let (mut stop, mut eof) = (None::<Instant>, false);
     let (mut gone, mut fresh) = (false, (Instant::now(), false));
-    let mut spent = Instant::now();
+    let (mut spent, mut seen) = (Instant::now(), Instant::now());
     family.worked();
     let end = loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
@@ -633,6 +653,12 @@ pub fn run(s: Start, rx: &Receiver<Msg>, tx: &Sender<Msg>, host: &dyn Host) -> R
             looked = Instant::now();
             if family.look() {
                 host.family(&family);
+            }
+            // 它有动静就看一眼，在睡就隔久一点。
+            let since = seen.elapsed();
+            if since > Duration::from_secs(30) || since > Duration::from_secs(2) && heard > seen {
+                seen = Instant::now();
+                host.saved()
             }
             // 在渲染就会一直用 CPU，也算有动静。闲着的 CLI 和没人看的预览用不到 1%。
             if spent.elapsed() > quiet / 12 {

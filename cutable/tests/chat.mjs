@@ -127,7 +127,7 @@ async function hanging(who) {
     const pid = t.fake.log().find(e=>e.heard && e.heard.includes(unit) && e.name===who.agent)?.pid
     return c && until(()=>{const k=t.fake.log().filter(e=>e.kids && e.pid===pid).at(-1)?.kids; return k?.length===2 && [...k,pid]},'后台的命令')
   }
-  const rest = async (unit,ms) => {for (const end=Date.now()+ms; Date.now()<end; await wait(100)) assert.equal((await t.look(unit)).state,'running',unit+' 还没完就收尾了')}
+  const rest = async (unit,ms) => {for (const end=Date.now()+ms; Date.now()<end; await wait(100)) {const c=await t.look(unit); assert.equal(c.state,'running',unit+' 还没完就收尾了'); assert.ok(!kinds(c).includes('version'),'别的档要等结束才说版本')}}
   const saved = unit => until(()=>fs.existsSync(t.path(unit)+'/剪辑工程/.git/refs/tags/v1'),'存版 '+unit)
   await Promise.all([
     // 挂着不动，这一轮也存了版：收尾，一个进程都不剩
@@ -175,8 +175,12 @@ const groups = {
     const l = await t.ready()
     assert.deepEqual(l.agents.map(a=>[a.id,a.name,a.icon,a.st]),[['claude','Claude','claude','ready'],['codex','Codex','gpt','ready']])
     assert.deepEqual(l.agents[0].models.map(m=>m.id),['opus','fable','sonnet','haiku']) // 没有 default，没有旧型号，Opus 在最前
-    assert.deepEqual(l.agents[0].models[0].efforts.map(e=>e.name),['低','中','高','更高','最高'])
+    assert.deepEqual(l.agents[0].models[0].efforts.map(e=>e.name),['Low','Medium','High','Extra High','Max'])
     assert.equal(l.agents[0].models[3].efforts,undefined)
+    // 后来才有的档排在 Max 后面，不认识的也留着
+    const [astra,,luna] = l.agents[1].models
+    assert.deepEqual(astra.efforts.map(e=>e.id+' '+e.name),['low Low','medium Medium','high High','xhigh Extra High','max Max','ultra Ultra','persistent Persistent'])
+    assert.deepEqual(luna.efforts.map(e=>e.id+' '+e.name),['low Low','medium Medium','high High','swift swift'])
     assert.deepEqual(l.agents[1].models.map(m=>[m.id,m.effort]),[['gpt-6.3-astra','medium'],['gpt-6.1-terra','low'],['gpt-6-luna','medium']])
     assert.equal(l.last,null)
     // 引号、换行、$()、- 开头，原样传到；命令行里没有
@@ -311,6 +315,52 @@ const groups = {
 
   挂着Claude: () => hanging(OPUS),
   挂着Codex: () => hanging(GPT),
+
+  async 长剪() {
+    const t = await (await desk('long',{env:{DESK_CHAT_QUIET:'600'}})).up()
+    await t.ready()
+    const LONG = {...GPT,effort:'persistent'}, unit = '2-展示', brief = c => c.messages.map(m=>m.text||m.v||m.show.text)
+    await t.say('剪「'+t.path(unit)+'」',{unit,who:LONG})
+    const task = '剪「'+t.path(unit)+'」'
+    // 这一章记着 persistent，别的章的默认不跟着变
+    assert.equal((await t.look(unit)).effort,'persistent')
+    assert.deepEqual((await t.api('/api/chat/link')).last,{agent:'codex',model:'gpt-6.3-astra',effort:'medium'})
+    // 途中专门说的话、存出的版本，马上就有；自言自语照旧藏着
+    const has = v => until(async()=>{const c=await t.look(unit); return c.messages.some(m=>m.v===v) && c},v)
+    let c = await has('v1')
+    assert.equal(c.state,'running')
+    assert.deepEqual(brief(c).filter(x=>x!=='v1'),[task,'我先看一眼素材。','先出了第一版，接着修字幕。'])
+    // 睡着的时候插话：马上收下、马上答，还在剪
+    await wait(500)
+    await t.say('到哪了',{unit,who:LONG})
+    c = await until(async()=>{const c=await t.look(unit); return brief(c).includes('看到了：到哪了') && c},'回话')
+    assert.equal(c.state,'running')
+    await wait(900); assert.equal((await t.look(unit)).state,'running','睡着了就当成剪完了')
+    c = await t.done(unit)
+    assert.equal(c.state,'idle')
+    assert.deepEqual(kinds(c).filter(k=>k==='version').length,2,'版本多说或少说了')
+    assert.ok(brief(c).includes('都好了，一共两版。') && !JSON.stringify(brief(c)).includes('自言自语'),JSON.stringify(brief(c)))
+    // 下一句换回 High 就用 High；没说哪一档就用默认的，不沿用
+    const efforts = () => t.fake.log().filter(e=>e.params).map(e=>e.params.effort)
+    await t.say('演没新版',{unit,who:{...GPT,effort:'high'}}); await t.done(unit)
+    await t.say('演没新版',{unit,who:{...GPT,effort:undefined}}); c = await t.done(unit)
+    assert.deepEqual(efforts(),['persistent','high','medium']); assert.equal(c.effort,'medium')
+    // 睡着的时候停下
+    const sleep = async unit => {await t.say('演一直睡 '+t.path(unit),{unit,who:LONG}); const c=await until(async()=>{const c=await t.look(unit); return c.messages.some(m=>m.v) && c},'存版'); await wait(600); return c}
+    await sleep('1-开场')
+    const pid = t.fake.starts('codex').at(-1).pid
+    await t.stop('1-开场')
+    c = await t.look('1-开场')
+    assert.equal(c.state,'stopped'); assert.equal(kinds(c).filter(k=>k==='version').length,1); assert.ok(!alive(pid))
+    // 睡着的时候 CuTable 被强杀：重开后停干净，说过的版本不再说一次
+    await sleep('3-结尾')
+    const last = t.fake.starts('codex').at(-1).pid
+    t.child.kill('SIGKILL'); await once(t.child,'exit')
+    await t.up()
+    await until(()=>fs.readFileSync(t.home+'/Library/Application Support/cutable/chat-procs.json','utf8').trim()==='{}','清理')
+    c = await t.look('3-结尾')
+    assert.equal(c.state,'stopped'); assert.equal(kinds(c).filter(k=>k==='version').length,1); assert.ok(!alive(last))
+  },
 
   async 只递一次() {
     const t = await (await desk('once')).up()

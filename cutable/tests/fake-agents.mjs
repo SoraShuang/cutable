@@ -18,6 +18,8 @@
 //   演没赶上  插话时说这一段已经完了，只有 Codex 有
 //   演子没完  主 Agent 说完了，子 Agent 晚 12 秒才完，只有 Codex 有
 //   子 Agent 的话每一轮都会混进来，不用另写
+// 思考强度选 persistent（照真的录的）：存一版，专门跟人说一句，睡 50 秒，醒了再存一版才结束。
+// 睡的时候插话会马上叫醒它，答完接着睡。话里写「演一直睡」就一直不醒。
 // 都不写：应一声，说两句途中的话，约 5 秒后存出新版本，再说一句结果。
 //
 // 状态都在 <home>/.fake-agents：log.jsonl 记下每次启动的参数、环境和收到的原话；
@@ -199,7 +201,7 @@ function play(name, argv) {
     live.act.done()
   }
   const take = () => {for (const m of queue.splice(0)) live.act.accept(m)}
-  const io = {begin,hear,turn,quiet,later,log,send,kids,out,
+  const io = {pace,project,begin,hear,turn,quiet,later,log,send,kids,out,
     get queue() {return queue}, set queue(q) {queue=q}, get live() {return live}, set live(x) {live=x},
     get session() {return session}, set session(id) {session=id}, get deaf() {return deaf}, exists: id => fs.existsSync(sessionFile(id))}
   const lines = readline.createInterface({input:process.stdin})
@@ -301,7 +303,7 @@ function codex(argv, io) {
   if (argv[0]!=='app-server') {process.stderr.write('假 codex 只会 app-server\n'); process.exit(1)}
   const uid = randomUUID, eff = (...l) => l.map(reasoningEffort=>({reasoningEffort,description:reasoningEffort}))
   const model = (id,displayName,def,more) => ({id,model:id,displayName,description:displayName,hidden:false,isDefault:false,supportedReasoningEfforts:eff('low','medium','high','xhigh','max','ultra'),defaultReasoningEffort:def,...more})
-  const data = [model('gpt-6.3-astra','GPT-6.3-Astra','medium',{isDefault:true}),model('gpt-6.1-terra','GPT-6.1 Terra','low'),model('gpt-6-luna','GPT-6-Luna','medium'),model('codex-auto','Auto','low',{hidden:true})]
+  const data = [model('gpt-6.3-astra','GPT-6.3-Astra','medium',{isDefault:true,supportedReasoningEfforts:eff('low','medium','high','xhigh','max','ultra','persistent')}),model('gpt-6.1-terra','GPT-6.1 Terra','low'),model('gpt-6-luna','GPT-6-Luna','medium',{supportedReasoningEfforts:eff('low','medium','swift','high')}),model('codex-auto','Auto','low',{hidden:true})]
   const note = (method,params) => io.send({method,params,emittedAtMs:Date.now()})
   let turnId = null, first = null, last = null, task = null, side = null
   const ids = () => ({threadId:io.session,turnId})
@@ -352,6 +354,32 @@ function codex(argv, io) {
       again()
     },
   }
+  // persistent 那一档。它一直在同一段里，睡着也算；专门跟人说的话带着 delivery:'async'。
+  const tell = text => item({type:'agentMessage',text,phase:'final_answer',delivery:'async',questions:null})
+  let nap = null
+  function sleep(ms, then) {
+    const x = {type:'sleep',id:'call_'+uid(),durationMs:Math.round(ms),startedAtMs:Date.now(),completedAtMs:null}
+    note('item/started',{item:x,...ids()})
+    nap = () => {
+      io.quiet(); nap = null
+      note('item/completed',{item:{...x,completedAtMs:Date.now()},...ids()})
+      const left = ms-(Date.now()-x.startedAtMs)/io.pace
+      if (!io.queue.length) return then()
+      for (const m of io.queue.splice(0)) {act.accept(m); tell('看到了：'+m.text)}
+      io.later(500,()=>sleep(Math.max(left,500),then))
+    }
+    io.later(ms,()=>nap())
+  }
+  function long(m) {
+    const save = () => {const at=io.project(); if (at) saveVersion(at)}, done = text => {item({type:'agentMessage',text,phase:'final_answer',delivery:null}); completed('completed')}
+    io.live = {words:m.text,act}
+    act.accept(m)
+    io.later(600,()=>{
+      act.say('我先看一眼素材。'); act.say('（自言自语，不该马上出现）'); save(); act.tool('v2 save')
+      tell('先出了第一版，接着修字幕。')
+      io.later(2000,()=>sleep(m.text.includes('演一直睡') ? 36e5 : 50000,()=>{save(); act.tool('v2 save'); act.say('（又自言自语）'); io.later(300,()=>done('都好了，一共两版。'))}))
+    })
+  }
   io.bye = () => process.exit(0) // 关掉 stdin，手上的活也一起停
   const err = (id,code,message) => io.send({error:{code,message},id})
   return ({id,method,params:p={}}) => {
@@ -376,17 +404,18 @@ function codex(argv, io) {
         io.log({params:{...p,input:undefined}}); io.begin()
         ok({turn:{id:turnId,items:[],status:'inProgress',error:null}})
         note('turn/started',{threadId:io.session,turn:{id:turnId,items:[],status:'inProgress',error:null}})
-        return io.turn(first,act)
+        return p.effort==='persistent' ? long(first) : io.turn(first,act)
       case 'turn/steer':
         if (!turnId || text().includes('演没赶上')) return err(id,-32600,'no active turn to steer')
         if (p.expectedTurnId!==turnId) return err(id,-32600,'expected active turn id mismatch')
         io.queue.push({id:p.clientUserMessageId,text:text()})
-        return ok({turnId})
+        ok({turnId})
+        return nap?.()
       case 'turn/interrupt':
         if (io.deaf) return
         ok({})
         if (!turnId) return
-        io.quiet()
+        io.quiet(); nap = null
         return completed('interrupted') // 它带起来的命令还活着，真的也是这样
       default: return err(id,-32601,'method not found: '+method)
     }
