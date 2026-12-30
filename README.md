@@ -22,6 +22,8 @@
   <a href="#从源码构建">从源码构建</a>
   &nbsp;·&nbsp;
   <a href="docs/手册.md">完整手册</a>
+  &nbsp;·&nbsp;
+  <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
@@ -105,8 +107,8 @@
 <br>
 
 ```bash
-git clone https://github.com/SoraShuang/video-workbench.git
-cd video-workbench
+git clone https://github.com/SoraShuang/cutable.git
+cd cutable
 ./cutable/build-app.sh
 open cutable/target/release/bundle/macos/cutable.app
 ```
