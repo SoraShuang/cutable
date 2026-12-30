@@ -1,7 +1,10 @@
 // 界面上的字：代码里照旧写中文，外面包一个 zh。中文界面原样显示，英文界面查 en.json。
 // en.json 左边是中文原句，{} 是空格，「单数|复数」按第一个数字挑。漏没漏翻由 test-words.mjs 查。
 const Words = (() => {
-  const read = () => { try { return localStorage.lang === 'en' ? 'en' : 'zh' } catch { return 'zh' } } // 没选过就是中文，不看系统语言
+  const read = () => { // 选过就用选的，没选过跟着电脑：首选中文就是中文，别的都是英文
+    try { if (['zh', 'en'].includes(localStorage.lang)) return localStorage.lang } catch {}
+    return /^zh/i.test(navigator.language) ? 'zh' : 'en'
+  }
   let lang = 'zh', EN, before = null
   let made = new Map() // 写出来的字 → 怎么用现在的语言再写一遍
   const tied = new WeakMap() // 文字节点、元素 → 上面写的是哪一句

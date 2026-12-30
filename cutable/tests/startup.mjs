@@ -14,7 +14,7 @@ execFileSync('/usr/bin/plutil',['-replace','CFBundleIdentifier','-string','local
 execFileSync('/usr/bin/codesign',['--force','--sign','-',app])
 const exe = app+'/Contents/MacOS/cutable'
 fs.accessSync(exe,fs.constants.X_OK)
-async function startup(appearance, stored, expected, fallback = false) {
+async function startup(appearance, stored, expected, system = 'zh-Hans-CN', fallback = false) {
   const socket = createServer().listen(0,'127.0.0.1')
   await once(socket,'listening')
   const {port} = socket.address()
@@ -27,7 +27,7 @@ async function startup(appearance, stored, expected, fallback = false) {
   for (const key of ['DESK_DATA','DESK_ROOT','DESK_GUARD_PORT','DESK_TEST_THEME','DESK_TEST_SKIP_READY']) delete env[key]
   if (stored) env.DESK_TEST_THEME = stored
   if (fallback) env.DESK_TEST_SKIP_READY = '1'
-  const proc = spawn(exe,[],{env})
+  const proc = spawn(exe,['-AppleLanguages','('+system+')'],{env}) // 只骗这一个进程，不改电脑的语言
   const exited = once(proc,'exit')
   let logs = ''
   for (const s of [proc.stdout,proc.stderr]) s.on('data', chunk => { logs += chunk })
@@ -72,6 +72,14 @@ async function startup(appearance, stored, expected, fallback = false) {
     assert.deepEqual(await js('[firstLayout,firstFrame]'),[color,color])
     assert.equal(await js('localStorage.getItem("theme")'),stored)
     assert.equal(await js('matchMedia("(prefers-color-scheme:dark)").matches'),appearance==='dark')
+    // 没选过界面语言：页面、菜单栏和首次引导都跟着电脑，也不替人记成选过。
+    const lang = system.startsWith('zh') ? 'zh' : 'en', han = /[\u4e00-\u9fff]/
+    const said = await until(() => js('const s = document.querySelector("[data-app-screen]")?.innerText; return s && [Words.lang,localStorage.getItem("lang"),s]'))
+    assert.deepEqual(said.slice(0,2),[lang,null])
+    assert.equal(han.test(said[2]),lang==='zh',said[2])
+    const menu = (await call({menu:'list'})).items.map(x => x[0])
+    assert.ok(menu.includes(lang==='zh' ? '设置…' : 'Settings…'),menu.join())
+    assert.ok(!fs.existsSync(home+'/support/lang.json'))
     if (fallback || stored==='dark') {
       await js('setTimeout(() => location.reload(), 30); return true')
       await until(() => logs.match(/CuTable loaded/g)?.length===2)
@@ -79,7 +87,7 @@ async function startup(appearance, stored, expected, fallback = false) {
       assert.deepEqual(await js('firstFrame'),color)
       assert.equal(logs.match(/CuTable shown/g)?.length,1,logs)
     }
-    console.log('冷启动',appearance,stored??'未选择','→',expected,delay+'ms',fallback?'兜底':'')
+    console.log('冷启动',system,appearance,stored??'未选择','→',expected,delay+'ms',fallback?'兜底':'')
   } finally {
     if (logs.includes('CuTable '+origin+' ') && proc.exitCode==null) await call({},'quit').catch(()=>{})
     await Promise.race([exited,sleep(2500,undefined,{ref:false})])
@@ -89,9 +97,9 @@ async function startup(appearance, stored, expected, fallback = false) {
   assert.equal(proc.exitCode,0)
 }
 
-await startup('light',null,'light')
-await startup('dark',null,'dark')
-await startup('light','dark','dark')
-await startup('dark','light','light')
-await startup('dark','invalid','dark')
-await startup('dark','system','dark',true)
+await startup('light',null,'light','en-US')
+await startup('dark',null,'dark','zh-Hans-CN')
+await startup('light','dark','dark','ja-JP')
+await startup('dark','light','light','zh-Hant-TW')
+await startup('dark','invalid','dark','en-US,zh-Hans-US')
+await startup('dark','system','dark','zh-Hans-CN',true)

@@ -90,7 +90,7 @@
 
 ## Getting Started
 
-1. Open CuTable. Follow the prompts to install FFmpeg and v2, then choose the folder for your videos. It starts in Chinese. To switch, click the gear and choose English.
+1. Open CuTable. Follow the prompts to install FFmpeg and v2, then choose the folder for your videos.
 2. Install [Claude Code](https://claude.com/claude-code) or [Codex](https://openai.com/codex) on your Mac and sign in. One is enough.
 3. Create a video, drop in your footage, say how you want it cut, and click “Hand Off to Agent”.
 4. When the first cut is ready, comment as you watch, then click “Send to Agent”.

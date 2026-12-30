@@ -15,10 +15,20 @@ pub fn english() -> bool {
 fn file() -> PathBuf {
     library::support().join("lang.json")
 }
-// 没选过就是中文，不看系统语言。
+extern "C" {
+    fn system_chinese() -> bool;
+}
+// 选过就用选的，没选过跟着电脑，和 words.js 里的 read 一样。
+fn choose(saved: &V, chinese: bool) -> bool {
+    match saved["lang"].as_str() {
+        Some("en") => true,
+        Some("zh") => false,
+        _ => !chinese,
+    }
+}
 pub fn load() {
-    let en = read_json(&file()).is_ok_and(|v| v["lang"] == "en");
-    ENGLISH.store(en, Ordering::Release)
+    let saved = read_json(&file()).unwrap_or_default();
+    ENGLISH.store(choose(&saved, unsafe { system_chinese() }), Ordering::Release)
 }
 // 返回换没换。页面每次打开都会说一遍，一样就什么都不做。
 pub fn set(lang: &V) -> Res<bool> {
@@ -63,6 +73,17 @@ extern "C" fn cutable_word(zh: *const libc::c_char) -> *mut libc::c_char {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_follows_the_mac_until_chosen() {
+        for none in [V::Null, json!({}), json!({"lang":"fr"})] {
+            assert!(!choose(&none, true) && choose(&none, false));
+        }
+        for chinese in [true, false] {
+            assert!(choose(&json!({"lang":"en"}), chinese));
+            assert!(!choose(&json!({"lang":"zh"}), chinese));
+        }
+    }
 
     #[test]
     fn every_system_word_has_english() {

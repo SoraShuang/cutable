@@ -16,7 +16,7 @@ const port = a.address().port, guard = b.address().port
 assert.ok(port > 4500 && guard > 4500)
 a.close() // 留住 guard，先在测试端口模拟网页版已开启。
 const origin = 'http://127.0.0.1:' + port
-const proc = spawn('./demo.sh', ['--pick'], {
+const proc = spawn('./demo.sh', ['--pick', '-AppleLanguages', '(zh-Hans)'], { // 下面按中文找字，不跟着这台电脑的语言变
   cwd: new URL('../', import.meta.url),
   env: {...process.env, PORT: String(port), DESK_GUARD_PORT: String(guard)},
   stdio: ['ignore', 'pipe', 'inherit']

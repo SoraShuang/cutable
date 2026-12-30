@@ -131,6 +131,13 @@ void speak_system_menu(bool chinese) {
     }
 }
 
+// 电脑的首选语言是不是中文。没选过界面语言时跟着它。
+bool system_chinese(void) {
+    @autoreleasepool {
+        return [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"];
+    }
+}
+
 char *pick_folder(void) {
     @autoreleasepool {
         NSOpenPanel *panel = [NSOpenPanel openPanel];

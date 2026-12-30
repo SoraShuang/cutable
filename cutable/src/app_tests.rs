@@ -38,11 +38,14 @@ fn desktop_worker() {
     fs::create_dir_all(&old).unwrap();
     fs::create_dir_all(&other).unwrap();
     assert!(library::initial().unwrap().is_none());
-    // 没选过语言就是中文，页面照例说一遍也不写文件。选过的下次打开还在。
+    // 没选过语言就跟着电脑，页面照例说一遍也不写文件。选过的下次打开还在。
     let lang = library::support().join("lang.json");
     words::load();
+    let system = words::english();
+    let own = json!(if system { "en" } else { "zh" });
+    assert!(!words::set(&own).unwrap() && !lang.exists());
+    words::set(&json!("zh")).unwrap();
     assert_eq!(words::say("选择"), "选择");
-    assert!(!words::set(&json!("zh")).unwrap() && !lang.exists());
     assert!(words::set(&json!("en")).unwrap() && !words::set(&json!("en")).unwrap());
     assert_eq!(words::say("设置…"), "Settings…");
     for bad in [V::Null, json!("fr"), json!(1)] {
@@ -55,7 +58,7 @@ fn desktop_worker() {
     assert!(!words::english());
     fs::write(&lang, "{").unwrap();
     words::load();
-    assert!(!words::english());
+    assert_eq!(words::english(), system);
     assert!(library::check_folder(Path::new("/")).is_err());
     fs::write(other.join("notes.txt"), "1").unwrap();
     assert!(library::check_folder(&other).unwrap().1);

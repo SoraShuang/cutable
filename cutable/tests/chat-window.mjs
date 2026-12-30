@@ -17,7 +17,7 @@ async function open() {
   const [a,b] = [await reserve(),await reserve()], [port,guard] = [a.address().port,b.address().port]
   assert.ok(port>4500 && guard>4500); a.close(); b.close()
   const origin = 'http://127.0.0.1:'+port
-  const proc = spawn('./demo.sh',['--chat'],{cwd:new URL('../',import.meta.url),env:{...process.env,DESK_CHAT_KEY:'',PORT:String(port),DESK_GUARD_PORT:String(guard)},stdio:['ignore','pipe','inherit']})
+  const proc = spawn('./demo.sh',['--chat','-AppleLanguages','(zh-Hans)'],{cwd:new URL('../',import.meta.url),env:{...process.env,DESK_CHAT_KEY:'',PORT:String(port),DESK_GUARD_PORT:String(guard)},stdio:['ignore','pipe','inherit']})
   let text = ''
   proc.stdout.on('data',d=>{text+=d})
   const api = async (path,data) => {
