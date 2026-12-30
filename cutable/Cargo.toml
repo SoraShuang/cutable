@@ -2,6 +2,7 @@
 name = "cutable"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 
 [features]
 # 仅供临时 HOME 下的引导验收。正式打包脚本不打开此开关。

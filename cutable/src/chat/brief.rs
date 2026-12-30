@@ -53,14 +53,19 @@ pub(super) fn last_lang(room: &V) -> &str {
         .map_or("", |m| lang_of(&m["show"]))
 }
 
+// 素材库里放了《剪辑标准》才让 Agent 去读，别人的电脑上没有这一份。
+pub(super) fn skill(root: &Path) -> Option<PathBuf> {
+    let skill = root.join("剪辑标准/SKILL.md");
+    skill
+        .canonicalize()
+        .ok()
+        .filter(|p| p == &skill && p.is_file())
+}
+
 pub(super) fn context(d: &Arc<Desk>, id: &str, unit: &str, dirs: &[PathBuf]) -> Res<V> {
     let q = Q::from([("id".into(), id.into()), ("unit".into(), unit.into())]);
     let mut info = archive::api(d, "GET", "/api/raw", &q, &V::Null)?;
-    let skill = d.root.join("剪辑标准/SKILL.md");
-    info["skillPath"] = json!(skill
-        .canonicalize()
-        .ok()
-        .filter(|p| p == &skill && p.is_file()));
+    info["skillPath"] = json!(skill(&d.root));
     info["toolDirs"] = json!(dirs);
     Ok(info)
 }
@@ -347,6 +352,7 @@ pub(super) fn chapter(
 
 pub(super) fn main(
     dir: &Path,
+    skill: bool,
     room: &V,
     agent: &str,
     words: &str,
@@ -360,8 +366,9 @@ pub(super) fn main(
         place
     } else {
         let title = dir.file_name().unwrap_or_default().to_string_lossy();
+        let skill = if skill { "先读 jianji，按第二节做。" } else { "" };
         format!("你是《{title}》的主对话。{place}
-先读 jianji，按第二节做。只负责整支视频的构思和派活，不动手剪，不渲染，不存版本。
+{skill}只负责整支视频的构思和派活，不动手剪，不渲染，不存版本。
 用 chapters 查看各章的名字、进度、版本、成片和剪辑回报。每次先查，章节可能改名。用户也会直接跟某一章说话，看到不是你派的活不用问。
 用 cut_chapter 把章名和要求交给那一章。用户明说要剪的直接派，可以几章同时剪。你自己想出来的先问用户。只有用户明说才用 persistent。
 用 call_agent 指定名字和任务，请帮手分析或制作素材。派活后不用等，完成时 CuTable 会通知你。")
@@ -410,7 +417,7 @@ mod tests {
     fn roles_and_locations() {
         let dir = Path::new("/private/tmp/假视频");
         let reply = reply(false, "");
-        let intro = main(dir, &V::Null, "claude", "请剪第一章", "", &reply);
+        let intro = main(dir, true, &V::Null, "claude", "请剪第一章", "", &reply);
         for word in [
             "假视频",
             "jianji",
@@ -426,6 +433,9 @@ mod tests {
         ] {
             assert!(intro.contains(word), "{word}");
         }
+        let plain = main(dir, false, &V::Null, "claude", "请剪第一章", "", &reply);
+        assert_eq!(plain, intro.replace("先读 jianji，按第二节做。", ""));
+        assert!(!plain.contains("jianji"));
         let room = json!({"kind":"helper", "task":"做插图", "chapter":0});
         let job = helper(dir, &room, "做插图", "");
         assert_eq!(job.matches("做插图").count(), 1);
@@ -443,8 +453,8 @@ mod tests {
         let dir = Path::new("/private/tmp/假视频");
         let note = "用户也会直接跟某一章说话，看到不是你派的活不用问。";
         let room = json!({"sessions":{"claude":"s"}});
-        assert!(main(dir, &V::Null, "claude", "开始", "", "").contains(note));
-        assert!(!main(dir, &room, "claude", "继续", "", "").contains(note));
+        assert!(main(dir, true, &V::Null, "claude", "开始", "", "").contains(note));
+        assert!(!main(dir, true, &room, "claude", "继续", "", "").contains(note));
     }
 
     #[test]
@@ -460,7 +470,7 @@ mod tests {
                 assert!(text.starts_with(&format!("回复要求：{tongue}用平常的文字，不用 Markdown。")));
                 assert_eq!(text.contains("收到后先用一句话应一声。"), !wake);
                 // 除了这一句，别处不再写死语言。
-                let rest = text.replace(tongue, "") + &main(dir, &V::Null, "claude", "", "", "");
+                let rest = text.replace(tongue, "") + &main(dir, true, &V::Null, "claude", "", "", "");
                 assert!(!rest.contains("中文"));
             }
         }

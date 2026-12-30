@@ -115,3 +115,7 @@ open cutable/target/release/bundle/macos/cutable.app
 怎么测试、每个文件管什么，都在 [完整手册](docs/手册.md)。
 
 </details>
+
+## 许可证
+
+[MIT](LICENSE)。模型图标来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，标志归各家公司所有。

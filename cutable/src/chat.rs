@@ -1170,7 +1170,10 @@ fn deliver(d: &Arc<Desk>, p: &Place, b: &V, source: Source<'_>) -> Res<V> {
             "main" if plan.is_some() => {
                 brief::folder(plan.as_deref().unwrap_or(""), &previous, kind, words, &log, &reply)
             }
-            "main" => brief::main(&p.dir, &previous, kind, &prompt, &log, &reply),
+            "main" => {
+                let skill = brief::skill(&d.root).is_some();
+                brief::main(&p.dir, skill, &previous, kind, &prompt, &log, &reply)
+            }
             "chapter" => brief::chapter(&ctx, &previous, kind, &prompt, &log, &reply),
             _ if previous.is_null() => {
                 let room = json!({"task":prompt,"chapter":p.chapter});
@@ -1534,7 +1537,8 @@ impl Job {
         let away = !matches!(strv(room, "dir"), "") && room["dir"] != here;
         if let Some(Word { text, .. }) = first.first_mut() {
             if room["recover"][self.round.agent] == true {
-                let r = recall(room, &self.dir, &pics, self.round.agent, self.round.folder.is_some());
+                let skill = brief::skill(&self.d.root).is_some();
+                let r = recall(room, &self.dir, skill, &pics, self.round.agent, self.round.folder.is_some());
                 *text = format!("{r}\n\n{text}")
             } else if away {
                 *text = format!(
@@ -1587,11 +1591,11 @@ fn clear_left(key: &Key) -> bool {
     }
     clean
 }
-fn recall(room: &V, dir: &Path, pics: &Path, agent: &str, sorting: bool) -> String {
+fn recall(room: &V, dir: &Path, skill: bool, pics: &Path, agent: &str, sorting: bool) -> String {
     let mut lines = vec![
         match strv(room, "kind") {
             "main" if sorting => String::new(), // 每一句里都写着
-            "main" => brief::main(dir, &V::Null, agent, "", "", ""),
+            "main" => brief::main(dir, skill, &V::Null, agent, "", "", ""),
             "helper" => brief::helper(dir, room, strv(room, "task"), ""),
             _ => format!("接着剪这一章：{}", dir.display()),
         },

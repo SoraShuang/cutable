@@ -115,3 +115,7 @@ open cutable/target/release/bundle/macos/cutable.app
 Testing and what each file does are covered in the [manual](docs/手册.md), in Chinese.
 
 </details>
+
+## License
+
+[MIT](LICENSE). Model icons come from [Lobe Icons](https://github.com/lobehub/lobe-icons). The logos belong to their respective owners.
