@@ -12,8 +12,9 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-15%2B-111111?style=flat-square" alt="macOS 15+">
   <img src="https://img.shields.io/badge/Apple%20Silicon-arm64-111111?style=flat-square" alt="Apple Silicon">
-  <img src="https://img.shields.io/badge/简体中文%20%7C%20English-111111?style=flat-square" alt="简体中文 | English">
   <img src="https://img.shields.io/badge/Claude%20Code%20%7C%20Codex-f5a63c?style=flat-square" alt="Claude Code | Codex">
+  <a href="https://github.com/SoraShuang/cutable#readme"><img src="https://img.shields.io/badge/简体中文-2f7de1?style=flat-square" alt="简体中文"></a>
+  <a href="README.en.md"><img src="https://img.shields.io/badge/English-8b8f96?style=flat-square" alt="English"></a>
 </p>
 
 <p align="center">
@@ -22,8 +23,6 @@
   <a href="#从源码构建">从源码构建</a>
   &nbsp;·&nbsp;
   <a href="docs/手册.md">完整手册</a>
-  &nbsp;·&nbsp;
-  <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
