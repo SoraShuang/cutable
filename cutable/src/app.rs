@@ -104,11 +104,10 @@ impl App {
         if self.window.get().is_some() {
             self.setup.begin();
         }
-        // 拿到端口才能动：同时只有一个 CuTable 在管这些 Agent。
+        // 拿到端口才能动：同时只有一个 CuTable 在接着复制。
         if !cfg!(test) {
             let desk = self.desk.read();
             let desk = desk.unwrap_or_else(std::sync::PoisonError::into_inner);
-            chat::begin(desk.as_deref(), self.port, self.setup.clone());
             if let Some(d) = &*desk {
                 folders::begin(d)
             }
@@ -181,7 +180,7 @@ impl App {
             .desk
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let lost = |d: &Arc<Desk>| !d.connected() && !active(d) && chat::leave(d).is_ok();
+        let lost = |d: &Arc<Desk>| !d.connected() && !active(d);
         if desk.as_ref().is_some_and(lost) {
             if let Some(old) = desk.take() {
                 folders::leave(&old)
@@ -253,7 +252,6 @@ impl App {
             return Err(bad(409, "正在上传或导入，请稍后再换"));
         }
         if let Some(old) = &*d {
-            chat::leave(old)?;
             folders::leave(old)
         }
         match library::choose(root) {
@@ -263,7 +261,6 @@ impl App {
             }
             Err(e) => {
                 if let Some(old) = &*d {
-                    chat::stay(old);
                     folders::begin(old)
                 }
                 return Err(e);

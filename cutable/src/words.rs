@@ -91,7 +91,7 @@ mod tests {
         let code = concat!(include_str!("../native.m"), include_str!("setup.rs"));
         let find = Regex::new(r#"(?:\bW\(@|words::(?:say|fill)\(\s*)"([^"]+)""#).unwrap();
         let dialogs: Vec<_> = find.captures_iter(code).collect();
-        assert_eq!(dialogs.len(), 20);
+        assert_eq!(dialogs.len(), 15);
         let dialogs = dialogs.iter().map(|c| c.get(1).unwrap().as_str());
         for zh in window::MENU.iter().map(|m| m.1).chain(dialogs) {
             let en = pick(zh, true);

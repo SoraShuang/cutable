@@ -145,7 +145,7 @@ async function project(dir, v) {
   const branch = await branchOf(dir)
   const p = {
     branch, path: rel, name: path.basename(dir),
-    version: commit.version || null, message: commit.message || '', savedAt: saved,
+    version: commit.version || null, message: commit.message || '', model: commit.model || '', savedAt: saved,
     final: s ? { path: path.relative(ROOT, file), size: s.size, mtime: s.mtimeMs } : null,
     unsaved: !!s && s.mtimeMs > saved + 60_000, // 成片比最后一次存版本还新
     notes: await openNotes(dir, branch), // 还没处理的评论有几条
@@ -1624,7 +1624,7 @@ const api = {
         id: v.id, title: displayTitle(v), mode:s.mode, date: v.date || v.folder, folder: v.folder || null, exists: s.exists, finished: !!v.finished,
         chapters: s.chapters.map(({ name, state, use, projects, raws }) => {
           const p = projects.find(x => x.path === use), raw = raws.find(x => x.kind === 'video')
-          return { name, state, project: use, version: p?.version ?? null, message: p?.message ?? '', link: p?.link ?? null, final: p?.final ?? null, raw: raw && { path:raw.path, mtime:raw.mtime } }
+          return { name, state, project: use, version: p?.version ?? null, message: p?.message ?? '', model: p?.model ?? '', link: p?.link ?? null, final: p?.final ?? null, raw: raw && { path:raw.path, mtime:raw.mtime } }
         }),
         total: parts.length, done: parts.filter(c => cut(c.state)).length, full: !!full && cut(full.state),
         uploaded: parts.filter(c => c.state === 'uploaded').length, fullUploaded: full?.state === 'uploaded',
@@ -1641,7 +1641,7 @@ const api = {
     for (const [k, x] of jobs) if (v.folder && (k + '/').startsWith(v.folder + '/')) j[k] = uploadJob(x)
     return {
       id: v.id, title: displayTitle(v), mode:s.mode, folder: v.folder || null, review: v.review || null,
-      chapterRev: await chapterRev(v,s), jobs: j, free: await free(), ...s, chapters: s.chapters.map(c => ({ ...c, chat: null })), ...await handoffTools(),
+      chapterRev: await chapterRev(v,s), jobs: j, free: await free(), ...s, ...await handoffTools(),
     }
   },
   async 'GET /api/folder'(q) {
@@ -1795,7 +1795,7 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' })
       return res.end(png)
     }
-    if (['/player.js', '/raw.js', '/chat.js', '/words.js', '/en.json'].includes(url.pathname) && req.method === 'GET') {
+    if (['/player.js', '/raw.js', '/words.js', '/en.json'].includes(url.pathname) && req.method === 'GET') {
       const code = await fsp.readFile(path.join(HERE, url.pathname))
       const type = url.pathname === '/en.json' ? 'application/json' : 'text/javascript'
       res.writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })

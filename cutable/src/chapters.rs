@@ -109,10 +109,6 @@ struct Snapshot {
     entries: Vec<String>,
     chapters: Vec<Chapter>,
 }
-// 对话页只需要知道是否分章，不读成片、版本或线上状态。
-pub(crate) fn divided(d: &Desk, folder: &str) -> Res<bool> {
-    Ok(!Snapshot::read(d, folder)?.chapters.is_empty())
-}
 impl Snapshot {
     // 严格读取一级目录，不能把读失败当成空目录，也不能因预检触发线上同步。
     fn read(d: &Desk, folder: &str) -> Res<Self> {
@@ -903,17 +899,7 @@ pub fn edit(d: &Arc<Desk>, b: &V) -> Res<V> {
         s.plan(b)?
     };
     let deleting = action == "delete";
-    // 正在剪的目录不能动。调顺序会牵动整支视频。
     if undo.is_none() {
-        let cutting = match action {
-            "reorder" => chat::running_in(d, &s.base, false),
-            _ => moves
-                .iter()
-                .any(|m| chat::running(d, &s.base.join(&m.from), false)),
-        };
-        if cutting {
-            return Err(bad(409, "正在剪，先停下再改"));
-        }
         let base = &s.base;
         if moves
             .iter()
@@ -993,7 +979,6 @@ pub fn edit(d: &Arc<Desk>, b: &V) -> Res<V> {
             .map(|m| (s.base.join(&m.from), s.base.join(&m.to)))
             .collect();
         versions::relocate(&changes);
-        chat::moved(d, &changes);
         imports::relocate(d, &changes);
     }
     online::forget(d, &folder);

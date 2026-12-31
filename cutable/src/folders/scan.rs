@@ -8,10 +8,9 @@ use std::{
 
 extern "C" {
     fn peek_clip(path: *const c_char, picture: bool, secs: *mut f64, shot: *mut f64) -> bool;
-    fn peek_frames(path: *const c_char, secs: f64, n: i32, width: i32, to: *const c_char) -> i32;
+    fn peek_frame(path: *const c_char, secs: f64, width: i32, to: *const c_char) -> bool;
     fn peek_image(path: *const c_char, width: i32, to: *const c_char) -> bool;
     fn peek_sound(path: *const c_char, speech: *mut f64, music: *mut f64) -> bool;
-    fn peek_sheet(cells: *const c_char, to: *const c_char) -> bool;
 }
 pub(super) const CLOUD: &str = "还在 iCloud，没下载";
 const WIDE: i32 = 480;
@@ -80,7 +79,7 @@ pub(super) struct Fact {
     pub music: bool,
     pub twin: Option<usize>, // 和前面哪一个一模一样
     pub head: usize,         // 连着拍的，跟着哪一个
-    pub pics: i8,            // 抽了几张画面。-1 是还没抽
+    pub pics: i8,            // 有没有画面。-1 是还没抽
 }
 
 // ---------- 列清单 ----------
@@ -366,38 +365,24 @@ pub(super) fn stacks(things: &[Thing], facts: &mut [Fact]) {
         }
     }
 }
-// 抽画面，存成 to-0.jpg 这样。返回几张。
-pub(super) fn pictures(src: &Path, t: &Thing, f: &Fact, n: i32, width: i32, to: &Path) -> i8 {
-    let path = src.join(&t.path);
-    let (Some(file), Some(base)) = (c(&path), c(to)) else { return 0 };
-    let first = PathBuf::from(format!("{}-0.jpg", to.display()));
-    if t.sort == Sort::Image {
-        let out = c(&first).unwrap_or_default();
-        return unsafe { peek_image(file.as_ptr(), width, out.as_ptr()) }.into();
-    }
-    let got = unsafe { peek_frames(file.as_ptr(), f.secs, n, width, base.as_ptr()) };
-    if got > 0 {
-        return got as i8;
-    }
-    let at = (f.secs * 0.12).to_string();
-    let scale = format!("scale={width}:-2");
-    let rest = ["-frames:v", "1", "-vf", &scale, "-q:v", "4", "-y", &first.to_string_lossy()].map(String::from);
-    let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
-    tool("ffmpeg", &["-nostdin", "-ss", &at], &path.to_string_lossy(), &rest);
-    first.metadata().is_ok_and(|m| m.len() > 0).into()
-}
-pub(super) fn picture(dir: &Path, i: usize, k: i32) -> PathBuf {
-    dir.join("pics").join(format!("{i}-{k}.jpg"))
+// 抽一张画面。头上常常是晃的，避开。
+pub(super) fn picture(dir: &Path, i: usize) -> PathBuf {
+    dir.join("pics").join(format!("{i}.jpg"))
 }
 pub(super) fn make(src: &Path, dir: &Path, i: usize, t: &Thing, f: &Fact) -> i8 {
-    pictures(src, t, f, 3, WIDE, &dir.join("pics").join(i.to_string()))
-}
-pub(super) fn sheet(cells: &V, to: &Path) -> Option<Vec<u8>> {
-    let text = CString::new(cells.to_string()).ok()?;
-    let made = unsafe { peek_sheet(text.as_ptr(), c(to)?.as_ptr()) };
-    let bytes = made.then(|| fs::read(to).ok()).flatten();
-    let _ = fs::remove_file(to);
-    bytes
+    let (path, to, at) = (src.join(&t.path), picture(dir, i), f.secs * 0.12);
+    let (Some(file), Some(out)) = (c(&path), c(&to)) else { return 0 };
+    if t.sort == Sort::Image {
+        return unsafe { peek_image(file.as_ptr(), WIDE, out.as_ptr()) }.into();
+    }
+    if unsafe { peek_frame(file.as_ptr(), at, WIDE, out.as_ptr()) } {
+        return 1;
+    }
+    let scale = format!("scale={WIDE}:-2");
+    let rest = ["-frames:v", "1", "-vf", &scale, "-q:v", "4", "-y", &to.to_string_lossy()].map(String::from);
+    let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+    tool("ffmpeg", &["-nostdin", "-ss", &at.to_string()], &path.to_string_lossy(), &rest);
+    to.metadata().is_ok_and(|m| m.len() > 0).into()
 }
 // 试读最大的那个，看一秒能读多少。不走系统缓存，不然快得不像话。
 pub(super) fn speed(src: &Path, things: &[Thing]) -> Option<f64> {

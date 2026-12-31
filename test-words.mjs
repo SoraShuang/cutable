@@ -24,7 +24,7 @@ const holes = s => s.split('{}').length
 
 // ---------- 页面 ----------
 const TABLES = ['STATE', 'TABS', 'PHASE_LABEL', 'OFFLINE', 'PRESET'] // 先存着，用的时候才取词
-const TO_AGENT = ['NOTE_RULE', 'rawNoteLines', 'placeLine', 'handoffText', 'TONGUE', 'REPLY', 'plain', 'quote', 'past', 'missed', 'prompt'] // 说给 Agent 听的，一直是中文
+const TO_AGENT = ['NOTE_RULE', 'rawNoteLines', 'placeLine', 'handoffText', 'prompt'] // 说给 Agent 听的，一直是中文
 const FOLDERS = ['完整版', '其他素材', '记录', '大纲'] // 文件夹名和地址里的字
 const text = n => n.type === 'Literal' && typeof n.value === 'string' ? n.value : n.type === 'TemplateLiteral' ? n.quasis.map(q => q.value.cooked).join('{}') : ''
 const nameOf = n => n.type === 'VariableDeclarator' || n.type === 'FunctionDeclaration' ? n.id.name : ''
@@ -33,19 +33,17 @@ function kind(file, t, up) { // word：要翻。skip：不用翻。bare：该包
   if (p.type === 'TaggedTemplateExpression' && p.tag.name === 'zh') return 'word'
   if (p.type === 'CallExpression' && p.callee.name === 'zh') return p.arguments.length > 1 ? 'noted' : 'word'
   if (names.some(n => TABLES.includes(n))) return 'word'
-  if (names.some(n => TO_AGENT.includes(n)) || p.type === 'CallExpression' && p.callee.name === 'whole') return 'skip'
+  if (names.some(n => TO_AGENT.includes(n))) return 'skip'
   if (file === 'player.js' && (names.includes('label') || names.includes('modelLogo'))) return 'skip' // 「发给 Agent」那段话里的，和认模型名字用的
   if (p.type === 'ArrayExpression') { // 设置里的外观和语言、交接单里数了几样
     if (t === '中文') return 'skip'
     if (['浅色', '深色', '跟随系统'].includes(t) || up[1].type === 'ArrayExpression' && ['原片', '评论'].includes(t)) return 'word'
   }
   if (FOLDERS.includes(t) && (p.type === 'BinaryExpression' || p.type === 'CallExpression' && (p.callee.name === 'go' || p.callee.property?.name === 'includes'))) return 'skip'
-  if (p.type === 'BinaryExpression' && (t === '这个文件夹已经有了' || t === '改这 {} 条')) return 'skip' // 跟后端的原话、记录里的原话比
-  const prop = up.find(n => !['ConditionalExpression', 'LogicalExpression'].includes(n.type))
-  if (prop.type === 'Property' && prop.key.name === 'text' || p.type === 'LogicalExpression' && t === '剪这一章') return 'skip' // 存进对话记录、发给 Agent 的
+  if (p.type === 'BinaryExpression' && (t === '这个文件夹已经有了')) return 'skip' // 跟后端的原话比
   return 'bare'
 }
-for (const file of ['index.html', 'raw.js', 'player.js', 'chat.js']) {
+for (const file of ['index.html', 'raw.js', 'player.js']) {
   const all = read(file)
   const parts = file.endsWith('.html') ? [...all.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => [m.index + m[0].indexOf(m[1]), m[1]]) : [[0, all]]
   for (const [from, code] of parts) {
@@ -68,8 +66,7 @@ const pageWords = used.size
 const NAMES = new Set(['原片', '封面', '草稿', '记录', '素材', '完整版', '剪辑工程', '剪辑工程-', '剪辑工程-{}', '工作台', '剪辑标准', '小吉', '小双-3D', '未存评论', '删掉的评论', '看图上的标记', '剪辑标准/SKILL.md', '已删除.json',
   'Library/Caches/视频工作台', 'Library/Caches/视频工作台/未存评论', '已被替换的未存成片']) // 硬盘上的名字
 const TESTING = /DESK_|^演示|^测试|请使用独立的|^测试请|\[已隐藏\]|CuTable 正在运行|缺少 HOME|脚本没有返回 JSON|快照|PNG 编码失败|需要 macOS 11|视频工作台 http/ // 只有测试和终端里看得到
-const TO_AGENT_FILES = ['brief.rs', 'reports.rs', 'tools.rs'], TESTS = /_tests\.rs$|^driver\.rs$/
-const SHOWN = /(?:\b(?:bad|other|conflict)\(\s*(?:\d+,\s*)?|\bErr\(|\bFailed\(|\bSome\(|"(?:text|error|message|why|detail)":\s*|\brecord\([^;]*?|\(\s*"(?:quota|auth|network|crash|other|look|edit|web)",\s*)&?(?:format!\(\s*)?$/ // 对话那三个文件里提示词多，只看报错和对话里的状态
+const TESTS = /_tests\.rs$|^driver\.rs$/
 function backend(file, t, where) {
   const key = t.replace(/\{[^{}]*\}/g, '{}').replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/：$/, '：{}')
   if (!/[\u4e00-\u9fff]/.test(key) || NAMES.has(key) || TESTING.test(key) || /[\\^$]/.test(key)) return
@@ -78,12 +75,11 @@ function backend(file, t, where) {
 const rust = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(f => f.isDirectory() ? rust(dir + '/' + f.name) : f.name.endsWith('.rs') ? [dir + '/' + f.name] : [])
 for (const file of [...rust('cutable/src'), 'cutable/native.m']) {
   const base = path.basename(file)
-  if (TESTS.test(base) || TO_AGENT_FILES.includes(base)) continue
+  if (TESTS.test(base)) continue
   const code = read(file).split('#[cfg(test)]\nmod')[0].replace(/^\s*\/\/.*$/gm, s => ' '.repeat(s.length))
   for (const m of code.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {
     const before = code.slice(Math.max(0, m.index - 160), m.index)
     if (/\be?println!\(\s*$|\bassert\w*!\([^;]*$/.test(before)) continue
-    if (['chat.rs', 'tree.rs', 'pics.rs'].includes(base) && !SHOWN.test(before)) continue
     backend(file, m[1], `${file}:${code.slice(0, m.index).split('\n').length}`)
   }
 }

@@ -1,11 +1,8 @@
 // 打开、拖进一个文件夹：认出是什么，列清单，原样复制一份进素材库。原来的文件夹只读。
 // 每个文件先写成带编号的临时名，落盘、记账，再换成原名。断在哪一步都能接上，也不会盖掉东西。
-mod brief;
 mod drafts;
 mod scan;
-mod table;
-mod tools;
-pub use drafts::{act as sort, find, get as sorting, hush, led, pic, waiting, Draft};
+pub use drafts::{act as sort, get as sorting, pic, waiting};
 
 use crate::*;
 use imports::{check, copy_metadata, cstr, Dir};
@@ -261,7 +258,6 @@ struct Plan {
     units: Vec<String>, // 第一个是 "."，不属于哪一章的都算它的
     items: Vec<Item>,
     skipped: Vec<(String, String)>,
-    tell: bool, // Agent 编排的，放好以后让它说一句
 }
 struct Walk<'a> {
     src: &'a Path,
@@ -329,7 +325,6 @@ impl<'a> Walk<'a> {
                 units: vec![".".into()],
                 items: vec![],
                 skipped: vec![],
-                tell: false,
             },
         })
     }
@@ -476,7 +471,7 @@ impl Plan {
             })
             .collect();
         let all = json!({"root":self.root, "volume":self.volume, "inner":self.inner, "name":self.name,
-            "units":self.units, "items":items, "skipped":self.skipped, "tell":self.tell});
+            "units":self.units, "items":items, "skipped":self.skipped});
         save_bytes(file, &serde_json::to_vec(&all)?)
     }
     fn load(file: &Path) -> Res<Self> {
@@ -512,7 +507,6 @@ impl Plan {
             inner: v["inner"].as_str().map(PathBuf::from),
             name: strv(&v, "name").into(),
             skipped: serde_json::from_value(v["skipped"].clone())?,
-            tell: v["tell"] == true,
             units,
         })
     }
@@ -598,7 +592,6 @@ struct Job {
     base: PathBuf,
     library: (PathBuf, (u64, u64)),
     instance: Uuid,
-    desk: Arc<Desk>,
     plan: Plan,
     now: Mutex<Now>,
     flag: AtomicU8,
@@ -633,7 +626,6 @@ impl Job {
             dir,
             library: (d.root.clone(), d.identity),
             instance: d.instance,
-            desk: d.clone(),
             now: Mutex::new(Now {
                 done: vec![false; plan.items.len()],
                 ..Default::default()
@@ -842,7 +834,6 @@ impl Job {
             }
             self.show("wait", "");
         };
-        let lost = matches!(end, Ok(())).then(|| lock(&self.now).bad.len());
         let kept = match end {
             // 一个不少，就没什么要说的了，从单子上去掉。
             Ok(()) if lock(&self.now).bad.is_empty() => {
@@ -867,9 +858,6 @@ impl Job {
         };
         if let Err(e) = kept {
             eprintln!("复制进度没存上：{e}")
-        }
-        if let (Some(lost), true) = (lost, self.plan.tell) {
-            chat::placed(&self.desk, &self.id, &brief::placed(&self.plan, lost))
         }
     }
     // 素材库整个不在，多半是它那块硬盘拔了，当成换库，下次打开自己接着。

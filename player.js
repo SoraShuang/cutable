@@ -26,6 +26,23 @@ function ink(g, strokes, w, h) { // 黄笔，外面一圈深色，亮的暗的�
     }
   }
 }
+// 认得出是哪家的模型，就用那家的图标。
+function modelLogo(raw) {
+  let s = (raw || '').trim().toLowerCase()
+  if (!s) return null
+  while (/^(openai|anthropic|google|models)\//.test(s)) s = s.replace(/^(openai|anthropic|google|models)\//, '')
+  const hits = [
+    [/^(?:chat)?gpt(?:$|[\s._/-]|\d)/, 'gpt'],
+    [/^claude(?:$|[\s._/-]|\d)/, 'claude'],
+    [/^gemini(?:$|[\s._/-]|\d)/, 'gemini'],
+  ].filter(([re]) => re.test(s))
+  if (hits.length !== 1) return null
+  const sep = '[\\s._/+,（）()、：:；;&|·，-]'
+  const fams = new Set(['gpt', 'chatgpt', 'claude', 'gemini']
+    .filter(k => new RegExp(`(?:^|${sep})${k}(?:$|${sep}|\\d)`).test(s))
+    .map(k => k === 'chatgpt' ? 'gpt' : k))
+  return fams.size === 1 ? hits[0][1] : null
+}
 
 // 改动用保存时的结构化秒数。cut 的起点就是这一版的切口，removed 只表示删掉的长度。
 function changePanel(id, jump) {
@@ -48,22 +65,6 @@ function changePanel(id, jump) {
     if (!sc || sc.hasAttribute('data-off') || performance.now() < quiet || getComputedStyle(sc).visibility !== 'visible') return
     const a = best.node.getBoundingClientRect(), b = sc.getBoundingClientRect()
     if (a.top < b.top || a.bottom > b.bottom) sc.scrollTop += a.top - b.top - (b.height - a.height) / 2
-  }
-  function modelLogo(raw) {
-    let s = (raw || '').trim().toLowerCase()
-    if (!s) return null
-    while (/^(openai|anthropic|google|models)\//.test(s)) s = s.replace(/^(openai|anthropic|google|models)\//, '')
-    const hits = [
-      [/^(?:chat)?gpt(?:$|[\s._/-]|\d)/, 'gpt'],
-      [/^claude(?:$|[\s._/-]|\d)/, 'claude'],
-      [/^gemini(?:$|[\s._/-]|\d)/, 'gemini'],
-    ].filter(([re]) => re.test(s))
-    if (hits.length !== 1) return null
-    const sep = '[\\s._/+,（）()、：:；;&|·，-]'
-    const fams = new Set(['gpt', 'chatgpt', 'claude', 'gemini']
-      .filter(k => new RegExp(`(?:^|${sep})${k}(?:$|${sep}|\\d)`).test(s))
-      .map(k => k === 'chatgpt' ? 'gpt' : k))
-    return fams.size === 1 ? hits[0][1] : null
   }
   function modelBadge(raw) {
     const label = (raw || '').trim()
@@ -270,7 +271,7 @@ function make(d, c, p) {
   const say = h('div.p-say', { hidden: true, onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation() }, body)
   let openedAt = 0
   const early = () => unplaced(d.id, c.name) // 文件夹还没复制到这一章，后端先不收
-  on(window, 'copies', () => { update(); hand() })
+  on(window, 'copies', update)
   function open(quiet) {
     if (loading || unavailable || early()) return
     openedAt = performance.now()
@@ -470,35 +471,9 @@ function make(d, c, p) {
       copying = false
     }
   }) }, copyIcon(), zh('复制给 Agent'), copyCount)
-  // 接上 Agent 以后，底下换成直接发。正在剪时只算还没发过的
-  const handCount = h('span.count.num'), waiting = () => notes.filter(n => !Chat.sent(d, c, n))
-  let handing = false
-  const handBtn = h('button.btn.primary', { type: 'button', hidden: true, 'data-hand': true, onclick: attempt(async () => {
-    if (handing) return
-    handing = true
-    try {
-      await editing?.()
-      await sent
-      const now = await pull(), list = waiting().sort(byTime), dir = c.path, path = p.path
-      if (!root.isConnected || !list.length) return
-      Chat.send(d, c, { text: `改这 ${list.length} 条`, notes: list.map(n => ({ at: n.at, text: n.text })) },
-        async (known, past, at) => {
-          const moved = at.c.path !== dir && await call('/api/comments?project=' + encodeURIComponent(at.c.path + path.slice(dir.length))) // 发之前章节改了名，工程也跟着换了地方
-          const words = prompt(moved || now, list)
-          return known ? words : wholeHandoff(at, words, past)
-        })
-      openChat()
-    } finally { handing = false; hand() }
-  }) }, ic('sparkles'), zh('发给 Agent'), handCount)
-  function hand() {
-    const direct = Chat.linked(), n = direct ? waiting().length : notes.length
-    foot.hidden = !n
-    copyBtn.hidden = direct; handBtn.hidden = !direct; handBtn.disabled = early()
-    if (handCount.textContent !== String(n || '')) handCount.textContent = n || ''
-  }
   const live = h('ol')
   const scroll = h('div.n-scroll', { 'data-scroll': true }, live)
-  const foot = h('div.n-foot', null, copyBtn, handBtn)
+  const foot = h('div.n-foot', null, copyBtn)
   const panel = h('section.n-list', { hidden: true, 'data-keep': `notes-${id}` }, scroll, foot)
   on(panel, 'pointerup', () => { const el = document.activeElement; if (el?.matches('button')) el.blur() })
   const byTime = (a, b) => a.at - b.at || num(a.id) - num(b.id)
@@ -672,8 +647,8 @@ function make(d, c, p) {
     panel.hidden = !notes.length && !hereAll.length
     panel.toggleAttribute('data-empty', !hereAll.length)
     for (const key of cards.keys()) if (!hereAll.some(n => n.key === key)) cards.delete(key)
+    foot.hidden = !notes.length
     copyCount.textContent = notes.length || ''
-    hand()
     const counts = new Map()
     for (const n of notes) counts.set(n.version, (counts.get(n.version) || 0) + 1)
     if (raw && root.isConnected) counted(d.id, c.name, p.path, notes.length, herePending.length, counts)
@@ -713,7 +688,7 @@ function make(d, c, p) {
       '我在工作台给这支视频留了评论，请在最新版本上改。各条时间对应标明的版本。', '',
       `工程：${srcData.project}`, `分支：${p.branch}`,
       ...[...groups].sort((a, b) => vnum(b[0]) - vnum(a[0])).flatMap(([k, ns]) => ['', label(k), ...ns.sort(byTime).map(line)]), '',
-      `改完重新渲染，再用 v2 save 存一版，每改好一条就加一个 --resolves，比如 ${list.slice(0, 2).map(n => '--resolves ' + n.id).join(' ')}。没改的不要加，告诉我原因。`,
+      `改完重新渲染，用 v2 save 存在本机，不要自动上传。每改好一条就加一个 --resolves，比如 ${list.slice(0, 2).map(n => '--resolves ' + n.id).join(' ')}。没改的不要加，告诉我原因。`,
       '存版时 --prompt 和说明里只写一句总结，不要放上面的评论原文。评论只留在这台电脑上，存进版本的文字上传时会一起带走。',
       `本次命令先把 ${dirs} 加进 PATH，以便找到工具。`,
     ].join('\n')
@@ -936,7 +911,6 @@ function make(d, c, p) {
   const self = {
     path: p.path, branch: p.branch, root, nodes: [root, panel, changes.root],
     setOps(el) { opsSlot.replaceChildren(el || '') },
-    hand,
     earlier,
     step: stepNote,
     // 忙的时候只更新版本列表，正在放的画面、草稿、全屏和拖动都原地保留。
@@ -961,6 +935,7 @@ function make(d, c, p) {
 }
 
 return {
+  modelLogo,
   mount(d, c, p) {
     if (current?.root.isConnected && current.path === p.path && current.branch === p.branch) {
       current.sync(p)
@@ -973,7 +948,6 @@ return {
   version:path => current?.root.isConnected && current.path === path ? current.version() : null,
   earlier:() => !!current?.root.isConnected && current.earlier(),
   setOps:el => current?.setOps(el),
-  hand:() => { if (current?.root.isConnected) current.hand() },
   step:(dir, tab) => current?.step(dir, tab),
   select:v => current?.select(v),
   reveal:() => current?.reveal(),

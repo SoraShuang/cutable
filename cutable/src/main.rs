@@ -3,7 +3,6 @@ mod common;
 use common::*;
 mod app;
 mod archive;
-mod chat;
 mod driver;
 mod folders;
 mod imports;
@@ -54,7 +53,6 @@ fn asset(p: &str) -> Option<Response> {
         ),
         "/player.js" => (include_bytes!("../../player.js"), JS),
         "/raw.js" => (include_bytes!("../../raw.js"), JS),
-        "/chat.js" => (include_bytes!("../../chat.js"), JS),
         "/words.js" => (include_bytes!("../../words.js"), JS),
         "/en.json" => (
             include_bytes!("../../en.json"),
@@ -164,28 +162,6 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
     }
     let path = parts.uri.path().to_owned();
     let method = parts.method.as_str().to_owned();
-    // MCP 只给本机 CLI。浏览器即使从自己的页面发来，也不能用这一轮的口令。
-    if path == "/agent/mcp" {
-        if headers.contains_key("origin")
-            || headers.contains_key("sec-fetch-site")
-            || headers.contains_key("sec-fetch-dest")
-            || headers.get_all("host").iter().count() != 1
-            || headers.get_all("authorization").iter().count() != 1
-        {
-            return Err(bad(403, "只供本机 Agent 使用"));
-        }
-        let permit = chat::permit(hdr("authorization"))?;
-        if method != "POST" {
-            return Err(bad(405, "只收 POST"));
-        }
-        let body = parse_body(body, 500_000).await?;
-        return tokio::task::spawn_blocking(move || chat::mcp(permit, body))
-            .await
-            .map_err(|_| bad(500, "工具调用失败"))?;
-    }
-    if path.starts_with("/api/") && hdr("authorization").starts_with("Bearer ") {
-        return Err(bad(403, "这里只供工作台使用"));
-    }
     // 无窗口时不开放安装，非测试应用不开放驱动。先于读取请求体判断。
     let setup = path == "/api/app/setup";
     if setup && (app.window.get().is_none() || !matches!(method.as_str(), "GET" | "POST")) {
@@ -200,10 +176,6 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
             && hdr("origin") != format!("http://{host}")
     {
         return Err(bad(403, "不接受其他网站的请求"));
-    }
-    // 对话能启动全权限的 Agent，读写都要窗口里那个口令。
-    if chat::owns(&path) && !chat::allowed(hdr("x-cutable-key")) {
-        return Err(bad(403, "请在 CuTable 窗口里用"));
     }
     if setup {
         if !query.is_empty()
@@ -228,13 +200,7 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
                 .map_err(|_| bad(500, "请求处理失败"))?;
         }
     }
-    // 贴的图原样收，不是 JSON。
-    let mut picture = None;
-    let b = if method == "POST" && path == "/api/chat/image" {
-        let bytes = to_bytes(body, chat::PICTURE * 3).await;
-        picture = Some(bytes.map_err(|_| bad(413, "图片太大"))?);
-        V::Null
-    } else if method == "POST" {
+    let b = if method == "POST" {
         parse_body(
             body,
             if setup {
@@ -259,9 +225,6 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
         if path == "/api/app" || path.starts_with("/api/app/") {
             return app.api(&method, &path, &query, &b, generation);
         }
-        if path == "/api/chat/link" {
-            return chat::api(None, &method, &path, &query, &b);
-        }
         let guard = app
             .desk
             .read()
@@ -273,14 +236,6 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
             .as_ref()
             .ok_or_else(|| bad(503, "请先关闭网页版并选择视频素材文件夹"))?;
         d.verify()?;
-        if chat::owns(&path) {
-            let owned = d.clone();
-            drop(guard);
-            return match picture {
-                Some(bytes) => chat::keep(&owned, &query, &bytes).map(json_response),
-                None => chat::api(Some(owned), &method, &path, &query, &b),
-            };
-        }
         if matches!(
             path.as_str(),
             "/api/frames"
@@ -303,7 +258,6 @@ async fn handle_request(app: Arc<App>, query: Q, req: Request, testing: bool) ->
         if method == "POST" && path == "/api/remove" {
             let d = d.clone();
             drop(guard);
-            folders::hush(&d, &b["ids"]);
             let view = chapters::view(&d)?;
             let mut v = archive::api(&d, &method, &path, &query, &b)?;
             drop(view);
@@ -363,11 +317,6 @@ fn dispatch(
         let (dirs, can_thumb) = setup.handoff_tools();
         v["toolDirs"] = json!(dirs);
         v["canThumb"] = json!(can_thumb);
-        for c in v["chapters"].as_array_mut().into_iter().flatten() {
-            let dir = d.root.join(strv(c, "path"));
-            let on = chat::running(d, &dir, c["root"] == true);
-            c["chat"] = on.then_some("running").into();
-        }
     }
     Ok(json_response(v))
 }

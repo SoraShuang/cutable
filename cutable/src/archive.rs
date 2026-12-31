@@ -665,6 +665,7 @@ fn project(d: &Arc<Desk>, dir: &Path, v: &V) -> Res<V> {
         "name": name,
         "version": version,
         "message": strv(&commit, "message"),
+        "model": strv(&commit, "model"),
         "savedAt": saved,
         "final": final_val,
         "unsaved": unsaved,
@@ -1379,9 +1380,6 @@ fn post_remove(d: &Desk, b: &V) -> Res<V> {
         for &i in &indices {
             let folder = strv(&items[i], "folder");
             if single_folder(folder) {
-                if chat::running_in(d, &d.root.join(folder), true) {
-                    return Err(bad(409, "正在剪，先停下再改"));
-                }
                 match fs::symlink_metadata(d.root.join(folder)) {
                     Ok(st) => {
                         inos.insert(i, st.ino());
@@ -1508,7 +1506,8 @@ fn get_videos(d: &Arc<Desk>) -> Res<V> {
                 "state": st,
                 "project": use_val,
                 "version": p.and_then(|x| x.get("version")).filter(|x| !x.is_null()).cloned().unwrap_or(V::Null),
-                "message": p.and_then(|x| x.get("message")).filter(|x| !x.is_null()).cloned().unwrap_or_else(|| json!("")),
+                "message": p.map_or("", |x| strv(x, "message")),
+                "model": p.map_or("", |x| strv(x, "model")),
                 "link": p.and_then(|x| x.get("link")).filter(|x| !x.is_null()).cloned().unwrap_or(V::Null),
                 "final": p.and_then(|x| x.get("final")).filter(|x| !x.is_null()).cloned().unwrap_or(V::Null),
             });

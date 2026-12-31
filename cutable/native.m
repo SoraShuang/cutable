@@ -178,15 +178,6 @@ bool confirm_stop(bool installing) {
     return [alert runModal] == NSAlertSecondButtonReturn;
 }
 
-// 有对话还在忙，退出前先问。
-bool confirm_cutting(bool editing) {
-    NSAlert *alert = [[NSAlert alloc] init];
-    alert.messageText = editing ? W(@"正在剪，退出会停下") : W(@"正在忙，退出会停下");
-    [alert addButtonWithTitle:editing ? W(@"接着剪") : W(@"继续任务")];
-    [alert addButtonWithTitle:W(@"停下并退出")];
-    return [alert runModal] == NSAlertSecondButtonReturn;
-}
-
 // 仅测试窗口使用。切到主线程由 Tauri 负责，回调只借用 NSData 的字节。
 typedef void (*DriverReply)(void *, const void *, size_t, const char *, bool);
 

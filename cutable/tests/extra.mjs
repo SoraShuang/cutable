@@ -65,7 +65,7 @@ const urls=['videos',...['raw','cut','chapters','mixed','empty','missing'].map(n
 urls.push('raw?id=chapters&unit=2-展示','folder?name=cafe\u0301','frames?path=vfr.mp4')
 const read=async(base,p)=>{let r=await fetch(base+'/api/'+p);const json=await r.json();if('free' in json){assert.equal(typeof json.free,'number');json.free=0}return [r.status,json]}
 for(const p of urls){const n=await read(a,p),r=await read(b,p);assert.deepEqual(n,r,p);console.log('json',p.split('?')[0],n[0])}
-const paths=['/','/player.js','/raw.js','/chat.js','/words.js','/en.json','/icons.svg']
+const paths=['/','/player.js','/raw.js','/words.js','/en.json','/icons.svg']
 for (const p of paths){
  const get=async base=>{let r=await fetch(base+p);return [r.status,r.headers.get('content-type'),r.headers.get('content-security-policy'),Buffer.from(await r.arrayBuffer())]}
  assert.deepEqual(await get(a),await get(b));console.log('static',p)
