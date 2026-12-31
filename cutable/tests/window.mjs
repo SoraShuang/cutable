@@ -383,6 +383,12 @@ try {
   await enter('cut')
   await wait('document.querySelector(".player:not(.raw-player) video")?.duration===75 && !loading && !moving')
   await shot('09-成片')
+  // 评论横条按画面高度摆，画面大了离底边很远。鼠标放上去也要展开，不能是空白胶囊。
+  assert.equal(await js(`const cap = document.querySelector('.p-cap'); cap.style.bottom = '150px'
+    const r = cap.getBoundingClientRect()
+    cap.closest('.p-box').dispatchEvent(new PointerEvent('pointermove',{clientX:r.x+r.width/2,clientY:r.bottom-2,pointerType:'mouse',bubbles:true}))
+    const open = cap.classList.contains('near'); cap.classList.remove('near'); cap.style.bottom = ''
+    return open`), true)
   const cutBottom = await checkPlayer()
   await checkColumns()
   console.log('780×560 下原片、成片播放器底边', rawBottom, cutBottom)

@@ -697,13 +697,14 @@ function make(d, c, p) {
   // ---------- 拼起来 ----------
   const box0 = h('div.p-box', null, pic, cap, say)
   const morph = capMorph({ stage: box0, cap, say, body })
-  // 只在画面下沿正中显示评论入口。离开时多留一圈，指针在边缘移动也不会反复开关。
+  // 只在画面下沿正中显示评论入口。横条的高低按画面大小算，所以从它量起，放在横条上一定会展开。
+  // 离开时多留一圈，指针在边缘移动也不会反复开关。
   const hideCap = () => cap.classList.remove('near')
   on(box0, 'pointerenter pointermove', e => {
     if (e.pointerType === 'touch' || opened || dragging) return
     const r = box0.getBoundingClientRect(), pad = cap.classList.contains('near') ? 24 : 0
     const half = Math.min(150, Math.max(120, r.width * .16))
-    cap.classList.toggle('near', Math.abs(e.clientX - r.left - r.width / 2) <= half + pad && r.bottom - e.clientY <= 72 + pad)
+    cap.classList.toggle('near', Math.abs(e.clientX - r.left - r.width / 2) <= half + pad && r.bottom - e.clientY <= Math.max(72, r.bottom - cap.getBoundingClientRect().bottom + 24) + pad)
   })
   on(box0, 'pointerleave pointercancel', hideCap)
   on(document, 'fullscreenchange', () => { morph.finish(); hideCap() })

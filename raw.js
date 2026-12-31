@@ -109,7 +109,7 @@ const Raw = (() => {
       if (audioOnly || broken || e.pointerType === 'touch' || opened || dragging) return
       const r = stage.getBoundingClientRect(), pad = cap.classList.contains('near') ? 24 : 0
       const half = Math.min(150, Math.max(120, r.width * .16))
-      cap.classList.toggle('near', Math.abs(e.clientX - r.left - r.width / 2) <= half + pad && r.bottom - e.clientY <= 72 + pad)
+      cap.classList.toggle('near', Math.abs(e.clientX - r.left - r.width / 2) <= half + pad && r.bottom - e.clientY <= Math.max(72, r.bottom - cap.getBoundingClientRect().bottom + 24) + pad)
     })
     on(stage, 'pointerleave pointercancel', hideCap)
     on(document, 'fullscreenchange', () => { morph?.finish(); hideCap() })
