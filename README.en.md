@@ -41,14 +41,14 @@
       Stop wherever something looks off. Write a line, or circle it right on the picture.
     </td>
     <td width="50%" valign="top">
-      <b>Edit by chatting</b><br>
-      Claude Code and Codex sit beside the video. Add a note mid-edit, stop them, or paste a reference image.
+      <b>Hand off in one click</b><br>
+      Copy your notes and footage paths together, then paste them into Claude Code or Codex.
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <b>Several chapters at once</b><br>
-      Tell the main chat which chapters to cut, and they all start together. It can call in helpers too.
+      <b>See the whole video at a glance</b><br>
+      One row per chapter, with what changed in the latest version and whether it is uploaded.
     </td>
     <td valign="top">
       <b>Every version is kept</b><br>
@@ -58,11 +58,11 @@
   <tr>
     <td valign="top">
       <b>Drop in a folder and go</b><br>
-      Drop in a messy folder. AI looks through it and sorts it into chapters. The original stays untouched.
+      Drop in a folder. CuTable finds the chapters and footage and makes its own copy. The original stays untouched.
     </td>
     <td valign="top">
       <b>Set it up your way</b><br>
-      Pick the model and how hard it thinks. Light or dark, English or Chinese.
+      Light or dark, English or Chinese, and a zoom level that suits you.
     </td>
   </tr>
 </table>
@@ -70,7 +70,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/library-dark.webp">
-    <img src="docs/images/en/library-light.webp" alt="The library: videos on the left, chapter progress in the middle, and the main chat sending out two chapters on the right">
+    <img src="docs/images/en/library-light.webp" alt="The library: videos on the left, and one row per chapter with its latest summary and upload status">
   </picture>
 </p>
 
@@ -86,14 +86,13 @@
 - Press <kbd>C</kbd> while watching to stop and write a comment, then <kbd>↩</kbd> to send it.
 - <kbd>←</kbd> <kbd>→</kbd> step one frame at a time. Hold <kbd>⇧</kbd> to jump 10 seconds.
 - In full screen, <kbd>[</kbd> <kbd>]</kbd> switch versions, so you can compare the same second.
-- Press <kbd>⌘</kbd><kbd>V</kbd> in the chat to paste reference images, up to 4 per message.
 
 ## Getting Started
 
 1. Open CuTable. Follow the prompts to install FFmpeg and v2, then choose the folder for your videos.
 2. Install [Claude Code](https://claude.com/claude-code) or [Codex](https://openai.com/codex) on your Mac and sign in. One is enough.
-3. Create a video, drop in your footage, say how you want it cut, and click “Hand Off to Agent”.
-4. When the first cut is ready, comment as you watch, then click “Send to Agent”.
+3. Create a video, drop in your footage, and click “Hand Off to Agent”. Say how you want it cut, copy, and paste it to your agent.
+4. When the first cut is ready, comment as you watch, then click “Copy for Agent” and paste it back.
 
 > [!NOTE]
 > This is a preview build that Apple has not notarized yet. If macOS blocks it the first time, go to System Settings → Privacy & Security and click Open Anyway.
